@@ -5764,7 +5764,7 @@ if (LIVE && window.NY_API) {
   const site = () => location.origin + location.pathname.replace(/index\.html$/, '');
   TR_ST[0] = 'Paid';
   S.perkDoor = false; S.hbRemote = {};
-  const loadScript = (src, id) => new Promise((res, rej) => { if (document.getElementById(id)) return res(); const s = document.createElement('script'); s.src = src; s.async = true; s.defer = true; s.id = id; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  const loadScript = (src, id) => new Promise((res, rej) => { if (document.getElementById(id)) return res(); const s = document.createElement('script'); s.src = src; s.async = true; s.defer = true; s.id = id; s.onload = res; s.onerror = e => { s.remove(); rej(e); }; document.head.appendChild(s); });
 
   /* ---------- who is signed in ---------- */
   function setMe(m) {
@@ -5801,6 +5801,8 @@ if (LIVE && window.NY_API) {
   async function boot() {
     try { CFG = await API.get('/config'); } catch (e) {}
     try { const r = await API.get('/me'); if (r.me) setMe(r.me); else if (S.me && S.me.srv) signedOut(false); else if (S.me && S.me.joined) { S.me = { wishAt: S.me.wishAt || {} }; save(); } } catch (e) {}
+    { const q = new URLSearchParams(location.search), a = q.get('signedin'), f = q.get('signin');
+      if (a || f) { q.delete('signedin'); q.delete('signin'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); setTimeout(() => a && signedIn() ? toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user') : toast('Sign-in didn’t finish. Try again, or use your email', 'info'), 600); } }
     await Promise.all([loadOrders(), loadBags(), refreshBagView(), loadRequests()]);
     renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view)) rerender();
   }
@@ -5817,7 +5819,7 @@ if (LIVE && window.NY_API) {
     const s = SI, sh = $('#sheet'), terms = `<p class="agree-k" style="text-align:center">By continuing you accept the <a href="uyelik-sozlesmesi.html" target="_blank" rel="noopener">membership terms</a> and <a href="kvkk-aydinlatma-metni.html" target="_blank" rel="noopener">personal data notice</a>.</p>`;
     if (s.step === 0) {
       sh.innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co si"><div><span class="eyebrow">${I('user')}Your account</span><h2>${s.next === 'checkout' ? 'Sign in to check out' : s.next === 'hbnew' ? 'Sign in to send a bag' : 'Sign in to Nyasa202'}</h2><p class="meta" style="margin:4px 0 0">${s.next === 'checkout' ? 'Your bag stays as it is. Then you can track this order on any device.' : s.next === 'hbnew' ? 'So the bag, its balance and every order stay with your account.' : 'Track orders on any device, pay securely and send bags home.'} No password.</p></div>
-        ${CFG.google ? `<div class="si-g"><div id="gbtn"></div></div><div class="si-or"><span>or</span></div>` : ''}
+        ${CFG.google || CFG.apple ? `<div class="si-g">${CFG.google ? '<div id="gbtn"></div>' : ''}${CFG.apple ? `<button type="button" class="si-apple press" data-a="siapple"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 1.43c0 1.14-.5 2.27-1.18 3.08-.74.9-1.99 1.57-2.99 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.57-2.27 1.21-2.98.8-.94 2.14-1.64 3.25-1.68.03.13.05.28.05.43zm4.56 15.71c-.03.07-.46 1.58-1.52 3.12-.94 1.34-1.94 2.71-3.43 2.71-1.52 0-1.9-.88-3.63-.88-1.7 0-2.3.91-3.67.91-1.38 0-2.33-1.26-3.43-2.8-1.29-1.82-2.32-4.63-2.32-7.28 0-4.28 2.8-6.55 5.55-6.55 1.45 0 2.68.95 3.6.95.87 0 2.22-1.01 3.9-1.01.61 0 2.89.06 4.37 2.19-.13.09-2.38 1.37-2.38 4.19 0 3.26 2.85 4.42 2.96 4.45z"/></svg>Continue with Apple</button>` : ''}</div><div class="si-or"><span>or</span></div>` : ''}
         <form class="si-f" data-si="start" novalidate><div class="fld wide"><label for="si-email">Email</label><input id="si-email" type="email" inputmode="email" autocomplete="email" value="${esc(s.email)}" placeholder="you@example.com"></div>
         ${CFG.turnstile ? '<div id="tsw" class="si-ts"></div>' : ''}${s.err ? `<span class="err">${esc(s.err)}</span>` : ''}
         <button class="btn pri full press" type="submit" ${s.busy ? 'disabled' : ''}>${s.busy ? '<span class="spin sm"></span>Sending…' : `${I('mail')}Email me a code`}</button></form>${terms}</div>`;
@@ -5825,7 +5827,7 @@ if (LIVE && window.NY_API) {
         if (!window.google || !$('#gbtn')) return;
         google.accounts.id.initialize({ client_id: CFG.google, callback: r => API.post('/auth/google', { credential: r.credential }).then(d => siDone(d.me)).catch(say), ux_mode: 'popup', use_fedcm_for_button: true, itp_support: true });
         google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'center', width: Math.min(340, $('#gbtn').clientWidth || 320) });
-      }).catch(() => { const g = $('.si-g'); if (g) g.remove(); });
+      }).catch(() => { const g = $('#gbtn'); if (g) g.remove(); });
       if (CFG.turnstile) loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', 'cft').then(() => { if (window.turnstile && $('#tsw')) turnstile.render('#tsw', { sitekey: CFG.turnstile, size: 'flexible', appearance: 'interaction-only', callback: t => { if (SI) SI.ts = t; } }); }).catch(() => {});
       return;
     }
@@ -5835,6 +5837,17 @@ if (LIVE && window.NY_API) {
       <div class="si-alt"><button class="linkbtn" data-a="siback">Use another email</button><button class="linkbtn" data-a="siresend">Send a new code</button></div></div>`;
     setTimeout(() => { const c = $('#si-code'); if (c) c.focus(); }, 60);
   }
+  // Apple: popup with a one-time nonce from our server; the server checks Apple's signature
+  H.siapple = async el => {
+    if (el.disabled) return; el.disabled = true;
+    try {
+      await Promise.race([loadScript('https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js', 'apple'), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
+      const { nonce } = await API.post('/auth/apple/nonce');
+      AppleID.auth.init({ clientId: CFG.apple, scope: 'name email', redirectURI: location.origin + '/api/auth/apple/return', state: nonce, nonce, usePopup: true });
+      const r = await AppleID.auth.signIn(), nm = r.user && r.user.name ? [r.user.name.firstName, r.user.name.lastName].filter(Boolean).join(' ') : '';
+      siDone((await API.post('/auth/apple', { id_token: r.authorization.id_token, nonce, name: nm })).me);
+    } catch (x) { el.disabled = false; if (x && x.error === 'popup_closed_by_user') return; if (x && x.code) say(x); else toast('Apple sign-in didn’t finish. Try again, or use your email', 'info'); }
+  };
   document.addEventListener('submit', async e => {
     const f = e.target.closest && e.target.closest('form[data-si]'); if (!f || !SI) return; e.preventDefault();
     if (SI.busy) return; SI.err = '';

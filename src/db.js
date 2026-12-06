@@ -20,7 +20,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS requests_customer ON requests(customer_id, created)`,
   `CREATE TABLE IF NOT EXISTS returns (id TEXT PRIMARY KEY, order_id TEXT NOT NULL, customer_id TEXT NOT NULL, items TEXT NOT NULL, reason TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT, kind TEXT NOT NULL, ref TEXT, data TEXT)`,
-  `CREATE INDEX IF NOT EXISTS events_ref ON events(ref)`
+  `CREATE INDEX IF NOT EXISTS events_ref ON events(ref)`,
+  `CREATE TABLE IF NOT EXISTS apple_ids (sub TEXT PRIMARY KEY, customer_id TEXT NOT NULL, created INTEGER NOT NULL)`
 ];
 let ready = null;
 export function db(env) {

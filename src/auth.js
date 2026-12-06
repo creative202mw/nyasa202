@@ -1,4 +1,4 @@
-// Sign-in: Google or a 6-digit email code. Sessions are random tokens in an HttpOnly cookie; only their hash is stored.
+// Sign-in: Google, Apple or a 6-digit email code. Sessions are random tokens in an HttpOnly cookie; only their hash is stored.
 import { one, all, run, limit, log } from './db.js';
 import { fail, token, digits, sha256hex, hmac, safeEqual, cookies, ip, b64urlDecode, email as cleanEmail, str, now } from './util.js';
 import { sendMail } from './notify.js';
@@ -62,19 +62,22 @@ export async function endSession(env, req, everywhere) {
   if (everywhere) await run(env, 'DELETE FROM sessions WHERE customer_id = ?', c.id); else await run(env, 'DELETE FROM sessions WHERE id = ?', c.sid);
 }
 
-async function findOrCreate(env, { email, googleSub, name }) {
+async function findOrCreate(env, { email, googleSub, appleSub, name }) {
   let c = null;
-  if (googleSub) c = await one(env, 'SELECT * FROM customers WHERE google_sub = ?', googleSub);
+  if (appleSub) { const a = await one(env, 'SELECT customer_id FROM apple_ids WHERE sub = ?', appleSub); if (a) c = await one(env, 'SELECT * FROM customers WHERE id = ?', a.customer_id); }
+  if (!c && googleSub) c = await one(env, 'SELECT * FROM customers WHERE google_sub = ?', googleSub);
   if (!c && email) c = await one(env, 'SELECT * FROM customers WHERE email = ?', email);
   if (c && c.deleted) fail(403, 'account_deleted');
   if (c) {
     if (googleSub && !c.google_sub) await run(env, 'UPDATE customers SET google_sub = ? WHERE id = ?', googleSub, c.id);
     if (name && !c.name) await run(env, 'UPDATE customers SET name = ? WHERE id = ?', name, c.id);
+    if (appleSub) await run(env, 'INSERT OR IGNORE INTO apple_ids (sub, customer_id, created) VALUES (?,?,?)', appleSub, c.id, now());
     return c.id;
   }
   const id = 'C' + token(9);
   await run(env, 'INSERT INTO customers (id, email, google_sub, name, created, last_seen) VALUES (?,?,?,?,?,?)', id, email || null, googleSub || null, name || null, now(), now());
-  await log(env, id, 'customer.created', id, { via: googleSub ? 'google' : 'email' });
+  if (appleSub) await run(env, 'INSERT OR IGNORE INTO apple_ids (sub, customer_id, created) VALUES (?,?,?)', appleSub, id, now());
+  await log(env, id, 'customer.created', id, { via: googleSub ? 'google' : appleSub ? 'apple' : 'email' });
   return id;
 }
 
@@ -87,6 +90,29 @@ export async function googleSignIn(env, req, credential) {
   const aud = Array.isArray(c.aud) ? c.aud : [c.aud]; if (!aud.includes(env.GOOGLE_CLIENT_ID)) fail(401, 'bad_audience');
   if (!c.email || c.email_verified === false || c.email_verified === 'false') fail(401, 'email_not_verified');
   const id = await findOrCreate(env, { email: String(c.email).toLowerCase(), googleSub: String(c.sub), name: str(c.name || '', 80) });
+  return createSession(env, req, id);
+}
+
+/* ---------- Apple ---------- */
+// The nonce is signed by us and used once, so a token Apple issued for another sign-in can't be replayed here.
+export async function appleNonce(env) {
+  if (!env.APPLE_SERVICES_ID) fail(503, 'apple_not_configured');
+  const body = now().toString(36) + '.' + token(12); return { nonce: body + '.' + (await hmac(env.SESSION_SECRET, 'apple:' + body, 'hex')).slice(0, 32) };
+}
+export async function appleSignIn(env, req, idToken, nonce, rawName) {
+  if (!env.APPLE_SERVICES_ID) fail(503, 'apple_not_configured');
+  if (!(await limit(env, 'a:' + ip(req), 30, 600e3))) fail(429, 'slow_down');
+  const [ts, rnd, sig] = String(nonce || '').split('.');
+  if (!ts || !rnd || !sig || !safeEqual((await hmac(env.SESSION_SECRET, 'apple:' + ts + '.' + rnd, 'hex')).slice(0, 32), sig)) fail(401, 'bad_nonce');
+  if (now() - parseInt(ts, 36) > 15 * 60e3) fail(401, 'expired');
+  const c = await verifyJwt(idToken, 'https://appleid.apple.com/auth/keys');
+  if (c.iss !== 'https://appleid.apple.com') fail(401, 'bad_issuer');
+  const aud = Array.isArray(c.aud) ? c.aud : [c.aud]; if (!aud.includes(env.APPLE_SERVICES_ID)) fail(401, 'bad_audience');
+  if (c.nonce !== nonce) fail(401, 'bad_nonce');
+  if (!(await limit(env, 'an:' + sig, 1, 20 * 60e3))) fail(401, 'bad_nonce'); // one use only
+  if (!c.sub) fail(401, 'bad_token');
+  const verified = c.email && !(c.email_verified === false || c.email_verified === 'false');
+  const id = await findOrCreate(env, { email: verified ? String(c.email).toLowerCase() : null, appleSub: String(c.sub), name: str(rawName || '', 80) });
   return createSession(env, req, id);
 }
 

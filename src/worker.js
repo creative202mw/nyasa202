@@ -1,7 +1,7 @@
 // Nyasa202 server: serves the shop's files and a small JSON API under /api.
 import { json, HttpError, fail, body, formBody, str, phone as cleanPhone, now, sha256hex } from './util.js';
 import { one, run, all, log, limit } from './db.js';
-import { googleSignIn, emailStart, emailVerify, currentCustomer, requireCustomer, endSession, clearCookie, turnstile, requireTeam } from './auth.js';
+import { googleSignIn, appleNonce, appleSignIn, emailStart, emailVerify, currentCustomer, requireCustomer, endSession, clearCookie, turnstile, requireTeam } from './auth.js';
 import * as shop from './commerce.js';
 import * as T from './team.js';
 import { paytrReady } from './paytr.js';
@@ -19,12 +19,21 @@ const meOut = c => c && ({ id: c.id, email: c.email, name: c.name || '', phone: 
 
 async function api(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''), m = req.method;
-  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && !sameOrigin(req, env)) fail(403, 'bad_origin');
+  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
-  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
+  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICES_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
   /* sign-in */
   if (p === '/api/auth/google' && m === 'POST') { const b = await body(req); const ck = await googleSignIn(env, req, str(b.credential, 4096, { req: true, name: 'credential' })); return json({ me: meOut(await meFromCookie(env, ck)) }, 200, { 'set-cookie': ck }); }
+  if (p === '/api/auth/apple/nonce' && m === 'POST') return json(await appleNonce(env));
+  if (p === '/api/auth/apple' && m === 'POST') { const b = await body(req); const ck = await appleSignIn(env, req, str(b.id_token, 4096, { req: true, name: 'id_token' }), b.nonce, b.name); return json({ me: meOut(await meFromCookie(env, ck)) }, 200, { 'set-cookie': ck }); }
+  // when the popup can't open (some in-app browsers), Apple posts the result here instead
+  if (p === '/api/auth/apple/return' && m === 'POST') {
+    const f = await formBody(req), u = (() => { try { return JSON.parse(f.user || '{}'); } catch (e) { return {}; } })(), nm = u.name ? [u.name.firstName, u.name.lastName].filter(Boolean).join(' ') : '';
+    const site = (env.SITE_URL || url.origin).replace(/\/$/, '');
+    try { const ck = await appleSignIn(env, req, f.id_token, f.state, nm); return new Response(null, { status: 303, headers: { location: site + '/?signedin=apple', 'set-cookie': ck, 'cache-control': 'no-store' } }); }
+    catch (e) { return new Response(null, { status: 303, headers: { location: site + '/?signin=failed', 'cache-control': 'no-store' } }); }
+  }
   if (p === '/api/auth/email/start' && m === 'POST') { const b = await body(req); await turnstile(env, req, b.turnstile); return json(await emailStart(env, req, b.email)); }
   if (p === '/api/auth/email/verify' && m === 'POST') { const b = await body(req); const ck = await emailVerify(env, req, b.email, b.code); return json({ me: meOut(await meFromCookie(env, ck)) }, 200, { 'set-cookie': ck }); }
   if (p === '/api/auth/logout' && m === 'POST') { const b = await body(req); await endSession(env, req, b.everywhere === true); return json({ ok: true }, 200, { 'set-cookie': clearCookie() }); }

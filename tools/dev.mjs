@@ -11,7 +11,7 @@ const worker = (await import('../src/worker.js')).default;
 const PORT = +process.env.PORT || 8787, SITE = `http://localhost:${PORT}`;
 const PUB = new URL('../public/', import.meta.url).pathname;
 const KEY = 'devkey', SALT = 'devsalt';
-const env = { DB: new D1(), SITE_URL: SITE, SESSION_SECRET: 'dev-session-secret-0123456789abcdef', PAYTR_MERCHANT_ID: '000000', PAYTR_MERCHANT_KEY: KEY, PAYTR_MERCHANT_SALT: SALT, RESEND_API_KEY: 'dev', MAIL_FROM: 'Nyasa202 <orders@example.com>', TELEGRAM_BOT_TOKEN: 'dev', TELEGRAM_CHAT_ID: '1', DEV_SHOW_CODES: '1', TEAM_DEV_EMAIL: 'team@example.com', PAYCHANGU_SECRET_KEY: 'sec-test-dev', PAYCHANGU_WEBHOOK_SECRET: 'whsec-dev' };
+const env = { DB: new D1(), SITE_URL: SITE, SESSION_SECRET: 'dev-session-secret-0123456789abcdef', PAYTR_MERCHANT_ID: '000000', PAYTR_MERCHANT_KEY: KEY, PAYTR_MERCHANT_SALT: SALT, RESEND_API_KEY: 'dev', MAIL_FROM: 'Nyasa202 <orders@example.com>', TELEGRAM_BOT_TOKEN: 'dev', TELEGRAM_CHAT_ID: '1', DEV_SHOW_CODES: '1', TEAM_DEV_EMAIL: 'team@example.com', PAYCHANGU_SECRET_KEY: 'sec-test-dev', PAYCHANGU_WEBHOOK_SECRET: 'whsec-dev', APPLE_SERVICES_ID: 'dev.apple.signin' };
 if (process.env.NO_PAYCHANGU) { delete env.PAYCHANGU_SECRET_KEY; }
 if (process.env.NO_PAYTR) { delete env.PAYTR_MERCHANT_ID; }
 if (process.env.NO_ACCOUNTS) { delete env.RESEND_API_KEY; delete env.GOOGLE_CLIENT_ID; }

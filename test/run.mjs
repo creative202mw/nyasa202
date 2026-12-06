@@ -8,13 +8,13 @@ const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.u
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
-const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', APPLE_SERVICES_ID: 'com.creativeincmw.signin',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
   TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', PAYCHANGU_SECRET_KEY: 'pcsec', PAYCHANGU_WEBHOOK_SECRET: 'pcwh', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
 
 /* ---------- fakes ---------- */
 const mk = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
-const G = mk(), AX = mk();
+const G = mk(), AX = mk(), AP = mk();
 const jwk = (k, kid) => ({ ...k.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
 const b64u = b => Buffer.from(b).toString('base64url');
 function jwt(key, kid, claims) { const h = b64u(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); const s = createSign('RSA-SHA256').update(h + '.' + p).sign(key.privateKey); return h + '.' + p + '.' + b64u(s); }
@@ -23,6 +23,7 @@ let clock = Date.parse('2026-12-06T10:00:00Z'); const realNow = Date.now; Date.n
 globalThis.fetch = async (u, o = {}) => {
   u = String(u);
   if (u.includes('googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk(G, 'g1')] });
+  if (u === 'https://appleid.apple.com/auth/keys') return Response.json({ keys: [jwk(AP, 'ap1')] });
   if (u.includes('/cdn-cgi/access/certs')) return Response.json({ keys: [jwk(AX, 'a1')] });
   if (u.includes('turnstile')) { const t = o.body.get('response'); return Response.json({ success: t === 'ok' }); }
   if (u.includes('api.resend.com')) { sent.mail.push(JSON.parse(o.body)); return Response.json({ id: 'm' }); }
@@ -93,6 +94,28 @@ await step('profile update, with validation', async () => {
 });
 
 let googleJar = jar;
+await step('Apple: signed one-time nonce, right app and issuer, links to the same account by email', async () => {
+  const saved = jar; jar = '';
+  assert.equal(ok(await call('GET', '/api/config'), 'config').apple, 'com.creativeincmw.signin');
+  const t = () => Math.floor(Date.now() / 1000), claims = (nonce, x = {}) => ({ iss: 'https://appleid.apple.com', aud: 'com.creativeincmw.signin', sub: '001234.apple', email: 'apple.user@privaterelay.appleid.com', email_verified: 'true', nonce, iat: t(), exp: t() + 600, ...x });
+  const nonce = async () => ok(await call('POST', '/api/auth/apple/nonce', {}), 'nonce').nonce;
+  const n1 = await nonce();
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n1, { aud: 'com.other.app' })), nonce: n1 }), 401, 'bad_audience', 'other app');
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n1, { iss: 'https://evil.example' })), nonce: n1 }), 401, 'bad_issuer', 'issuer');
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(G, 'ap1', claims(n1)), nonce: n1 }), 401, 'bad_signature', 'forged');
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n1)), nonce: n1.replace(/.$/, c => c === 'a' ? 'b' : 'a') }), 401, 'bad_nonce', 'tampered nonce');
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims('made.up.nonce')), nonce: 'made.up.nonce' }), 401, 'bad_nonce', 'our nonce only');
+  const r = ok(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n1)), nonce: n1, name: 'Tadala Banda' }), 'apple'); assert.equal(r.me.email, 'apple.user@privaterelay.appleid.com'); assert.equal(r.me.name, 'Tadala Banda');
+  const first = r.me.id; jar = '';
+  err(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n1)), nonce: n1 }), 401, 'bad_nonce', 'nonce used twice');
+  const n2 = await nonce(), r2 = ok(await call('POST', '/api/auth/apple', { id_token: jwt(AP, 'ap1', claims(n2, { email: undefined })), nonce: n2 }), 'again, no email this time'); assert.equal(r2.me.id, first, 'same Apple account → same customer');
+  // the popup-blocked fallback: Apple posts the form to us
+  const n3 = await nonce(); jar = '';
+  const f = await call('POST', '/api/auth/apple/return', undefined, { origin: 'https://appleid.apple.com', form: { id_token: jwt(AP, 'ap1', claims(n3)), state: n3, code: 'x' } });
+  assert.equal(f.status, 303); assert.equal(f.headers.get('location'), SITE + '/?signedin=apple'); assert.ok(jar.startsWith('__Host-ny_s='));
+  const bad = await call('POST', '/api/auth/apple/return', undefined, { origin: 'https://appleid.apple.com', cookie: 'X', form: { id_token: 'nope', state: 'x.y.z' } }); assert.equal(bad.headers.get('location'), SITE + '/?signin=failed');
+  jar = saved;
+});
 await step('email code: Turnstile required, wrong codes lock after 5 tries', async () => {
   jar = '';
   err(await call('POST', '/api/auth/email/start', { email: 'tendai@example.com', turnstile: 'nope' }, { cookie: '' }), 403, 'turnstile_failed', 'turnstile');
