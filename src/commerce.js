@@ -1,7 +1,7 @@
 // Orders, payments, gift bags and returns. Every amount here comes from pricing.js, never from the browser.
 import { one, all, run, batch, log, limit } from './db.js';
 import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip } from './util.js';
-import { quote, money, chargeFor, pickupName, catalog } from './pricing.js';
+import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { sendMail, team, orderMail } from './notify.js';
 import { currentCustomer, requireCustomer } from './auth.js';
@@ -61,7 +61,7 @@ export async function createOrder(env, req, b) {
   if (del === 'pickup') { where = pickupName(region, str(b.pickup, 20, { req: true, name: 'pickup' })); if (!where) fail(400, 'bad_pickup'); }
   else where = [str(b.area, 80, { req: true, name: 'area' }), str(b.city, 60, { req: true, name: 'city' })].join(', ');
   const buyer = { name: str(b.name, 80, { req: true, name: 'name' }), phone: cleanPhone(b.phone, true), collector: str(b.collector, 80), email: cust ? cust.email : '' };
-  const q = quote({ region, cur, lines: b.lines, door: del === 'door', bus: del === 'pickup' && b.pickup === 'bus' });
+  const q = quote({ region, cur, lines: b.lines, door: del === 'door', bus: del === 'pickup' && b.pickup === 'bus', open: openHubs(env) });
   const { rnd, flo, fmt, C } = money(cur);
 
   // a gift bag pays first

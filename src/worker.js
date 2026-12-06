@@ -5,7 +5,7 @@ import { googleSignIn, emailStart, emailVerify, currentCustomer, requireCustomer
 import * as shop from './commerce.js';
 import * as T from './team.js';
 import { paytrReady } from './paytr.js';
-import { catalog, pickupName } from './pricing.js';
+import { catalog, pickupName, openHubs } from './pricing.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -112,7 +112,7 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) { ctx.waitUntil(shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e))); }

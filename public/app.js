@@ -3114,7 +3114,7 @@ function cmRender() {
     <div><div class="lbl">${CM.img ? 'Or start from a colour' : 'Or start from a colour'}</div><div class="cm-pal">${CPRE.map(([n, h], i) => `<button style="background:${h};--i:${i}" data-a="cmpre" data-v="${h}" aria-pressed="${CM.pick && !CM.img && rgb2hex(CM.pick) === h.toLowerCase()}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div>
     ${CM.pick ? `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="cm-pick"><i style="background:${rgb2hex(CM.pick)}"></i>${esc(nm)}</span>
       <div class="seg" role="group" aria-label="Match type"><button data-a="cmmode" data-v="same" aria-pressed="${CM.mode === 'same'}">Same colour</button><button data-a="cmmode" data-v="pair" aria-pressed="${CM.mode === 'pair'}">Goes with it</button></div>
-      <button class="chip" data-a="cmscope" aria-pressed="${CM.scope === 'all'}">${I('globe')}All three countries</button></div>
+      <button class="chip" data-a="cmscope" aria-pressed="${CM.scope === 'all'}">${I('globe')}All stores</button></div>
       <div class="cm-res">${res.length ? grid(res) : '<div class="empty"><h3>No close matches</h3><p>Try another colour.</p></div>'}</div>` : ''}
   </div>`;
   if (CM.img) cmDraw();
@@ -3797,7 +3797,7 @@ function askLocal(q) {
     case 'pickup': return ans(`Collect from ${R.pickups.map(x => x[1]).join(', ')}, or choose door delivery in ${R.door}.`);
     case 'toh': return ans(`Taste of Home sends Malawian favourites to family abroad, batched by city so delivery costs less. It’s opening soon; join the waitlist to hear first.`, [], [runAct('See Taste of Home', 'globe', () => { askClose(); setDir('mw'); })]);
     case 'zwpool': return ans(zwPoolAnswer(), [], [runAct('See the flight', 'plane', () => { askClose(); nav('home'); setTimeout(() => { const e = $('#pool'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 450); })]);
-    case 'about': return ans(`I can find products across Turkey, South Africa and India, check if they’ll arrive in time, suggest a size, find cheaper alternatives, and trim your bag to a budget. Try “school shoes under K40,000” or “a gift for my dad by Christmas”.`);
+    case 'about': return ans(`I can find products from Turkey, check if they’ll arrive in time, suggest a size, find cheaper alternatives, and trim your bag to a budget. Try “school shoes under K40,000” or “a gift for my dad by Christmas”.`);
     case 'when': {
       const d = o.by;
       if (ctx) { const k = hubOf(ctx), f = flight(k); return ans(d ? (f.to <= d ? `Yes. It’s ready to collect ${range(f.from, f.to)}, before ${wday(d)}. Order by ${wday(orderBy(k, d))}.` : `Not on the standard run: it lands ${range(f.from, f.to)}, after ${wday(d)}.${altArrive(ctx, d)}`) : `It’s ready to collect ${range(f.from, f.to)} if you order by ${wday(f.cutoff)}.`, [], d ? [runAct(`Flag everything for ${dfmt(d)}`, 'cal', () => nbSet(d))] : []); }
@@ -3816,7 +3816,7 @@ function askLocal(q) {
   if (ctx && o.cheap && (o.ctxRef || !o.words.length)) return askLocal('cheaper');
   const r = askFind({ words: o.words, budget: o.budget, min: o.min, aud: o.aud, hub: o.hub, by: o.by, size: o.size, cheap: o.cheap, gift: o.gift });
   const ids = r.items.slice(0, 6).map(p => p.id);
-  if (!ids.length) return ans(`I couldn’t find that in the shop yet. We can find almost anything in Turkey, South Africa or India for you and quote a price with delivery included.`, [], [runAct('Request it', 'sparkle', () => { askClose(); openRequest('one', { desc: q }); }), runAct('Search the shop', 'search', () => { askClose(); doSearch(q); })]);
+  if (!ids.length) return ans(`I couldn’t find that in the shop yet. We can find almost anything in Turkey for you and quote a price with delivery included.`, [], [runAct('Request it', 'sparkle', () => { askClose(); openRequest('one', { desc: q }); }), runAct('Search the shop', 'search', () => { askClose(); doSearch(q); })]);
   const bits = [], hs = [...new Set(r.items.slice(0, 6).map(hubOf))];
   if (o.money && !r.dropped.includes('budget')) bits.push(o.min ? `around ${fmt(nicePrice(o.money), c)}` : `under ${fmt(nicePrice(o.budget), c)}`);
   if (o.aud && !r.dropped.includes('aud')) bits.push(AUDN[o.aud]);
@@ -3891,7 +3891,7 @@ How to help:
 - Ask one short question only when you can't search without it.
 - For dates use delivery_info. Everything from one country travels on the same weekly run.
 - Call add_to_bag only when the shopper clearly asks you to add something.
-- If nothing fits, say so and offer our Request service: we can find almost anything in those three countries.
+- If nothing fits, say so and offer our Request service: we can find almost anything in Turkey.
 - Answer only about shopping here. Don't narrate tool use; write only the answer.
 
 Never:
@@ -4233,7 +4233,7 @@ const _regionPop12 = regionPop;
 regionPop = function () {
   _regionPop12(); const el = $('#regpop'); if (!el || S.dir !== 'tr') return;
   const old = el.querySelector('.reg button[disabled]'); if (old) old.remove();
-  const regs = Object.entries(REG).map(([k, r]) => `<button data-a="setregion" data-v="${k}" aria-pressed="${S.region === k}">${flag(k)}<span><b>${r.name}${r.status === 'pilot' ? ' <span class="tag acc">New</span>' : ''}</b><small>${k === 'ZW' ? 'US dollars · more stores coming soon' : 'Kwacha · every store'}</small></span>${S.region === k ? I('check') : ''}</button>`).join('');
+  const regs = Object.entries(REG).map(([k, r]) => `<button data-a="setregion" data-v="${k}" aria-pressed="${S.region === k}">${flag(k)}<span><b>${r.name}${r.status === 'pilot' ? ' <span class="tag acc">New</span>' : ''}</b><small>${k === 'ZW' ? 'US dollars · Shop Turkey for now' : 'Kwacha · Shop Turkey for now'}</small></span>${S.region === k ? I('check') : ''}</button>`).join('');
   el.insertAdjacentHTML('afterbegin', `<div><h4>Deliver to</h4></div><div class="reg regs">${regs}<p class="meta">${LATER.join(' and ')} coming later</p></div>`);
   el.querySelectorAll('.reg [data-a=sethub]').forEach(b => { const k = b.dataset.v, sm = b.querySelector('small'); if (!isZW() || !sm) return; if (hubLive(k)) { const rn = REG.ZW.runs[k]; sm.textContent = `${HUBS[k].city} to ${REG.ZW.city} · weekly flight · ${rn ? rn.arr.join('–') : HUBS[k].arr.join('–')} days`; } else { sm.textContent = 'Coming soon'; b.classList.add('zlock'); } });
   if (isPhone()) el.style.top = Math.max(12, Math.min(parseFloat(el.style.top) || 0, innerHeight - el.offsetHeight - 16)) + 'px';
@@ -6064,6 +6064,44 @@ if (LIVE && window.NY_API) {
   };
 
   boot();
+}
+
+
+/* ===================== v17: which stores are open. For now Shop Turkey only, for Malawi and Zimbabwe; South Africa and India show as coming soon ===================== */
+if (LIVE) {
+  const OPEN = Array.isArray(window.NY_HUBS) && window.NY_HUBS.length ? window.NY_HUBS : ['TR'];
+  const isOpen = k => OPEN.includes(k);
+  const _hubLive17 = hubLive;
+  hubLive = function (k) { return isOpen(k) && _hubLive17(k); };
+  const _regOK17 = regOK;
+  regOK = function (p) { if (p && p.dir === 'tr' && !isOpen(hubOf(p))) return false; return _regOK17(p); };
+  const fixHub = () => { if (!hubLive(S.hub)) S.hub = HKEYS()[0] || 'TR'; };
+  fixHub();
+  { const n = S.cart.tr.length; S.cart.tr = S.cart.tr.filter(l => regOK(byId(l.id))); if (S.cart.tr.length !== n) save(); }
+  const _applyRegion17 = applyRegion; applyRegion = function () { _applyRegion17(); fixHub(); };
+  zwSoon = function (k) {
+    ZWN = k; const on = S.notify.includes('zw-' + k);
+    toast(`Shop ${HUBS[k].name} is coming soon. For now we deliver from ${OPEN.map(k => HUBS[k].name).join(' and ')}`, 'clock', on ? undefined : { label: 'Tell me', a: 'zwnotify' }); buzz('light');
+  };
+  H.zwnotify = () => { const k = 'zw-' + ZWN; if (!S.notify.includes(k)) { S.notify.push(k); save(); } toast(`We’ll tell you when Shop ${HUBS[ZWN].name} opens`, 'bell'); };
+  const _setHub17 = setHub; setHub = function (v, keepQ, el) { if (HUBS[v] && !hubLive(v)) { zwSoon(v); return; } return _setHub17(v, keepQ, el); };
+  const _preloadHubs17 = preloadHubs; preloadHubs = function () { if (Object.keys(HUBS).some(k => !hubLive(k))) return; return _preloadHubs17(); };
+  const _hubBar17 = hubBar;
+  hubBar = function () {
+    _hubBar17(); const hb = $('#hubbar'); if (!hb || hb.hidden) return;
+    $$('.hubs button', hb).forEach(b => { const lock = !hubLive(b.dataset.v), sm = b.querySelector('small'); b.classList.toggle('zlock', lock); b.setAttribute('aria-disabled', lock); if (sm && lock) sm.textContent = 'Coming soon'; });
+  };
+  const _regionPop17 = regionPop;
+  regionPop = function () {
+    _regionPop17(); const el = $('#regpop'); if (!el) return;
+    el.querySelectorAll('.reg [data-a=setregion] small').forEach(s => { s.textContent = s.textContent.replace('every store', 'Shop Turkey for now').replace('more stores coming soon', 'Shop Turkey for now'); });
+    el.querySelectorAll('.reg [data-a=sethub]').forEach(b => { if (hubLive(b.dataset.v)) return; const sm = b.querySelector('small'); if (sm) sm.textContent = 'Coming soon'; b.classList.add('zlock'); });
+  };
+  const _pmExtras17 = pmExtras;
+  pmExtras = function (p) {
+    if (p && p.dir === 'tr' && !isOpen(hubOf(p))) return `<div class="nbnote late">${I('info')}<span>Shop ${HUBS[hubOf(p)].name} is coming soon. For now we deliver from ${OPEN.map(k => HUBS[k].name).join(' and ')}.</span></div>`;
+    return _pmExtras17(p);
+  };
 }
 
 /* ---------- boot ---------- */

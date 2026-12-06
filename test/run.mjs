@@ -8,7 +8,7 @@ const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.u
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
-const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
   TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
 
@@ -116,6 +116,15 @@ await step('tampering is refused: unknown item, wrong size, silly qty, other reg
   err(await call('POST', '/api/orders', { ...base, agree: false }), 400, 'accept_terms', 'terms');
   err(await call('POST', '/api/orders', { ...base, cur: 'XYZ' }), 400, 'bad_currency', 'currency');
   err(await call('POST', '/api/orders', base, { cookie: '' }), 401, 'signin_required', 'anon');
+});
+await step('closed stores take no orders, and the shop is told which are open', async () => {
+  const W = (await import('../src/worker.js')).default, boot = e => W.fetch(new Request(SITE + '/boot.js'), e, { waitUntil() {} }).then(r => r.text());
+  assert.match(await boot({ ...env, OPEN_HUBS: undefined }), /NY_HUBS=\["TR"\]/);
+  assert.match(await boot(env), /NY_HUBS=\["TR","ZA","IN"\]/);
+  const { quote } = await import('../src/pricing.js');
+  const za = Object.entries((await import('../src/catalog.json', { with: { type: 'json' } })).default.products).find(([, p]) => p.hub === 'ZA' && p.r.includes('MW') && !p.sizes)[0];
+  assert.throws(() => quote({ region: 'MW', cur: 'MWK', lines: [{ id: za, qty: 1 }], open: ['TR'] }), e => e.code === 'item_unavailable');
+  assert.ok(quote({ region: 'MW', cur: 'MWK', lines: [{ id: za, qty: 1 }], open: ['TR', 'ZA'] }).total > 0);
 });
 await step('accounts switch on only when the setup is complete', async () => {
   const W = (await import('../src/worker.js')).default, get = e => W.fetch(new Request(SITE + '/boot.js'), e, { waitUntil() {} }).then(r => r.text());

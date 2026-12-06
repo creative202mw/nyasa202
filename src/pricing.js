@@ -14,7 +14,9 @@ export function money(cur) {
 }
 const tier = q => { const s = CATALOG.set; return q >= s.t2q ? s.t2p : q >= s.t1q ? s.t1p : 0; };
 
-export function quote({ region, cur, lines, door = false, bus = false }) {
+// which stores take orders right now; OPEN_HUBS in the worker settings, e.g. "TR" or "TR,ZA,IN"
+export const openHubs = env => { const l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => ['TR', 'ZA', 'IN'].includes(k)); return l.length ? l : ['TR']; };
+export function quote({ region, cur, lines, door = false, bus = false, open = ['TR'] }) {
   const R = CATALOG.regions[region]; if (!R) fail(400, 'bad_region');
   if (!R.curs.includes(cur)) fail(400, 'bad_currency');
   if (!Array.isArray(lines) || !lines.length) fail(400, 'empty_bag');
@@ -23,7 +25,7 @@ export function quote({ region, cur, lines, door = false, bus = false }) {
   let sub = 0, usd = 0, kg = 0, n = 0; const items = [];
   for (const l of lines) {
     const id = str(l && l.id, 60, { req: true, name: 'item' }), p = CATALOG.products[id];
-    if (!p || !p.r.includes(region)) fail(400, 'item_unavailable', id);
+    if (!p || !p.r.includes(region) || !open.includes(p.hub)) fail(400, 'item_unavailable', id);
     const qty = Math.floor(+l.qty); if (!(qty >= 1 && qty <= 99)) fail(400, 'bad_qty');
     let size = l.size == null || l.size === '' ? null : str(l.size, 20);
     if (p.sizes) { if (!p.sizes.includes(size)) fail(400, 'pick_a_size', id); } else size = null;
