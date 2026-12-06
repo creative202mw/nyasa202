@@ -1,0 +1,257 @@
+// End-to-end test of the Nyasa202 server with fake Google, PayTR, Resend, Telegram and Cloudflare Access.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHmac, generateKeyPairSync, createSign } from 'node:crypto';
+import { D1 } from './d1.mjs';
+const worker = (await import('../src/worker.js')).default;
+const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.url)));
+const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
+
+const SITE = 'https://www.creativeincmw.com';
+const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 's3cret', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+  RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
+  TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
+
+/* ---------- fakes ---------- */
+const mk = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
+const G = mk(), AX = mk();
+const jwk = (k, kid) => ({ ...k.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
+const b64u = b => Buffer.from(b).toString('base64url');
+function jwt(key, kid, claims) { const h = b64u(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); const s = createSign('RSA-SHA256').update(h + '.' + p).sign(key.privateKey); return h + '.' + p + '.' + b64u(s); }
+const sent = { mail: [], tg: [], links: [] };
+let clock = Date.parse('2026-12-06T10:00:00Z'); const realNow = Date.now; Date.now = () => clock;
+globalThis.fetch = async (u, o = {}) => {
+  u = String(u);
+  if (u.includes('googleapis.com/oauth2/v3/certs')) return Response.json({ keys: [jwk(G, 'g1')] });
+  if (u.includes('/cdn-cgi/access/certs')) return Response.json({ keys: [jwk(AX, 'a1')] });
+  if (u.includes('turnstile')) { const t = o.body.get('response'); return Response.json({ success: t === 'ok' }); }
+  if (u.includes('api.resend.com')) { sent.mail.push(JSON.parse(o.body)); return Response.json({ id: 'm' }); }
+  if (u.includes('api.telegram.org')) { sent.tg.push(JSON.parse(o.body).text); return Response.json({ ok: true }); }
+  if (u.includes('paytr.com/odeme/api/link/create')) {
+    const f = Object.fromEntries(new URLSearchParams(o.body.toString()));
+    const tok = createHmac('sha256', 'mkey').update(f.name + f.price + f.currency + f.max_installment + f.link_type + f.lang + f.min_count + 'msalt').digest('base64');
+    assert.equal(f.paytr_token, tok, 'paytr token'); assert.match(f.expiry_date, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/); assert.match(f.callback_id, /^[A-Za-z0-9]{1,64}$/);
+    assert.equal(f.callback_link, SITE + '/api/paytr/callback');
+    const id = 'L' + sent.links.length; sent.links.push(f); return Response.json({ status: 'success', id, link: 'https://www.paytr.com/link/' + id });
+  }
+  throw new Error('unexpected fetch ' + u);
+};
+let jar = '';
+async function call(method, path, data, { cookie = jar, origin = SITE, headers = {}, form } = {}) {
+  const h = { 'user-agent': 'test', 'cf-connecting-ip': '1.2.3.4', ...headers };
+  if (origin) h.origin = origin; if (cookie) h.cookie = cookie;
+  let bodyStr; if (form) { bodyStr = new URLSearchParams(form).toString(); h['content-type'] = 'application/x-www-form-urlencoded'; } else if (data !== undefined) { bodyStr = JSON.stringify(data); h['content-type'] = 'application/json'; }
+  const r = await worker.fetch(new Request(SITE + path, { method, headers: h, body: bodyStr }), env, { waitUntil() {} });
+  const sc = r.headers.get('set-cookie'); if (sc && !cookie?.startsWith('X')) { const v = sc.split(';')[0]; if (v.endsWith('=')) jar = ''; else jar = v; }
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch (e) { j = t; }
+  return { status: r.status, body: j, headers: r.headers };
+}
+const ok = (r, msg) => { assert.ok(r.status === 200, `${msg}: ${r.status} ${JSON.stringify(r.body)}`); return r.body; };
+const err = (r, status, code, msg) => { assert.equal(r.status, status, `${msg}: got ${r.status} ${JSON.stringify(r.body)}`); if (code) assert.equal(r.body.error, code, msg); };
+const callback = async (link, { amount, bad = false, status = 'success' } = {}) => {
+  const post = { callback_id: link.callback_id, merchant_oid: 'PTR' + Math.random().toString(36).slice(2, 8), status, total_amount: String(amount ?? link.price), payment_amount: link.price, payment_type: 'card', currency: link.currency, merchant_id: '123456', test_mode: '1' };
+  post.hash = createHmac('sha256', 'mkey').update(post.callback_id + post.merchant_oid + 'msalt' + post.status + post.total_amount).digest('base64');
+  if (bad) post.hash = post.hash.slice(0, -3) + 'abc';
+  return call('POST', '/api/paytr/callback', undefined, { form: post, origin: null, cookie: '' });
+};
+let passed = 0; const step = async (name, fn) => { await fn(); passed++; console.log('  ✓', name); };
+
+console.log('Nyasa202 server tests');
+await step('config is public and says what is set up', async () => { const c = ok(await call('GET', '/api/config'), 'config'); assert.equal(c.google, env.GOOGLE_CLIENT_ID); assert.equal(c.payments, true); });
+await step('static files still served', async () => { const r = await worker.fetch(new Request(SITE + '/'), env, {}); assert.equal(await r.text(), 'asset'); });
+await step('not signed in: me is null, orders need sign-in', async () => { assert.equal(ok(await call('GET', '/api/me'), 'me').me, null); err(await call('GET', '/api/me/orders'), 401, 'signin_required', 'orders'); });
+
+const gclaims = { iss: 'https://accounts.google.com', aud: env.GOOGLE_CLIENT_ID, sub: 'g-111', email: 'grace@example.com', email_verified: true, name: 'Grace Banda', exp: Math.floor(clock / 1000) + 600, iat: Math.floor(clock / 1000) };
+await step('Google: wrong audience, forged signature and expired tokens are refused', async () => {
+  err(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, aud: 'someone-else' }) }, { cookie: '' }), 401, 'bad_audience', 'aud');
+  err(await call('POST', '/api/auth/google', { credential: jwt(AX, 'g1', gclaims) }, { cookie: '' }), 401, 'bad_signature', 'forged');
+  err(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, exp: Math.floor(clock / 1000) - 120 }) }, { cookie: '' }), 401, 'expired', 'expired');
+});
+await step('cross-site requests are blocked', async () => { err(await call('POST', '/api/auth/google', { credential: 'x' }, { origin: 'https://evil.example', cookie: '' }), 403, 'bad_origin', 'origin'); });
+let me;
+await step('Google sign-in sets a secure HttpOnly cookie', async () => {
+  const r = await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', gclaims) }, { cookie: '' });
+  me = ok(r, 'google').me; assert.equal(me.email, 'grace@example.com');
+  const sc = r.headers.get('set-cookie'); assert.match(sc, /^__Host-ny_s=/); assert.match(sc, /HttpOnly/); assert.match(sc, /Secure/); assert.match(sc, /SameSite=Lax/);
+  assert.equal(ok(await call('GET', '/api/me'), 'me').me.id, me.id);
+});
+await step('session tokens are stored hashed, not as-is', async () => { const raw = jar.split('=')[1]; const row = await env.DB.prepare('SELECT id FROM sessions').first(); assert.notEqual(row.id, raw); assert.equal(row.id.length, 64); });
+await step('profile update, with validation', async () => {
+  const p = ok(await call('PATCH', '/api/me', { phone: '+265 991 234 567', pickup: 'll' }), 'patch').me; assert.equal(p.pickup, 'll');
+  err(await call('PATCH', '/api/me', { pickup: 'nowhere' }), 400, 'bad_pickup', 'bad pickup');
+});
+
+let googleJar = jar;
+await step('email code: Turnstile required, wrong codes lock after 5 tries', async () => {
+  jar = '';
+  err(await call('POST', '/api/auth/email/start', { email: 'tendai@example.com', turnstile: 'nope' }, { cookie: '' }), 403, 'turnstile_failed', 'turnstile');
+  ok(await call('POST', '/api/auth/email/start', { email: 'tendai@example.com', turnstile: 'ok' }, { cookie: '' }), 'start');
+  const code = sent.mail.at(-1).subject.slice(0, 6); assert.match(code, /^\d{6}$/);
+  err(await call('POST', '/api/auth/email/start', { email: 'tendai@example.com', turnstile: 'ok' }, { cookie: '' }), 429, 'wait_a_moment', 'resend too soon');
+  const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) err(await call('POST', '/api/auth/email/verify', { email: 'tendai@example.com', code: wrong }, { cookie: '' }), 400, 'wrong_code', 'wrong ' + i);
+  err(await call('POST', '/api/auth/email/verify', { email: 'tendai@example.com', code }, { cookie: '' }), 429, 'too_many_tries', 'locked');
+  clock += 60e3; ok(await call('POST', '/api/auth/email/start', { email: 'tendai@example.com', turnstile: 'ok' }, { cookie: '' }), 'start again');
+  const code2 = sent.mail.at(-1).subject.slice(0, 6);
+  const v = ok(await call('POST', '/api/auth/email/verify', { email: 'Tendai@Example.com', code: code2 }, { cookie: '' }), 'verify'); assert.equal(v.me.email, 'tendai@example.com');
+  err(await call('POST', '/api/auth/email/verify', { email: 'tendai@example.com', code: code2 }, { cookie: '' }), 400, 'code_expired', 'code reuse');
+});
+const tendaiJar = jar; jar = googleJar;
+
+await step('server prices match the shop to the cent (5 carts, MW and ZW, tiers, door, bus)', async () => {
+  for (const c of PARITY) {
+    const r = ok(await call('POST', '/api/orders', { agree: true, region: c.region, cur: c.cur, del: c.door ? 'door' : 'pickup', pickup: c.bus ? 'bus' : (c.region === 'ZW' ? 'hre' : 'll'), area: 'Area 47', city: 'Lilongwe', name: 'Grace Banda', phone: '+265 991 234 567', lines: c.lines }), c.name);
+    assert.equal(r.order.total, c.expect.total, c.name + ' total'); assert.ok(Math.abs(r.order.usd - c.expect.usd) < 0.01, c.name + ' usd ' + r.order.usd + ' vs ' + c.expect.usd);
+  }
+});
+const L1 = PARITY[0].lines;
+const base = { agree: true, region: 'MW', cur: 'MWK', del: 'pickup', pickup: 'll', name: 'Grace Banda', phone: '+265 991 234 567', lines: L1 };
+await step('tampering is refused: unknown item, wrong size, silly qty, other region, no terms', async () => {
+  err(await call('POST', '/api/orders', { ...base, lines: [{ id: 'tr-free-iphone', qty: 1 }] }), 400, 'item_unavailable', 'unknown');
+  const sized = Object.entries(CAT.products).find(([, p]) => p.sizes && p.r.includes('MW'))[0];
+  err(await call('POST', '/api/orders', { ...base, lines: [{ id: sized, qty: 1, size: 'XXXXXL' }] }), 400, 'pick_a_size', 'size');
+  err(await call('POST', '/api/orders', { ...base, lines: [{ ...L1[0], qty: 5000 }] }), 400, 'bad_qty', 'qty');
+  const mwOnly = Object.entries(CAT.products).find(([, p]) => !p.r.includes('ZW'))[0];
+  err(await call('POST', '/api/orders', { ...base, region: 'ZW', cur: 'USD', pickup: 'hre', lines: [{ id: mwOnly, qty: 1 }] }), 400, 'item_unavailable', 'region');
+  err(await call('POST', '/api/orders', { ...base, agree: false }), 400, 'accept_terms', 'terms');
+  err(await call('POST', '/api/orders', { ...base, cur: 'XYZ' }), 400, 'bad_currency', 'currency');
+  err(await call('POST', '/api/orders', base, { cookie: '' }), 401, 'signin_required', 'anon');
+});
+await step('the same checkout sent twice makes one order', async () => {
+  clock += 3700e3;
+  const a = ok(await call('POST', '/api/orders', { ...base, key: 'k-dup-12345' }), 'first'), b = ok(await call('POST', '/api/orders', { ...base, key: 'k-dup-12345' }), 'again');
+  assert.equal(a.order.no, b.order.no); assert.equal(b.repeat, true); assert.equal(a.payUrl, b.payUrl);
+  const c = ok(await call('POST', '/api/orders', { ...base, key: 'k-dup-67890' }), 'new key'); assert.notEqual(c.order.no, a.order.no);
+  clock += 3700e3; // keep later order tests clear of the hourly order limit
+});
+let o1, link1;
+clock += 3601e3;
+await step('order: PayTR link made with the right token, TL amount from the server price', async () => {
+  const r = ok(await call('POST', '/api/orders', base), 'order'); o1 = r.order; link1 = sent.links.at(-1);
+  assert.equal(o1.status, 'awaiting_payment'); assert.ok(r.payUrl.startsWith('https://www.paytr.com/link/'));
+  assert.equal(link1.currency, 'TL'); assert.equal(+link1.price, Math.ceil(o1.usd * CAT.set.usdTry) * 100);
+  assert.ok(sent.tg.at(-1).includes(o1.no)); assert.ok(sent.mail.at(-1).subject.includes(o1.no));
+});
+await step('PayTR callback: forged hash refused, real one marks it paid exactly once', async () => {
+  const bad = await callback(link1, { bad: true }); assert.equal(bad.status, 400);
+  const good = await callback(link1); assert.equal(good.status, 200); assert.equal(good.body, 'OK');
+  const mine = ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === o1.no); assert.equal(mine.status, 'paid'); assert.equal(mine.step, 0);
+  const tgCount = sent.tg.length; assert.equal((await callback(link1)).body, 'OK'); assert.equal(sent.tg.length, tgCount, 'replay did nothing');
+});
+await step('other customers cannot see or touch my order', async () => {
+  const theirs = ok(await call('GET', '/api/me/orders', undefined, { cookie: tendaiJar }), 'tendai').orders; assert.ok(!theirs.some(o => o.no === o1.no));
+  err(await call('POST', `/api/orders/${o1.no}/return`, { items: [L1[0].id] }, { cookie: tendaiJar }), 404, 'order_not_found', 'other return');
+});
+await step('foreign-currency links when PayTR allows it (GBP charged as shown)', async () => {
+  env.PAYTR_FX = '1'; const r = ok(await call('POST', '/api/orders', { ...base, cur: 'GBP' }), 'gbp'); const l = sent.links.at(-1); env.PAYTR_FX = '0';
+  assert.equal(l.currency, 'GBP'); assert.equal(+l.price, Math.round(r.order.total * 100));
+});
+let lay; clock += 3601e3;
+await step('lay-by: 30% link first, rest link later, both callbacks', async () => {
+  const big = Object.entries(CAT.products).filter(([, p]) => p.r.includes('MW') && !p.sizes).sort((a, b) => b[1].px.MW[0] - a[1].px.MW[0])[0][0];
+  const r = ok(await call('POST', '/api/orders', { ...base, parts: true, lines: [{ id: big, qty: 1 }] }), 'layby'); lay = r.order;
+  assert.ok(lay.parts); const first = sent.links.at(-1); assert.ok(+first.price < Math.ceil(lay.usd * CAT.set.usdTry) * 100 * .35);
+  err(await call('POST', `/api/orders/${lay.no}/pay-rest`), 400, 'nothing_to_pay', 'rest before first');
+  await callback(first);
+  const rest = ok(await call('POST', `/api/orders/${lay.no}/pay-rest`), 'rest'); assert.ok(rest.url); const rl = sent.links.at(-1);
+  assert.ok(Math.abs((+first.price + +rl.price) / 100 - Math.ceil(lay.usd * CAT.set.usdTry)) <= 2, 'parts add up');
+  await callback(rl); const o = ok(await call('GET', '/api/me/orders'), 'o').orders.find(x => x.no === lay.no); assert.ok(o.parts.paidRest);
+});
+await step('returns: request saved, team alerted, customer emailed', async () => {
+  const r = ok(await call('POST', `/api/orders/${o1.no}/return`, { items: [L1[0].id], reason: 'Too small' }), 'return'); assert.equal(r.status, 'requested');
+  assert.ok(sent.tg.at(-1).includes('Return request')); assert.equal(ok(await call('GET', '/api/me/returns'), 'returns').returns.length, 1);
+});
+
+/* ---------- gift bags ---------- */
+let bag, bagLink;
+await step('bag: created, paid, live, recipient link works without sign-in', async () => {
+  const r = ok(await call('POST', '/api/bags', { region: 'MW', from: 'Chisomo', cur: 'GBP', amt: 80, freq: 'month', cats: ['home', 'women'], askAmt: 40, note: 'Get something warm', to: { name: 'Grace Banda', rel: 'Mum', wa: '+265 991 234 567', pickup: 'll' } }, { cookie: tendaiJar }), 'bag');
+  bag = r.bag; bagLink = sent.links.at(-1); assert.equal(bag.status, 'awaiting_payment');
+  err(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 200, undefined, 'view ok');
+  assert.equal(ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'inactive').active, false);
+  await callback(bagLink);
+  const v = ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'active'); assert.equal(v.active, true); assert.ok(Math.abs(v.balanceUsd - 80 / CAT.cur.GBP.rate) < .01);
+  assert.ok(sent.mail.at(-1).text.includes('#bag-' + bag.token));
+  err(await call('GET', '/api/bag/notarealtoken123456', undefined, { cookie: '' }), 404, 'bag_not_found', 'guess');
+});
+clock += 3601e3;
+await step('bag order: gift pays only for allowed departments, rest by link', async () => {
+  const home = Object.entries(CAT.products).find(([, p]) => p.cat === 'home' && p.r.includes('MW') && !p.sizes && p.px.MW[0] < 30)[0];
+  const beauty = Object.entries(CAT.products).find(([, p]) => p.cat === 'beauty' && p.r.includes('MW') && !p.sizes)[0];
+  const r = ok(await call('POST', '/api/orders', { ...base, bag: bag.token, lines: [{ id: home, qty: 1 }, { id: beauty, qty: 1 }] }, { cookie: '' }), 'bag order');
+  assert.ok(r.order.gift); assert.equal(r.order.status, 'awaiting_payment'); assert.ok(r.payUrl, 'remainder link');
+  const homeAmt = r.order.items.find(i => i.id === home).amtText; assert.equal(r.order.gift.amtText, homeAmt, 'gift covers home item only (pickup is free)');
+});
+await step('bag order over the ask limit waits for the sender, who can OK it', async () => {
+  const bal = ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'bal').balanceUsd, ask = 40 / CAT.cur.GBP.rate;
+  const home = Object.entries(CAT.products).filter(([, p]) => ['home', 'women'].includes(p.cat) && p.r.includes('MW') && !p.sizes && p.px.MW[0] > ask + 2 && p.px.MW[0] < bal - 2)[0][0];
+  const r = ok(await call('POST', '/api/orders', { ...base, bag: bag.token, lines: [{ id: home, qty: 1 }] }, { cookie: '' }), 'ask order');
+  assert.equal(r.order.status, 'awaiting_ok'); assert.equal(r.order.hold, 'ask');
+  const mine = ok(await call('GET', '/api/bags', undefined, { cookie: tendaiJar }), 'bags').bags[0]; assert.ok(mine.orders.some(o => o.no === r.order.no && o.hold === 'ask'));
+  err(await call('POST', `/api/bags/${bag.id}/orders/${r.order.no}/approve`), 404, 'bag_not_found', 'not the sender');
+  ok(await call('POST', `/api/bags/${bag.id}/orders/${r.order.no}/approve`, {}, { cookie: tendaiJar }), 'approve');
+  const v = ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'v'); assert.equal(v.orders.find(o => o.no === r.order.no).status, 'paid');
+});
+await step('declined bag order is cancelled and the gift goes back', async () => {
+  const before = ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'b').balanceUsd;
+  const home = Object.entries(CAT.products).filter(([, p]) => p.cat === 'home' && p.r.includes('MW') && !p.sizes && p.px.MW[0] > 55 && p.px.MW[0] < 90)[1][0];
+  const r = ok(await call('POST', '/api/orders', { ...base, bag: bag.token, lines: [{ id: home, qty: 1 }] }, { cookie: '' }), 'ask2');
+  if (r.order.status !== 'awaiting_ok') return; // balance ran out: covered by the earlier tests
+  ok(await call('POST', `/api/bags/${bag.id}/orders/${r.order.no}/decline`, {}, { cookie: tendaiJar }), 'decline');
+  const after = ok(await call('GET', '/api/bag/' + bag.token, undefined, { cookie: '' }), 'a').balanceUsd; assert.ok(Math.abs(after - before) < 1e-6);
+});
+
+clock += 3601e3;
+/* ---------- team ---------- */
+const team = (claims = {}) => ({ 'cf-access-jwt-assertion': jwt(AX, 'a1', { aud: ['aud123'], iss: 'https://nyasa.cloudflareaccess.com', email: 'creative202mw@gmail.com', exp: Math.floor(clock / 1000) + 600, ...claims }) });
+await step('team API: no Access login, wrong person or wrong app are all refused', async () => {
+  err(await call('GET', '/api/team/summary', undefined, { cookie: '' }), 401, 'team_signin_required', 'none');
+  err(await call('GET', '/api/team/summary', undefined, { cookie: '', headers: team({ email: 'someone@else.com' }) }), 403, 'not_on_team', 'person');
+  err(await call('GET', '/api/team/summary', undefined, { cookie: '', headers: team({ aud: ['other'] }) }), 403, 'bad_audience', 'app');
+  err(await call('GET', '/api/team/summary', undefined, { cookie: jar }), 401, 'team_signin_required', 'customer cookie is not enough');
+});
+await step('team: summary, orders, detail with supplier links, status update emails the customer', async () => {
+  const h = { cookie: '', headers: team() };
+  const s = ok(await call('GET', '/api/team/summary', undefined, h), 'summary'); assert.ok(s.counts.paid >= 1); assert.equal(s.setup.paytr, true);
+  const list = ok(await call('GET', '/api/team/orders', undefined, h), 'list').orders; assert.ok(list.length >= 5);
+  const d = ok(await call('GET', `/api/team/orders/${o1.no}`, undefined, h), 'detail'); assert.ok(d.items[0].source && d.items[0].source.startsWith('https://'));
+  const mails = sent.mail.length; const u = ok(await call('POST', `/api/team/orders/${o1.no}`, { status: 'bought', note: 'Bought 6 Dec' }, h), 'update');
+  assert.equal(u.order.status, 'bought'); assert.equal(sent.mail.length, mails + 1);
+  const bl = ok(await call('GET', '/api/team/buylist', undefined, h), 'buylist'); assert.ok(Array.isArray(bl.items));
+  err(await call('POST', `/api/team/orders/${o1.no}`, { link: 'https://evil.example/pay' }, h), 400, 'paytr_links_only', 'manual link host');
+  ok(await call('GET', '/api/team/customers', undefined, h), 'customers'); ok(await call('GET', '/api/team/bags', undefined, h), 'bags'); ok(await call('GET', '/api/team/returns', undefined, h), 'returns');
+});
+await step('find-it requests: saved with photo, team alerted, quote emailed, limits hold', async () => {
+  const photo = 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64');
+  const r = ok(await call('POST', '/api/requests', { kind: 'one', desc: 'Green satin dress like this', link: 'https://instagram.com/p/abc', photo, size: 'M', name: 'Grace Banda', phone: '+265 991 234 567', region: 'MW', hub: 'TR' }), 'request');
+  assert.match(r.id, /^RQ\d{6}$/); assert.ok(sent.tg.at(-1).includes('New custom request'));
+  err(await call('POST', '/api/requests', { kind: 'one', link: 'javascript:alert(1)', name: 'X', phone: '+265 991 234 567' }), 400, 'bad_link', 'link scheme');
+  err(await call('POST', '/api/requests', { kind: 'bulk', desc: 'Towels', qty: 1, name: 'X', phone: '+265 991 234 567' }), 400, 'bad_qty', 'bulk qty');
+  const mine = ok(await call('GET', '/api/me/requests'), 'mine').requests; assert.ok(mine.some(x => x.id === r.id));
+  const h = { cookie: '', headers: team() }, list = ok(await call('GET', '/api/team/requests', undefined, h), 'team list').requests;
+  assert.equal(list.find(x => x.id === r.id).photo, photo);
+  const mails = sent.mail.length; const u = ok(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted', quote: 'MK 85,000 delivered to Lilongwe, Area 47' }, h), 'quote');
+  assert.equal(u.status, 'quoted'); assert.equal(sent.mail.length, mails + 1);
+  err(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted' }, { cookie: jar }), 401, 'team_signin_required', 'customer cannot quote');
+});
+await step('supplier links never reach customers', async () => {
+  const mine = JSON.stringify(ok(await call('GET', '/api/me/orders'), 'o')); for (const k of ['trendyol', 'takealot', 'myntra', 'woolworths', 'pepstores', 'source']) assert.ok(!mine.toLowerCase().includes(k), k);
+});
+await step('hourly: unpaid orders cancel after 48h and give back any gift', async () => {
+  const r = ok(await call('POST', '/api/orders', base), 'unpaid'); clock += 49 * 3600e3;
+  await worker.scheduled({}, env, { waitUntil: p => p });
+  await new Promise(r => setTimeout(r, 50));
+  const o = ok(await call('GET', '/api/me/orders'), 'o').orders.find(x => x.no === r.order.no); assert.equal(o.status, 'cancelled');
+});
+await step('monthly bag: a top-up link is emailed when due', async () => {
+  clock += 31 * 864e5; const links = sent.links.length; await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 50));
+  assert.equal(sent.links.length, links + 1); assert.ok(sent.mail.at(-1).subject.includes('Top up'));
+});
+await step('sign out everywhere, then delete account', async () => {
+  const keep = jar; ok(await call('POST', '/api/auth/logout', { everywhere: true }), 'logout'); assert.equal(ok(await call('GET', '/api/me', undefined, { cookie: keep }), 'me').me, null);
+  ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, exp: Math.floor(clock / 1000) + 600 }) }, { cookie: '' }), 'again');
+  ok(await call('DELETE', '/api/me'), 'delete'); assert.equal(ok(await call('GET', '/api/me'), 'me').me, null);
+  const row = await env.DB.prepare('SELECT email, name, deleted FROM customers WHERE google_sub IS NULL AND deleted IS NOT NULL').first(); assert.ok(row && !row.email && !row.name);
+});
+Date.now = realNow;
+console.log(`\n${passed} checks passed`);

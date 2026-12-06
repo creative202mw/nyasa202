@@ -1,0 +1,4 @@
+Contact: mailto:creative202mw@gmail.com
+Expires: 2027-12-31T23:00:00.000Z
+Preferred-Languages: en, tr
+Canonical: https://www.creativeincmw.com/.well-known/security.txt

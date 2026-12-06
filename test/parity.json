@@ -1,0 +1,143 @@
+[
+ {
+  "name": "mw_pickup_mwk",
+  "region": "MW",
+  "cur": "MWK",
+  "door": false,
+  "bus": false,
+  "lines": [
+   {
+    "id": "tr-scubadress",
+    "qty": 1,
+    "size": "S",
+    "ci": 0
+   },
+   {
+    "id": "tr-panimaxi",
+    "qty": 2,
+    "size": "S",
+    "ci": 0
+   },
+   {
+    "id": "tr-ruffle",
+    "qty": 1,
+    "size": "S",
+    "ci": 0
+   }
+  ],
+  "expect": {
+   "sub": 371800,
+   "del": 0,
+   "total": 371800,
+   "usd": 93.99922950000001
+  }
+ },
+ {
+  "name": "mw_door_usd_bulk",
+  "region": "MW",
+  "cur": "USD",
+  "door": true,
+  "bus": false,
+  "lines": [
+   {
+    "id": "tr-knitset",
+    "qty": 12,
+    "size": "S",
+    "ci": 0
+   },
+   {
+    "id": "tr-shawl",
+    "qty": 1,
+    "size": null,
+    "ci": 0
+   }
+  ],
+  "expect": {
+   "sub": 338.98,
+   "del": 0,
+   "total": 338.98,
+   "usd": 338.90859750000004
+  }
+ },
+ {
+  "name": "mw_gbp_tier2",
+  "region": "MW",
+  "cur": "GBP",
+  "door": false,
+  "bus": false,
+  "lines": [
+   {
+    "id": "tr-derby",
+    "qty": 55,
+    "size": "41",
+    "ci": 0
+   }
+  ],
+  "expect": {
+   "sub": 2231.96,
+   "del": 0,
+   "total": 2231.96,
+   "usd": 2936.14756875
+  }
+ },
+ {
+  "name": "zw_bus_usd",
+  "region": "ZW",
+  "cur": "USD",
+  "door": false,
+  "bus": true,
+  "lines": [
+   {
+    "id": "tr-scubadress",
+    "qty": 1,
+    "size": "S",
+    "ci": 0
+   },
+   {
+    "id": "tr-panimaxi",
+    "qty": 3,
+    "size": "S",
+    "ci": 0
+   }
+  ],
+  "expect": {
+   "sub": 99.96,
+   "del": 17.6,
+   "total": 117.56,
+   "usd": 117.56
+  }
+ },
+ {
+  "name": "zw_door_usd",
+  "region": "ZW",
+  "cur": "USD",
+  "door": true,
+  "bus": false,
+  "lines": [
+   {
+    "id": "tr-palazzo",
+    "qty": 1,
+    "size": "38",
+    "ci": 0
+   },
+   {
+    "id": "tr-flareskirt",
+    "qty": 1,
+    "size": "S",
+    "ci": 0
+   },
+   {
+    "id": "tr-pyjama",
+    "qty": 1,
+    "size": "S",
+    "ci": 0
+   }
+  ],
+  "expect": {
+   "sub": 72.97,
+   "del": 11.84,
+   "total": 84.81,
+   "usd": 84.81
+  }
+ }
+]

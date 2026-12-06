@@ -1,0 +1,1 @@
+try{if(sessionStorage.getItem("ny202in")||matchMedia("(prefers-reduced-motion: reduce)").matches){var _i=document.getElementById("intro");_i.parentNode.removeChild(_i)}}catch(e){}

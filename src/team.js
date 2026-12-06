@@ -1,0 +1,111 @@
+// Team API. Only reachable with a valid Cloudflare Access login on the team list (checked again here, not just at the edge).
+import SOURCES from './sources.json';
+import { one, all, run, log } from './db.js';
+import { fail, now, str, jparse } from './util.js';
+import { orderOut, STEPS, LABEL } from './commerce.js';
+import { paytrReady, createLink } from './paytr.js';
+import { chargeFor, money, catalog } from './pricing.js';
+import { sendMail, team, orderMail } from './notify.js';
+
+export async function summary(env) {
+  const counts = await all(env, 'SELECT status, COUNT(*) AS n FROM orders GROUP BY status');
+  const since = now() - 30 * 864e5, rev = await all(env, "SELECT cur, SUM(total) AS t, COUNT(*) AS n FROM orders WHERE created > ? AND status NOT IN ('cancelled','awaiting_payment') GROUP BY cur", since);
+  const customers = await one(env, 'SELECT COUNT(*) AS n FROM customers WHERE deleted IS NULL'), returns = await one(env, "SELECT COUNT(*) AS n FROM returns WHERE status = 'requested'");
+  const newRq = await one(env, "SELECT COUNT(*) AS n FROM requests WHERE status = 'new'");
+  const bags = await one(env, "SELECT COUNT(*) AS n FROM bags WHERE status = 'active'"), asks = await one(env, "SELECT COUNT(*) AS n FROM orders WHERE hold = 'ask'");
+  const C = catalog(), rates = { usdTry: C.set.usdTry, ...Object.fromEntries(Object.entries(C.cur).map(([k, v]) => [k, v.rate])) };
+  return { counts: Object.fromEntries(counts.map(c => [c.status, c.n])), revenue30: rev, rates, catalogVersion: C.v, customers: customers.n, openReturns: returns.n, activeBags: bags.n, waitingForSender: asks.n, newRequests: newRq.n,
+    setup: { database: true, sessionSecret: !!env.SESSION_SECRET, google: !!env.GOOGLE_CLIENT_ID, email: !!env.RESEND_API_KEY, turnstile: !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY), paytr: paytrReady(env), paytrFx: String(env.PAYTR_FX) === '1', telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) } };
+}
+export async function listOrders(env, url) {
+  const st = url.searchParams.get('status'), q = (url.searchParams.get('q') || '').trim().slice(0, 60);
+  let rows;
+  if (q) rows = await all(env, 'SELECT * FROM orders WHERE id LIKE ? OR buyer LIKE ? ORDER BY created DESC LIMIT 200', '%' + q + '%', '%' + q + '%');
+  else if (st) rows = await all(env, 'SELECT * FROM orders WHERE status = ? ORDER BY created DESC LIMIT 200', str(st, 30));
+  else rows = await all(env, "SELECT * FROM orders WHERE created > ? OR status NOT IN ('collected','cancelled') ORDER BY created DESC LIMIT 300", now() - 60 * 864e5);
+  return rows.map(r => ({ ...orderOut(r), buyer: jparse(r.buyer, {}), customer: r.customer_id, bag: r.bag_id, partsRaw: jparse(r.parts, null) }));
+}
+export async function orderDetail(env, no) {
+  const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
+  const pays = await all(env, 'SELECT id, kind, amount, currency, url, status, created, expires, paid_at, paid_amount FROM payments WHERE ref = ? ORDER BY created DESC', r.id);
+  const events = await all(env, 'SELECT at, actor, kind, data FROM events WHERE ref = ? ORDER BY at DESC LIMIT 50', r.id);
+  const c = r.customer_id ? await one(env, 'SELECT id, email, name, phone, created FROM customers WHERE id = ?', r.customer_id) : null;
+  const items = jparse(r.items, []).map(i => ({ ...i, source: SOURCES[i.id] || null }));
+  return { order: orderOut(r, pays), buyer: jparse(r.buyer, {}), customer: c, items, payments: pays, events, parts: jparse(r.parts, null), bag: r.bag_id, note: r.note || '' };
+}
+export async function updateOrder(env, who, no, b) {
+  const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
+  const sets = [], args = []; let tl = jparse(r.timeline, []), statusChanged = null;
+  if (b.status) {
+    const st = str(b.status, 30); if (![...STEPS, 'cancelled', 'awaiting_payment'].includes(st)) fail(400, 'bad_status');
+    if (st !== r.status) { sets.push('status = ?'); args.push(st); tl.push([st, now()]); statusChanged = st; }
+  }
+  if (b.note != null) { sets.push('note = ?'); args.push(str(b.note, 1000)); }
+  if (b.link) {
+    const u = str(b.link, 300); if (!/^https:\/\/(www\.)?paytr\.com\//.test(u)) fail(400, 'paytr_links_only');
+    await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?)', 'M' + now(), 'order', r.id, 0, 'TL', 0, u, 'open', now(), now() + 47.5 * 3600e3);
+  }
+  if (b.markPaid === true && r.status === 'awaiting_payment') { sets.push('status = ?'); args.push(r.hold === 'ask' ? 'awaiting_ok' : 'paid'); tl.push(['paid', now()]); statusChanged = 'paid'; await run(env, "UPDATE payments SET status = 'cancelled' WHERE ref = ? AND status = 'open'", r.id); }
+  if (b.restPaid === true && r.parts) { const p = jparse(r.parts, {}); p.paidRest = true; sets.push('parts = ?'); args.push(JSON.stringify(p)); }
+  if (sets.length) { sets.push('timeline = ?', 'updated = ?'); args.push(JSON.stringify(tl), now()); await run(env, `UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, r.id); }
+  await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null });
+  if (statusChanged && statusChanged !== 'awaiting_payment' && r.customer_id) {
+    const c = await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order is ready to collect. Bring your order number and ID.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
+    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged] }); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+  }
+  return orderDetail(env, r.id);
+}
+export async function newLink(env, who, no) {
+  const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
+  if (!paytrReady(env)) fail(503, 'payments_not_ready');
+  const tt = jparse(r.totals, {}), parts = jparse(r.parts, null), rest = parts && parts.paidToday && !parts.paidRest;
+  const display = rest ? parts.later : parts ? parts.today : (tt.due != null ? tt.due : r.total), usd = rest ? Math.max(0, r.usd - r.gift_usd - parts.todayUsd) : parts ? parts.todayUsd : Math.max(0, r.usd - r.gift_usd);
+  const ch = chargeFor(env, r.cur, display, usd), l = await createLink(env, { name: `Nyasa202 order ${r.id}${rest ? ' rest' : ''}`, amount: ch.amount, currency: ch.currency });
+  await run(env, "UPDATE payments SET status = 'replaced' WHERE ref = ? AND status = 'open'", r.id);
+  await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, link_id, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)', l.callbackId, rest ? 'order_rest' : 'order', r.id, ch.amount, ch.currency, usd, l.id, l.url, 'open', now(), now() + 47.5 * 3600e3);
+  await log(env, who, 'team.new_link', r.id); return { url: l.url };
+}
+export async function buyList(env) {
+  const rows = await all(env, "SELECT id, items, parts, created FROM orders WHERE status = 'paid' ORDER BY created ASC LIMIT 300"), map = new Map();
+  for (const r of rows) {
+    const parts = jparse(r.parts, null); if (parts && !parts.paidRest) continue;
+    for (const i of jparse(r.items, [])) {
+      const k = i.id + '|' + (i.opt || ''); const e = map.get(k) || { id: i.id, name: i.name, opt: i.opt, qty: 0, orders: [], source: SOURCES[i.id] || null };
+      e.qty += i.qty; e.orders.push(r.id); map.set(k, e);
+    }
+  }
+  return [...map.values()].sort((a, b) => (a.source || '').localeCompare(b.source || ''));
+}
+export async function customers(env) {
+  return all(env, `SELECT c.id, c.email, c.name, c.phone, c.region, c.created, c.last_seen, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS orders FROM customers c WHERE c.deleted IS NULL ORDER BY c.created DESC LIMIT 300`);
+}
+export async function bags(env) {
+  const rows = await all(env, "SELECT b.*, (SELECT COALESCE(SUM(usd),0) FROM bag_ledger l WHERE l.bag_id = b.id) AS bal FROM bags b WHERE b.status != 'deleted' ORDER BY b.created DESC LIMIT 200");
+  return rows.map(b => ({ id: b.id, status: b.status, from: jparse(b.sender, {}).name, to: jparse(b.recipient, {}), cur: b.cur, amt: b.amt, freq: b.freq, balanceUsd: Math.round(b.bal * 100) / 100, paused: !!b.paused, created: b.created }));
+}
+export async function requestsList(env) { return all(env, 'SELECT * FROM requests ORDER BY created DESC LIMIT 150'); }
+export async function updateRequest(env, who, id, b) {
+  const r = await one(env, 'SELECT * FROM requests WHERE id = ?', id); if (!r) fail(404, 'request_not_found');
+  const st = b.status != null ? str(b.status, 20) : r.status; if (!['new', 'looking', 'quoted', 'accepted', 'not_found', 'done'].includes(st)) fail(400, 'bad_status');
+  const q = b.quote != null ? str(b.quote, 600) : r.quote, note = b.note != null ? str(b.note, 1000) : r.note;
+  await run(env, 'UPDATE requests SET status = ?, quote = ?, note = ?, updated = ? WHERE id = ?', st, q, note, now(), r.id);
+  await log(env, who, 'team.request', r.id, { st });
+  if (r.email && b.quote != null && q && q !== r.quote) sendMail(env, { to: r.email, subject: `Your Nyasa202 quote for ${r.id}`, text: `Hello ${r.name},\n\nWe found it.\n\n${q}\n\nReply on WhatsApp to accept, or sign in at ${env.SITE_URL || ''} to see your requests.`, html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>We found it</h2><p>${q.replace(/[<>&]/g, '')}</p><p style="color:#55606E">Reference ${r.id}. Reply on WhatsApp to accept.</p></div>` }).catch(() => {});
+  return one(env, 'SELECT * FROM requests WHERE id = ?', r.id);
+}
+export async function returnsList(env) {
+  const rows = await all(env, 'SELECT r.*, o.items AS oitems FROM returns r LEFT JOIN orders o ON o.id = r.order_id ORDER BY r.created DESC LIMIT 200');
+  return rows.map(({ oitems, ...r }) => { const its = jparse(oitems, []); return { ...r, names: jparse(r.items, []).map(id => { const i = its.find(x => x.id === id); return i ? i.name + (i.opt ? ' (' + i.opt + ')' : '') : id; }) }; });
+}
+export async function updateReturn(env, who, id, b) {
+  const st = str(b.status, 20); if (!['requested', 'approved', 'received', 'refunded', 'rejected'].includes(st)) fail(400, 'bad_status');
+  await run(env, 'UPDATE returns SET status = ?, updated = ? WHERE id = ?', st, now(), str(id, 20)); await log(env, who, 'team.return', id, { st }); return { ok: true };
+}
+export async function bagRefund(env, who, id, b) {
+  const bag = await one(env, 'SELECT * FROM bags WHERE id = ?', str(id, 20)); if (!bag) fail(404, 'bag_not_found');
+  const usd = Math.round(+b.usd * 100) / 100; if (!(usd > 0)) fail(400, 'bad_amount');
+  const bal = (await one(env, 'SELECT COALESCE(SUM(usd),0) AS b FROM bag_ledger WHERE bag_id = ?', bag.id)).b; if (usd > bal + 1e-6) fail(400, 'more_than_balance');
+  await run(env, 'INSERT INTO bag_ledger (bag_id, kind, usd, ref, at) VALUES (?,?,?,?,?)', bag.id, 'payout', -usd, 'team:' + who, now());
+  await log(env, who, 'team.bag_payout', bag.id, { usd }); return { ok: true };
+}
+export async function testAlert(env, who) { await team(env, `✅ Test from the Nyasa202 dashboard (${who}). Alerts work.`); return { ok: true }; }

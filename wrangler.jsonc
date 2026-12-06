@@ -1,0 +1,23 @@
+// Cloudflare settings for the Nyasa202 store. Workers Builds reads this file on every push to GitHub.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solitary-firefly-5168",            // the worker that already serves www.creativeincmw.com
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",                  // the shop, legal pages and /team dashboard
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]            // only the API runs code; everything else is served as files
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "nyasa202", "database_id": "PASTE-YOUR-D1-DATABASE-ID-HERE" }
+  ],
+  "triggers": { "crons": ["17 * * * *"] },    // hourly: cancel unpaid orders after 48h, monthly bag links, lay-by reminders
+  "observability": { "enabled": true },
+  "keep_vars": true,                          // keep the settings you type in the dashboard
+  "vars": {
+    "SITE_URL": "https://www.creativeincmw.com",
+    "MAIL_FROM": "Nyasa202 <orders@creativeincmw.com>",
+    "PAYTR_FX": "0"
+  }
+}
