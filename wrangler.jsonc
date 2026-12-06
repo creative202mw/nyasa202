@@ -10,7 +10,7 @@
     "run_worker_first": ["/api/*"]            // only the API runs code; everything else is served as files
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "nyasa202", "database_id": "PASTE-YOUR-D1-DATABASE-ID-HERE" }
+    { "binding": "DB", "database_name": "nyasa202", "database_id": "c509972a-1e3a-42d5-a93c-dce771171827" }
   ],
   "triggers": { "crons": ["17 * * * *"] },    // hourly: cancel unpaid orders after 48h, monthly bag links, lay-by reminders
   "observability": { "enabled": true },
