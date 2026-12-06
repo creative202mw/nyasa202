@@ -32,7 +32,8 @@
   }
   function gate(code) {
     const msg = { not_on_team: 'Your email isn’t on the team list. Ask the owner to add it to TEAM_EMAILS.', team_access_not_configured: 'Team login isn’t set up yet. Add ACCESS_TEAM_DOMAIN and ACCESS_AUD to the worker settings.', offline: 'Can’t reach the server. Check your connection.' }[code] || 'Your team session has ended or this page isn’t behind the team login. Reload to sign in again.';
-    main.innerHTML = `<div class="gate card"><h1>Team only</h1><p class="sub">${esc(msg)}</p><button class="btn pri" data-act="reload">Reload</button></div>`;
+    const signIn = !['not_on_team', 'team_access_not_configured', 'offline'].includes(code);
+    main.innerHTML = `<div class="gate card"><h1>Team only</h1><p class="sub">${signIn ? 'Sign in with your team email to continue.' : esc(msg)}</p>${signIn ? '<a class="btn pri" href="/api/team/login">Sign in</a>' : '<button class="btn pri" data-act="reload">Reload</button>'}</div>`;
   }
 
   /* ---------- today ---------- */

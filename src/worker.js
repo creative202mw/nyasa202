@@ -91,6 +91,8 @@ async function api(req, env, url) {
     if ((mm = q.match(/^returns\/(R[A-Z0-9]{8})$/)) && m === 'POST') return json(await T.updateReturn(env, who, mm[1], await body(req)));
     if (q === 'test-alert' && m === 'POST') return json(await T.testAlert(env, who));
     if (q === 'whoami' && m === 'GET') return json({ email: who });
+    // a full-page visit here makes Cloudflare Access show its login first; once signed in, go back to the dashboard
+    if (q === 'login' && m === 'GET') return new Response(null, { status: 302, headers: { location: '/team/', 'cache-control': 'no-store' } });
   }
   fail(404, 'not_found');
 }
