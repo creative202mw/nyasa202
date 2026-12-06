@@ -5777,7 +5777,7 @@ if (LIVE && window.NY_API) {
   }
   function signedOut(expired) {
     const keepWish = (S.me && S.me.wishAt) || {};
-    S.me = { wishAt: keepWish }; S.orders = []; S.homebags = []; save(); hbSave();
+    S.me = { wishAt: keepWish }; S.orders = []; S.homebags = []; save(); hbSave(); document.dispatchEvent(new Event('ny:out'));
     if (expired) toast('You were signed out. Sign in again to see your orders', 'user');
     renderHeader(); if (['account', 'sendhome'].includes(S.view)) rerender();
   }
@@ -5805,15 +5805,18 @@ if (LIVE && window.NY_API) {
       if (a || f) { q.delete('signedin'); q.delete('signin'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); setTimeout(() => a && signedIn() ? toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user') : toast('Sign-in didn’t finish. Try again, or use your email', 'info'), 600); } }
     await Promise.all([loadOrders(), loadBags(), refreshBagView(), loadRequests()]);
     renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view)) rerender();
+    document.dispatchEvent(new Event('ny:me'));
   }
 
   /* ---------- the sign-in sheet: Google, or a code by email ---------- */
   let SI = null;
   openJoin = function (pre = {}) { SI = { step: 0, email: (S.me && S.me.email) || '', code: '', err: '', busy: false, next: pre.next || null, ts: null }; renderSI(); showModal('narrow'); buzz('light'); };
   function siDone(me) {
-    setMe(me); const next = SI && SI.next; SI = null; closeAll(true); confetti(); buzz('success');
-    toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user');
-    Promise.all([loadOrders(), loadBags(), loadRequests()]).then(() => { renderHeader(); rerender(); if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); });
+    setMe(me); const next = SI && SI.next; SI = null; closeAll(true); buzz('success');
+    // the welcome moment (v18) takes over when it's there; it resumes checkout itself when they close it
+    const shown = typeof window.nyWelcome === 'function' && window.nyWelcome(me, next);
+    if (!shown) { confetti(); toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user'); }
+    Promise.all([loadOrders(), loadBags(), loadRequests()]).then(() => { renderHeader(); rerender(); document.dispatchEvent(new Event('ny:me')); if (!shown) { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); } });
   }
   function renderSI() {
     const s = SI, sh = $('#sheet'), terms = `<p class="agree-k" style="text-align:center">By continuing you accept the <a href="uyelik-sozlesmesi.html" target="_blank" rel="noopener">membership terms</a> and <a href="kvkk-aydinlatma-metni.html" target="_blank" rel="noopener">personal data notice</a>.</p>`;
@@ -6161,6 +6164,8 @@ if (LIVE && window.NY_API) {
     return h;
   };
 
+  // what the member features (v18) need from here
+  window.NYM = { API, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout() };
   boot();
 }
 
@@ -6270,6 +6275,172 @@ function fxApply(F) {
 }
 async function fxRefresh() { try { const r = await fetch('/api/fx', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) fxApply(await r.json()); } catch (e) {} }
 if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
+
+/* ===================== v18: members. A first-visit tour, the sign-in moment, perks for members, updates they opt into ===================== */
+(function () {
+  if (typeof LIVE === 'undefined' || !LIVE) return;
+  const isM = () => !!(window.NYM && window.NYM.signedIn());
+  const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? String(u) : '';
+  const INT = [['women', 'Women'], ['men', 'Men'], ['kids', 'Kids'], ['shoes', 'Shoes'], ['home', 'Home'], ['beauty', 'Beauty'], ['bags', 'Bags'], ['deals', 'Deals'], ['events', 'Holidays and events']];
+  let PREFS = null, INBOX = { items: [], unread: 0 }, lastWish = null, wishT = null;
+  const busy = () => document.body.classList.contains('introing') || ($('#scrim') && $('#scrim').classList.contains('on')) || ($('#popwrap') && $('#popwrap').innerHTML.trim()) || $('#nyw') || $('#tour');
+  const pfirst = n => String(n || '').trim().split(/\s+/)[0] || '';
+
+  /* ---------- prefs: saved items on every device, photo, interests, updates ---------- */
+  async function loadPrefs() {
+    if (!isM()) return;
+    try {
+      PREFS = (await NYM.API.get('/me/prefs')).prefs;
+      const merged = [...new Set([...(S.wish || []), ...(PREFS.saved || [])])].filter(id => typeof byId !== 'function' || byId(id));
+      if (merged.length !== (S.wish || []).length) { S.wish = merged; save(); }
+      lastWish = JSON.stringify(PREFS.saved || []);
+      if (JSON.stringify(merged) !== lastWish) pushWish();
+      renderHeader(); if (S.view === 'account') rerender();
+    } catch (e) {}
+  }
+  async function loadInbox() { if (!isM()) return; try { INBOX = await NYM.API.get('/me/inbox'); renderHeader(); if (S.view === 'account') rerender(); } catch (e) {} }
+  function pushWish() { clearTimeout(wishT); wishT = setTimeout(() => { if (!isM()) return; const j = JSON.stringify(S.wish || []); if (j === lastWish) return; lastWish = j; NYM.API.post('/me/prefs', { saved: S.wish }).catch(() => { lastWish = null; }); }, 900); }
+  const _save18 = save; save = function () { _save18.apply(this, arguments); if (isM() && PREFS) pushWish(); };
+  async function setPrefs(p, msg) { try { PREFS = (await NYM.API.post('/me/prefs', p)).prefs; if (msg) toast(msg, 'check'); return PREFS; } catch (e) { toast(e.code === 'phone_needed' ? 'Add your WhatsApp number first' : e.code === 'bad_photo' ? 'Use a JPG, PNG or WebP photo' : 'That didn’t save. Try again', 'info'); return null; } }
+  document.addEventListener('ny:me', () => { loadPrefs().then(maybeTour); loadInbox(); });
+  document.addEventListener('ny:out', () => { PREFS = null; INBOX = { items: [], unread: 0 }; lastWish = null; });
+  setInterval(() => { if (!document.hidden && isM()) loadInbox(); }, 120000);
+
+  /* ---------- header: their photo on the account button, a dot for news ---------- */
+  const _rh18 = renderHeader;
+  renderHeader = function () {
+    _rh18.apply(this, arguments);
+    if (!isM()) return;
+    const img = PREFS && safeImg(PREFS.photo), dot = INBOX.unread ? `<span class="m-dot" aria-label="${INBOX.unread} new"></span>` : '';
+    const b = $('#accbtn'); if (b) b.innerHTML = (img ? `<span class="m-av"><img src="${img}" alt=""></span>` : `<span class="m-av">${esc(initials(S.me.name || S.me.email))}</span>`) + dot;
+    const t = $('#tabbar [data-v=account]'); if (t) { const a = t.querySelector('.av-mini, .i'); if (a && img) a.outerHTML = `<span class="av-mini tb m-img"><img src="${img}" alt=""></span>`; if (dot && !t.querySelector('.m-dot')) t.insertAdjacentHTML('beforeend', dot); }
+  };
+
+  /* ---------- the account page ---------- */
+  const _acc18 = accountView;
+  accountView = function () {
+    let h = _acc18.apply(this, arguments);
+    if (!isM()) {
+      // signed out: say plainly what an account gives them
+      const perks = `<section class="panel m-perks"><span class="eyebrow">${I('sparkle')}Why sign in</span><h3>Your Nyasa202, on every device</h3><div class="m-pg">${[['bag', 'Orders that follow you', 'Track every order from your phone or laptop, and pay or share the link from any of them.'], ['heart', 'Saved items everywhere', 'Tap the heart once and it’s there on every device you sign in on.'], ['bell', 'News in one place', 'Order updates, quotes and offers you asked for, in your own inbox.'], ['check', 'Faster checkout', 'Your name, number and city are filled in for you next time.']].map(([ic, t, d], i) => `<div class="m-p" style="--i:${i}"><span>${I(ic)}</span><b>${t}</b><small>${d}</small></div>`).join('')}</div><button class="btn pri press" data-a="join">${I('user')}Sign in or create an account</button><p class="muted small" style="margin:10px 0 0">Google, Apple or a code by email. No password.</p></section>`;
+      const at = h.indexOf('<section class="panel'); return at < 0 ? perks + h : h.slice(0, at) + perks + h.slice(at);
+    }
+    const me = S.me, img = PREFS && safeImg(PREFS.photo), live = (S.orders || []).filter(o => o.srv && o.srv.step >= 0 && o.srv.step < 5).length, unpaid = (S.orders || []).filter(o => o.srv && o.srv.status === 'awaiting_payment').length;
+    const since = me.joined ? new Date(me.joined).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : '';
+    const top = `<section class="panel m-head"><div class="m-id"><label class="m-photo" title="Change your photo">${img ? `<img src="${img}" alt="">` : `<span>${esc(initials(me.name || me.email))}</span>`}<i>${I('camera')}</i><input type="file" accept="image/*" id="m-pic" hidden></label>
+        <div><span class="eyebrow">Member${since ? ' since ' + esc(since) : ''}</span><h3>${esc(pfirst(me.name) ? 'Hello, ' + pfirst(me.name) : 'Your account')}</h3><small>${esc(me.email || '')}</small></div></div>
+      <div class="m-stats"><button data-a="m-jump" data-v="orders"><b>${live}</b><small>on the way</small></button><button data-a="m-jump" data-v="orders"><b>${unpaid}</b><small>to pay</small></button><button data-a="go" data-v="saved"><b>${(S.wish || []).length}</b><small>saved</small></button><button data-a="m-inbox"><b>${INBOX.unread || 0}</b><small>new</small></button></div></section>
+      <section class="panel m-in" id="m-inbox"><h3>${I('bell')}Inbox ${INBOX.unread ? `<span class="tag acc">${INBOX.unread} new</span>` : ''}</h3>${INBOX.items.length ? `<div class="m-list">${INBOX.items.slice(0, 6).map((n, i) => `<div class="m-n ${n.unread ? 'new' : ''}" style="--i:${i}"><span class="m-ic ${n.kind}">${I(n.kind === 'news' ? 'sparkle' : n.kind === 'quote' ? 'tag' : 'box')}</span><span><b>${esc(n.title)}</b><small>${esc(n.body || '')}</small>${n.url ? `<a class="linkbtn" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.cta || 'Have a look')} →</a>` : ''}</span><time>${esc(ago18(n.at))}</time></div>`).join('')}</div>${INBOX.items.length > 6 ? `<button class="linkbtn" data-a="m-all">See all ${INBOX.items.length}</button>` : ''}` : `<p class="muted small" style="margin:0">Order updates, quotes and news you asked for land here.</p>`}</section>
+      <section class="panel m-up"><h3>${I('mail')}Store updates</h3><p class="muted small" style="margin:-4px 0 12px">New arrivals, holiday drops and deals. Only if you want them, and you can stop any time.</p>
+        <div class="m-tg"><label class="m-sw"><input type="checkbox" data-mpref="mail" ${PREFS && PREFS.mail ? 'checked' : ''}><span></span><b>By email</b></label><label class="m-sw"><input type="checkbox" data-mpref="wa" ${PREFS && PREFS.wa ? 'checked' : ''}><span></span><b>On WhatsApp</b></label></div>
+        <span class="lbl">I’m into</span><div class="m-chips">${INT.map(([k, l]) => `<button class="chip ${PREFS && PREFS.interests.includes(k) ? 'on' : ''}" data-a="m-int" data-v="${k}" aria-pressed="${!!(PREFS && PREFS.interests.includes(k))}">${l}</button>`).join('')}</div>
+        <button class="linkbtn" data-a="m-tour" style="margin-top:12px">${I('sparkle')}Show me around the shop again</button></section>`;
+    // the member card becomes this one: their photo and real numbers (no tier promises the server doesn't keep)
+    const nav = (h.match(/<nav class="acct-nav"[\s\S]*?<\/nav>/) || [''])[0], mem = /<section class="mem[^"]*">[\s\S]*?<\/section>/;
+    const top2 = top.replace('</div></section>\n      <section class="panel m-in"', `</div>${nav ? `<div class="m-nav">${nav}</div>` : ''}</section>\n      <section class="panel m-in"`);
+    if (mem.test(h)) return h.replace(mem, top2);
+    const i = h.indexOf('<section class="panel'); return i < 0 ? top2 + h : h.slice(0, i) + top2 + h.slice(i);
+  };
+  const ago18 = t => { const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d'; };
+  function photoFrom(file) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k; c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h); URL.revokeObjectURL(u); let d = c.toDataURL('image/webp', .84); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', .84); res(d); }; img.onerror = rej; img.src = u; }); }
+  document.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.id === 'm-pic' && t.files[0]) { try { const d = await photoFrom(t.files[0]); if (await setPrefs({ photo: d }, 'Looking good')) { renderHeader(); rerender(); } } catch (x) { toast('Couldn’t read that picture', 'info'); } }
+    if (t.dataset.mpref) {
+      const k = t.dataset.mpref, on = t.checked, body = { [k]: on };
+      if (k === 'wa' && on && !(S.me && S.me.wa)) { const n = prompt('Your WhatsApp number, with the country code'); if (!n) { t.checked = false; return; } body.phone = n; }
+      if (!(await setPrefs(body, on ? (k === 'mail' ? 'You’ll get updates by email' : 'You’ll get updates on WhatsApp') : 'Updates turned off'))) t.checked = !on;
+    }
+  });
+
+  /* ---------- the sign-in moment ---------- */
+  window.nyWelcome = function (me, next) {
+    if (document.body.classList.contains('reduce-ui')) return false;
+    const name = pfirst(me && me.name), el = document.createElement('div'); el.id = 'nyw'; el.className = 'nyw'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Welcome');
+    el.innerHTML = `<div class="nyw-bg"></div><div class="nyw-c"><div class="nyw-sun">${typeof logoSVG === 'function' ? '' : ''}<svg viewBox="0 0 40 40" aria-hidden="true"><g class="r" stroke="#FFC978" stroke-width="2.3" stroke-linecap="round">${[196, 217, 238, 259, 281, 302, 323, 344].map((a, i) => { const x = a * Math.PI / 180; return `<line style="--i:${i}" x1="${(20 + Math.cos(x) * 11.5).toFixed(1)}" y1="${(21 + Math.sin(x) * 11.5).toFixed(1)}" x2="${(20 + Math.cos(x) * 16).toFixed(1)}" y2="${(21 + Math.sin(x) * 16).toFixed(1)}"/>`; }).join('')}</g><path class="s" d="M11.5 21a8.5 8.5 0 0 1 17 0z" fill="#FFC978"/><path class="w" d="M4 26.5c3-2.2 5.6-2.2 8.6 0s5.6 2.2 8.6 0 5.6-2.2 8.6 0 3.3 1.6 6.2 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></div>
+      <span class="nyw-e">You’re in</span><h2 class="nyw-h">${name ? `Welcome${'', ''}, <em>${esc(name)}</em>` : 'Welcome to <em>Nyasa202</em>'}</h2><div id="nyw-more" class="nyw-more"><span class="spin sm"></span></div></div>`;
+    document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+    const close = () => { el.classList.remove('on'); el.classList.add('out'); setTimeout(() => el.remove(), 450); if (next && window.NYM) setTimeout(() => NYM.resume(next), 260); setTimeout(maybeTour, 900); };
+    el.addEventListener('click', e => { if (e.target.closest('[data-nyw=close]') || e.target.classList.contains('nyw-bg')) close(); });
+    NYM.API.get('/me/prefs').then(r => {
+      PREFS = r.prefs; const more = $('#nyw-more'); if (!more) return;
+      if (PREFS.welcomed) {
+        const live = (S.orders || []).filter(o => o.srv && o.srv.step >= 0 && o.srv.step < 5).length;
+        more.innerHTML = `<p class="nyw-p">${live ? `${live} order${live > 1 ? 's are' : ' is'} on the way. Everything is where you left it.` : 'Everything is where you left it.'}</p><button class="btn pri press" data-nyw="close">${next === 'checkout' ? 'Back to checkout' : 'Carry on shopping'}</button>`;
+        setTimeout(() => { if (document.contains(el) && !el.matches(':hover')) close(); }, 3200);
+        return;
+      }
+      more.innerHTML = `<div class="nyw-perks">${[['bag', 'Orders on every device'], ['heart', 'Saved items follow you'], ['bell', 'Quotes and news in your inbox'], ['check', 'Faster checkout next time']].map(([ic, t], i) => `<span style="--i:${i}">${I(ic)}${t}</span>`).join('')}</div>
+        <div class="nyw-opt"><b>Want to hear about new arrivals and deals?</b><small>Holiday drops, restocks and offers. Never more than a few a month, and you can stop any time.</small>
+        <div class="m-tg"><label class="m-sw"><input type="checkbox" id="nyw-mail"><span></span><b>Email me</b></label><label class="m-sw"><input type="checkbox" id="nyw-wa"><span></span><b>WhatsApp me</b></label></div>
+        <div class="m-chips">${INT.slice(0, 8).map(([k, l]) => `<button class="chip" data-nywi="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div>
+        <div class="nyw-b"><button class="btn pri press" data-nyw="go">${next === 'checkout' ? 'Continue to checkout' : 'Start shopping'}</button>${next ? '' : '<button class="btn sec press" data-nyw="tour">Show me around</button>'}</div>`;
+      more.addEventListener('click', e => { const c = e.target.closest('[data-nywi]'); if (c) { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', on); c.classList.toggle('on', on); } });
+      more.addEventListener('click', async e => {
+        const b = e.target.closest('[data-nyw]'); if (!b || b.dataset.nyw === 'close') return;
+        const mail = $('#nyw-mail').checked, wa = $('#nyw-wa').checked, interests = [...more.querySelectorAll('[data-nywi][aria-pressed=true]')].map(x => x.dataset.nywi);
+        const body = { welcomed: true, interests }; if (mail) body.mail = true; if (wa && S.me.wa) body.wa = true;
+        setPrefs(body, mail || body.wa ? 'Lovely. We’ll keep you posted' : null);
+        if (b.dataset.nyw === 'tour') { el.remove(); startTour(true); } else close();
+      });
+    }).catch(() => { const more = $('#nyw-more'); if (more) more.innerHTML = '<button class="btn pri press" data-nyw="close">Carry on</button>'; });
+    if (typeof confetti === 'function') setTimeout(confetti, 650);
+    return true;
+  };
+
+  /* ---------- first-visit tour: a spotlight on each part of the shop ---------- */
+  const phone = () => matchMedia('(max-width: 760px)').matches;
+  const STEPS = () => [
+    { s: '#searchbox', t: 'Search everything', d: 'Type what you want, like “dress” or “duvet”. Suggestions appear as you type.' },
+    phone() ? { s: '#tabbar [data-v=cats]', t: 'Browse by category', d: 'Women, men, kids, home and more. Each one opens its own aisle.' } : { s: '#catnav', t: 'Browse by category', d: 'Scroll sideways, drag, or use the arrows. Hover a category to see what’s inside.' },
+    { s: '#deliver', t: 'Where we deliver', d: 'Pick Malawi or Zimbabwe. Prices switch to your money and delivery to your city is included.' },
+    { s: '#wishbtn', t: 'Save for later', d: 'Tap the heart on anything you like. Signed in, your saved items follow you to every device.' },
+    phone() ? { s: '#tabbar [data-v=account]', t: 'Your account', d: 'Orders, payments, quotes and news live here. Sign in with Google, Apple or a code by email.' } : { s: '#accbtn', t: 'Your account', d: 'Orders, payments, quotes and news live here. Sign in with Google, Apple or a code by email.' },
+    phone() ? { s: '#tabbar [data-a=cart]', t: 'Your bag', d: 'Check out in kwacha with Airtel Money or TNM Mpamba, or by card. We bring it to your city.' } : { s: '#cartbtn', t: 'Your bag', d: 'Check out in kwacha with Airtel Money or TNM Mpamba, or by card. We bring it to your city.' }
+  ].filter(x => { const e = $(x.s); return e && e.getBoundingClientRect().width > 0; });
+  const seen = () => { try { return localStorage.getItem('ny202:toured') === '1'; } catch (e) { return true; } };
+  function maybeTour() { if (seen() || (PREFS && PREFS.toured)) return; let n = 0; const tick = () => { if (++n > 40) return; if (busy() || S.view !== 'home') return setTimeout(tick, 700); startTour(false); }; setTimeout(tick, 1600); }
+  function startTour(force) {
+    if (!force && seen()) return; const steps = STEPS(); if (!steps.length) return;
+    try { localStorage.setItem('ny202:toured', '1'); } catch (e) {}
+    if (isM()) setPrefs({ toured: true });
+    scrollTo({ top: 0, behavior: 'smooth' });
+    let i = 0; const el = document.createElement('div'); el.id = 'tour'; el.className = 'tour'; el.innerHTML = `<div class="tour-hole"></div><div class="tour-card" role="dialog" aria-live="polite"></div>`; document.body.appendChild(el);
+    const hole = el.querySelector('.tour-hole'), card = el.querySelector('.tour-card');
+    const end = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); removeEventListener('resize', place); document.removeEventListener('keydown', key); };
+    const key = e => { if (e.key === 'Escape') end(); if (e.key === 'ArrowRight' || e.key === 'Enter') show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); };
+    function place() {
+      const st = steps[i], t = $(st.s); if (!t) return; const r = t.getBoundingClientRect(), pad = 8;
+      Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' });
+      const cw = Math.min(340, innerWidth - 24), below = r.bottom + 16 + 190 < innerHeight;
+      card.style.width = cw + 'px'; card.style.left = Math.max(12, Math.min(innerWidth - cw - 12, r.left + r.width / 2 - cw / 2)) + 'px';
+      card.style.top = below ? r.bottom + 16 + 'px' : ''; card.style.bottom = below ? '' : innerHeight - r.top + 16 + 'px';
+    }
+    function show(n) {
+      if (n < 0) return; if (n >= steps.length) { end(); toast('That’s it. Happy shopping', 'sparkle'); return; }
+      i = n; const st = steps[i];
+      card.classList.remove('in'); void card.offsetWidth;
+      card.innerHTML = `<span class="tour-n">${i + 1} of ${steps.length}</span><b>${st.t}</b><p>${st.d}</p><div class="tour-b"><div class="tour-dots">${steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div><button class="linkbtn" data-tour="skip">Skip</button>${i ? '<button class="btn sec sm" data-tour="back">Back</button>' : ''}<button class="btn pri sm" data-tour="next">${i === steps.length - 1 ? 'Done' : 'Next'}</button></div>`;
+      place(); card.classList.add('in');
+    }
+    el.addEventListener('click', e => { const b = e.target.closest('[data-tour]'); if (!b) return; const a = b.dataset.tour; if (a === 'skip') end(); if (a === 'next') show(i + 1); if (a === 'back') show(i - 1); });
+    addEventListener('resize', place); document.addEventListener('keydown', key);
+    requestAnimationFrame(() => { el.classList.add('on'); show(0); });
+  }
+  window.nyTour = () => startTour(true);
+  Object.assign(H, {
+    'm-tour': () => { nav('home'); setTimeout(() => startTour(true), 700); },
+    'm-int': async el => { if (!PREFS) return; const k = el.dataset.v, on = !PREFS.interests.includes(k); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); await setPrefs({ interests: on ? [...PREFS.interests, k] : PREFS.interests.filter(x => x !== k) }); },
+    'm-inbox': () => { const s = $('#m-inbox'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    'm-jump': () => { const s = $('#orders'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    'm-all': el => { const box = el.previousElementSibling; box.innerHTML = INBOX.items.map(n => `<div class="m-n ${n.unread ? 'new' : ''}"><span class="m-ic ${n.kind}">${I(n.kind === 'news' ? 'sparkle' : n.kind === 'quote' ? 'tag' : 'box')}</span><span><b>${esc(n.title)}</b><small>${esc(n.body || '')}</small></span><time>${esc(ago18(n.at))}</time></div>`).join(''); el.remove(); }
+  });
+  // opening the account marks the inbox as seen (after a moment, so the "new" dots are visible first)
+  const _nav18 = nav;
+  nav = function (v) { const r = _nav18.apply(this, arguments); if (String(v).replace('#', '') === 'account' && isM() && INBOX.unread) setTimeout(() => NYM.API.post('/me/inbox/seen').then(() => { INBOX.unread = 0; INBOX.items.forEach(n => { n.unread = false; }); renderHeader(); }).catch(() => {}), 2500); return r; };
+  // first visit, signed out too
+  setTimeout(() => { if (!isM()) maybeTour(); }, 2500);
+})();
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
