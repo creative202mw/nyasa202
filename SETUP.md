@@ -51,6 +51,12 @@ Cloudflare → **solitary-firefly-5168 → Settings → Variables and Secrets �
 | `TELEGRAM_CHAT_ID` | Text | See 4d. |
 | `ACCESS_TEAM_DOMAIN` | Text | See step 5. |
 | `ACCESS_AUD` | Text | See step 5. |
+| `PAYCHANGU_SECRET_KEY` | Secret | Optional, for kwacha by mobile money. See 4e. |
+| `PAYCHANGU_WEBHOOK_SECRET` | Secret | Optional. See 4e. |
+| `APPLE_SERVICES_ID` | Text | Optional. See 4f. |
+| `WHATSAPP_TOKEN` | Secret | Optional. See 4g. |
+| `WHATSAPP_PHONE_ID` | Text | Optional. See 4g. |
+| `OPEN_HUBS` | Text | Optional. Which stores take orders, e.g. `TR` or `TR,ZA`. Leave it out and only Turkey is open; South Africa and India show as *Coming soon*. |
 
 `SITE_URL`, `MAIL_FROM` and `PAYTR_FX` are already set in `wrangler.jsonc`. Set `PAYTR_FX` to `1` only once PayTR confirms your account can charge in USD, GBP and EUR; until then customers are charged the same amount in lira.
 
@@ -75,6 +81,33 @@ Cloudflare → **Turnstile → Add widget** → name `Nyasa202` → hostnames `w
 2. Make a group for the team, add your bot, send any message in the group.
 3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the `chat` → `id` number (group ids start with `-`).
 
+### 4e. Kwacha by mobile money (PayChangu)
+Customers paying in kwacha choose at checkout: **Mobile money** (Airtel Money or TNM Mpamba, exactly the price in the shop) or **Visa or Mastercard** (charged in lira on PayTR; their bank converts at the official rate). Rates are never shown.
+1. Sign up at paychangu.com and finish the business verification so the account can take live payments.
+2. Dashboard → **Settings → API Keys & Webhooks**. Copy the **live secret key** into `PAYCHANGU_SECRET_KEY`.
+3. On the same page add the webhook URL `https://www.creativeincmw.com/api/paychangu/webhook`, tick all the boxes and save. Copy the **webhook secret** into `PAYCHANGU_WEBHOOK_SECRET`.
+4. Nothing else: the mobile money choice appears by itself once the key is set. Payments are only marked paid after the server asks PayChangu directly, and an hourly check catches any missed webhook.
+
+To try it first, put the **test** secret key in `PAYCHANGU_SECRET_KEY`, pay one small order, then swap in the live key.
+
+### 4f. Sign in with Apple
+Needs an Apple Developer account (developer.apple.com, yearly fee).
+1. **Certificates, Identifiers & Profiles → Identifiers → +** → **App IDs** → description `Nyasa202`, bundle ID `com.creativeincmw.app` → tick **Sign in with Apple** → Register.
+2. **Identifiers → +** → **Services IDs** → description `Nyasa202 web`, identifier `com.creativeincmw.signin` → Register. Open it, tick **Sign in with Apple** → **Configure**: primary App ID = the one above; **Domains**: `www.creativeincmw.com` and `creativeincmw.com`; **Return URLs**: `https://www.creativeincmw.com/api/auth/apple/return`. Save.
+3. Put the Services ID (`com.creativeincmw.signin`) in `APPLE_SERVICES_ID`. There is no secret to store.
+4. So emails reach people who hide their address: **Services → Sign in with Apple for Email Communication → Configure** → add the domain `creativeincmw.com` and the address `orders@creativeincmw.com`.
+
+### 4g. WhatsApp messages (optional)
+Customers get their payment link, payment confirmation, each order step and their quotes on WhatsApp. Until this is set up the shop works the same, just without those messages.
+1. business.facebook.com → **WhatsApp Manager** → add a phone number that isn't already on the WhatsApp app (a new SIM is easiest) and verify it.
+2. **WhatsApp Manager → Message templates → Create**, category **Utility**, language **English**. Create these three, word for word:
+   - `nyasa_pay_link`: Hello {{1}}, to confirm your Nyasa202 order {{2}}, pay {{3}} securely here: {{4}} The link works for 48 hours.
+   - `nyasa_order_update`: Hello {{1}}, an update on your Nyasa202 order {{2}}: {{3}}
+   - `nyasa_quote_ready`: Hello {{1}}, your Nyasa202 quote for request {{2}} is ready: {{3}} Reply here to accept or ask us anything.
+3. **Business settings → Users → System users → Add** (Admin) → **Generate token** for your WhatsApp app with `whatsapp_business_messaging` permission, never expiring. Put it in `WHATSAPP_TOKEN`.
+4. **WhatsApp Manager → Phone numbers** → copy the **Phone number ID** (not the number itself) into `WHATSAPP_PHONE_ID`.
+5. Team → Today shows when the last message went through, or why it didn't.
+
 ## 5. Lock the team area (Cloudflare Access)
 
 The dashboard at `/team` and its API only open for people you list, signed in with a one-time code sent to their email.
@@ -83,7 +116,7 @@ The dashboard at `/team` and its API only open for people you list, signed in wi
 2. **Settings → Authentication** → make sure **One-time PIN** is on.
 3. **Access → Applications → Add an application → Self-hosted**.
    - Name: `Nyasa202 team`. Session: 24 hours.
-   - Public hostnames, add four: `www.creativeincmw.com` path `team`, `www.creativeincmw.com` path `api/team`, `creativeincmw.com` path `team`, `creativeincmw.com` path `api/team`.
+   - Public hostnames, add four: `www.creativeincmw.com` path `team`, `www.creativeincmw.com` path `api/team`, `creativeincmw.com` path `team`, `creativeincmw.com` path `api/team`. Check all four are there: if the `www` + `team` row is missing, the dashboard shows *Team only* with a **Sign in** button instead of the login.
    - Policy: **Allow** → Include → **Emails** → your email (and any staff).
 4. Save, open the application again and copy **Application Audience (AUD) Tag** → put it in `ACCESS_AUD`.
 
@@ -99,27 +132,30 @@ All in Cloudflare → **creativeincmw.com**:
 - **Rules → Redirect Rules → Create from template "Redirect from root to WWW".** One address means one sign-in and one set of cookies.
 - **Security → WAF → Rate limiting rules → Create** (free plan allows one): when *URI Path starts with* `/api/auth` → 10 requests per 10 seconds per IP → **Block** for 10 seconds.
 - **DNS → Records → Add TXT** `_dmarc` with `v=DMARC1; p=none; rua=mailto:creative202mw@gmail.com`. After a week of clean reports, change `p=none` to `p=quarantine`.
-- **Leave Bot Fight Mode off.** On the free plan it can't skip the PayTR callback and would block payment confirmations. Turnstile and the rate limits protect sign-in instead.
+- **Leave Bot Fight Mode off.** On the free plan it can’t skip the PayTR and PayChangu callbacks and would block payment confirmations. Turnstile and the rate limits protect sign-in instead.
 
 The site already sends strict security headers (Content-Security-Policy, HSTS, no framing, no sniffing) from `public/_headers`, and the API adds its own.
 
 ## 7. Check it works
 
-1. Open `https://www.creativeincmw.com/api/config`. You should see `"payments":true` and your Google client ID.
+1. Open `https://www.creativeincmw.com/api/config`. You should see `"payments":true`, your Google client ID, and `"mobile":true` / your Apple ID once those are set.
 2. Open `https://www.creativeincmw.com/team` → enter your email → type the PIN → the **Today** page shows a **Setup** list. Everything should be green except "Charge in GBP/EUR/USD" (optional).
 3. Press **Send a test alert**. It should arrive in your Telegram group.
 4. On the shop, sign in with your email, add something small, check out, and pay with the PayTR link. The order appears in **Team → Orders** as *Paid · to buy*, and Telegram pings you.
+5. Once PayChangu is set: check out in kwacha, choose **Mobile money**, pay a small amount. You land on a *Payment received* page and the order turns paid.
 
 ## Day to day
 
-- **Orders:** Team → Orders. Tap one for items, supplier links, the customer's WhatsApp, payment links, and a big button for the next step. Customers get an email at each step.
+- **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.
+- **Orders:** Team → Orders. Tap one for items, supplier links, the customer's WhatsApp, payment links (card or mobile money), and a big button for the next step. Customers get an email and a WhatsApp message at each step.
+- **Delivery:** orders go to a city (Lilongwe, Blantyre, Mzuzu, Zomba, Harare, Bulawayo). When you mark one **Arrived**, the order shows a WhatsApp button to arrange collection, or door delivery for a fee they pay then.
 - **Buying:** Team → Buy list groups everything paid by where to buy it. Tick items as you go, then press **Mark N orders bought**.
-- **Requests:** Team → Requests. Write one delivered price and save; customers with an account get it by email, and there's a WhatsApp button for everyone else.
+- **Requests:** Team → Requests. Write one delivered price and **Save and send**. Customers only see a price once you send it: by email and WhatsApp, and in their account, where they can accept or say no.
 - **Unpaid orders** cancel themselves after 48 hours. Gift bag money goes back to the bag.
 - **Prices or products changed?** Ask Claude to rebuild. The server's price list (`src/catalog.json`) must match the shop, and the build regenerates both together.
 
 ## For developers
 
-- `npm test` runs 29 end-to-end checks of the server with fake Google, PayTR, Resend, Telegram and Access.
-- `npm run dev` starts the whole store on http://localhost:8787 with a fake PayTR page and email codes printed in the terminal. The team dashboard works at http://localhost:8787/team/.
+- `npm test` runs 34 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
+- `npm run dev` starts the whole store on http://localhost:8787 with fake PayTR and PayChangu pages and email codes printed in the terminal. The team dashboard works at http://localhost:8787/team/. `NO_PAYCHANGU=1` hides mobile money.
 - Node 22.5 or newer. No dependencies.

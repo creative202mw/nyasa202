@@ -76,14 +76,15 @@ export function orderMail(env, o, kind, extra = {}) {
   const cityLine = `We bring it to <b style="color:${C.ink}">${esc(city)}</b>. When it lands we contact you to collect it, or to deliver it to your door for a small fee you pay then.`;
   const K = {
     placed: { eyebrow: `Order ${o.id}`, title: 'We have your order', pre: extra.payUrl ? `Pay ${t.dueText || t.totalText} securely to confirm order ${o.id}.` : `Order ${o.id} is in. Your payment link is on its way.`,
-      body: p(extra.payUrl ? 'Pay securely by card on PayTR to confirm it. The link works for 48 hours, and anyone can pay it for you.' : 'We’ll send your secure payment link shortly on WhatsApp and here.') + (extra.payUrl ? button(`Pay ${t.dueText || t.totalText}`, extra.payUrl) : '') },
+      body: extra.mobile ? p(`Pay with Airtel Money or TNM Mpamba from your orders to confirm it. We hold it for 48 hours.`) + button(`Pay ${t.dueText || t.totalText}`, `${s}/#account`)
+        : p(extra.payUrl ? 'Pay securely by card on PayTR to confirm it. The link works for 48 hours, and anyone can pay it for you.' : 'We’ll send your secure payment link shortly on WhatsApp and here.') + (extra.payUrl ? button(`Pay ${t.dueText || t.totalText}`, extra.payUrl) : '') },
     paid: { eyebrow: `Order ${o.id}`, title: 'Payment received. Thank you!', pre: `We’re buying the things in order ${o.id} now.`, body: progress('paid') + '<div style="height:14px"></div>' + p('We’re buying your things now. We check each one and send you a photo before it flies.') },
     status: { eyebrow: `Order ${o.id}`, title: extra.label || 'Your order moved on', pre: `${o.id}: ${extra.label || 'update'}`, body: progress(extra.status) + '<div style="height:14px"></div>' + p(esc(extra.text || '')) },
     return: { eyebrow: `Order ${o.id}`, title: 'We have your return request', pre: `We reply about your return for ${o.id} within one working day.`, body: p('We’ll reply within one working day with where to bring it. Keep the tags on and the item unused.') }
   }[kind];
   const body = K.body + label(kind === 'return' ? 'Returning' : 'Your order') + items(env, o.items) + (kind === 'return' ? '' : totals(t))
     + label('Delivery') + callout(cityLine, C.leaf) + (kind === 'placed' || kind === 'status' ? button('See your order', `${s}/#account`, C.ink) : '');
-  const text = textOf(K.title, [K.pre, extra.payUrl ? `Pay securely: ${extra.payUrl}` : null, '', ...(o.items || []).map(i => `${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty} — ${i.amtText || ''}`), kind === 'return' ? null : `Total: ${t.totalText || ''}`, '', `Delivered to ${city}. When it lands we contact you to collect it or arrange door delivery (small fee, paid then).`, `Your orders: ${s}/#account`]);
+  const text = textOf(K.title, [K.pre, extra.mobile ? `Pay with Airtel Money or TNM Mpamba: ${s}/#account` : extra.payUrl ? `Pay securely: ${extra.payUrl}` : null, '', ...(o.items || []).map(i => `${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty} — ${i.amtText || ''}`), kind === 'return' ? null : `Total: ${t.totalText || ''}`, '', `Delivered to ${city}. When it lands we contact you to collect it or arrange door delivery (small fee, paid then).`, `Your orders: ${s}/#account`]);
   return { subject: kind === 'placed' ? `Order ${o.id}: ${extra.payUrl ? 'pay securely to confirm' : 'we have it'}` : kind === 'paid' ? `Payment received for ${o.id}` : kind === 'return' ? `Return request for ${o.id}` : `${o.id}: ${extra.label || 'update'}`, html: layout(env, { pre: K.pre, eyebrow: K.eyebrow, title: K.title, body }), text };
 }
 

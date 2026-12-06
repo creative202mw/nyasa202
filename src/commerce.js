@@ -118,8 +118,10 @@ export async function createOrder(env, req, b) {
   if (due > 0) payUrl = await issuePay(env, method, { kind: 'order', ref: id, cur, display: parts ? parts.today : due, usd: parts ? parts.todayUsd : dueUsd, name: `Nyasa202 order ${id}`, email: buyer.email, payer: buyer.name });
   const row = await one(env, 'SELECT * FROM orders WHERE id = ?', id), out = orderOut(row, await paysFor(env, id));
   await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? (method === 'mobile' ? 'Paying by mobile money (PayChangu)' : 'PayTR card link sent') : 'No payment link yet: make one in the dashboard'}`);
-  if (payUrl) await whatsapp(env, buyer.phone, 'pay', [firstName(buyer.name), id, totals.dueText || totals.totalText, payUrl]).catch(() => {});
-  if (buyer.email) { const m = orderMail(env, { ...q, id, totals, delivery: { where } }, 'placed', { payUrl }); await sendMail(env, { to: buyer.email, ...m }).catch(() => {}); }
+  // mobile money pages only last minutes, so WhatsApp points to their orders instead of the page itself
+  if (payUrl && method === 'mobile') await whatsapp(env, buyer.phone, 'update', [firstName(buyer.name), id, `order received. Pay ${totals.dueText || totals.totalText} with Airtel Money or TNM Mpamba from Your orders on ${(env.SITE_URL || 'www.creativeincmw.com').replace(/^https?:\/\//, '').replace(/\/$/, '')}. We hold it for 48 hours.`]).catch(() => {});
+  else if (payUrl) await whatsapp(env, buyer.phone, 'pay', [firstName(buyer.name), id, totals.dueText || totals.totalText, payUrl]).catch(() => {});
+  if (buyer.email) { const m = orderMail(env, { ...q, id, totals, delivery: { where } }, 'placed', { payUrl, mobile: !!payUrl && method === 'mobile' }); await sendMail(env, { to: buyer.email, ...m }).catch(() => {}); }
   if (hold && bag) await notifySender(env, bag, row, 'ask');
   return { order: out, payUrl };
 }
