@@ -164,6 +164,16 @@ export async function createRequest(env, req, b) {
   await team(env, `🔎 New ${kind === 'bulk' ? 'bulk' : 'custom'} request ${id}${qty > 1 ? ' × ' + qty : ''}\n${descr || '(see link or photo)'}${link ? '\n' + link : ''}${photo ? '\n📷 photo in the dashboard' : ''}\n${r.name} · ${r.phone}`);
   return { id };
 }
+export async function answerRequest(env, req, id, b) {
+  const c = await requireCustomer(env, req);
+  const r = await one(env, 'SELECT * FROM requests WHERE id = ? AND customer_id = ?', id, c.id); if (!r) fail(404, 'request_not_found');
+  if (r.status !== 'quoted') fail(400, 'quote_not_ready');
+  const st = b.answer === 'accept' ? 'accepted' : b.answer === 'decline' ? 'declined' : fail(400, 'bad_answer');
+  await run(env, 'UPDATE requests SET status = ?, updated = ? WHERE id = ?', st, now(), r.id);
+  await log(env, c.id, 'request.' + st, r.id);
+  await team(env, st === 'accepted' ? `✅ ${r.name} accepted the quote for ${r.id}: ${r.quote || ''}\nSend the payment link · ${r.phone}` : `➖ ${r.name} declined the quote for ${r.id}.`);
+  return { ok: true, status: st };
+}
 export async function myRequests(env, req) {
   const c = await requireCustomer(env, req);
   return all(env, 'SELECT id, kind, descr, link, size, color, qty, status, quote, created, updated FROM requests WHERE customer_id = ? ORDER BY created DESC LIMIT 50', c.id);

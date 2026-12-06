@@ -152,7 +152,7 @@
   }
 
   /* ---------- find-it requests ---------- */
-  const RQS = { new: 'New', looking: 'Looking', quoted: 'Quoted', accepted: 'Accepted', not_found: 'Not found', done: 'Done' };
+  const RQS = { new: 'New', looking: 'Looking', quoted: 'Quoted', accepted: 'Accepted', declined: 'Declined', not_found: 'Not found', done: 'Done' };
   async function requests() {
     main.innerHTML = '<h1>Requests</h1><p class="sub">Things customers asked us to find. Quote one delivered price; customers with an account also get it by email.</p><div class="loading"><span class="spin"></span></div>';
     const r = await api('GET', 'requests');

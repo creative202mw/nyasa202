@@ -52,6 +52,7 @@ async function api(req, env, url) {
   /* orders */
   if (p === '/api/orders' && m === 'POST') return json(await shop.createOrder(env, req, await body(req)));
   let mm;
+  if ((mm = p.match(/^\/api\/me\/requests\/(RQ\d{6})$/)) && m === 'POST') return json(await shop.answerRequest(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/orders\/(NY-\d{5,8})\/(pay|pay-rest|cancel|return)$/)) && m === 'POST') {
     const [, no, act] = mm;
     if (act === 'pay') return json(await shop.payOrder(env, req, no, false));

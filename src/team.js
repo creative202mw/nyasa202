@@ -87,7 +87,7 @@ export async function bags(env) {
 export async function requestsList(env) { return all(env, 'SELECT * FROM requests ORDER BY created DESC LIMIT 150'); }
 export async function updateRequest(env, who, id, b) {
   const r = await one(env, 'SELECT * FROM requests WHERE id = ?', id); if (!r) fail(404, 'request_not_found');
-  const st = b.status != null ? str(b.status, 20) : r.status; if (!['new', 'looking', 'quoted', 'accepted', 'not_found', 'done'].includes(st)) fail(400, 'bad_status');
+  const st = b.status != null ? str(b.status, 20) : r.status; if (!['new', 'looking', 'quoted', 'accepted', 'declined', 'not_found', 'done'].includes(st)) fail(400, 'bad_status');
   const q = b.quote != null ? str(b.quote, 600) : r.quote, note = b.note != null ? str(b.note, 1000) : r.note;
   await run(env, 'UPDATE requests SET status = ?, quote = ?, note = ?, updated = ? WHERE id = ?', st, q, note, now(), r.id);
   await log(env, who, 'team.request', r.id, { st });

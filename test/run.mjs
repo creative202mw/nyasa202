@@ -249,6 +249,8 @@ await step('find-it requests: saved with photo, team alerted, quote emailed, lim
   const mails = sent.mail.length; const u = ok(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted', quote: 'MK 85,000 delivered to Lilongwe, Area 47' }, h), 'quote');
   assert.equal(u.status, 'quoted'); assert.equal(sent.mail.length, mails + 1);
   err(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted' }, { cookie: jar }), 401, 'team_signin_required', 'customer cannot quote');
+  const acc = ok(await call('POST', `/api/me/requests/${r.id}`, { answer: 'accept' }), 'accept'); assert.equal(acc.status, 'accepted'); assert.ok(sent.tg.at(-1).includes('accepted the quote'));
+  err(await call('POST', `/api/me/requests/${r.id}`, { answer: 'decline' }), 400, 'quote_not_ready', 'answer twice');
 });
 await step('supplier links never reach customers', async () => {
   const mine = JSON.stringify(ok(await call('GET', '/api/me/orders'), 'o')); for (const k of ['trendyol', 'takealot', 'myntra', 'woolworths', 'pepstores', 'source']) assert.ok(!mine.toLowerCase().includes(k), k);

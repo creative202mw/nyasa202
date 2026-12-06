@@ -5757,7 +5757,7 @@ if (LIVE && window.NY_API) {
     },
     get: p => API.req('GET', p), post: (p, d) => API.req('POST', p, d || {}), patch: (p, d) => API.req('PATCH', p, d || {}), del: p => API.req('DELETE', p)
   };
-  const ERR = { signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Card payments are still being set up. Message us and we send your link', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
+  const ERR = { signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Card payments are still being set up. Message us and we send your link', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', quote_not_ready: 'This quote isn’t ready to answer yet', request_not_found: 'We couldn’t find that request', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
   const say = e => toast(esc(ERR[e && e.code] || 'Something went wrong. Try again'), 'info');
   let CFG = { google: null, turnstile: null, payments: false };
   const signedIn = () => !!(S.me && S.me.srv);
@@ -5801,7 +5801,7 @@ if (LIVE && window.NY_API) {
   async function boot() {
     try { CFG = await API.get('/config'); } catch (e) {}
     try { const r = await API.get('/me'); if (r.me) setMe(r.me); else if (S.me && S.me.srv) signedOut(false); else if (S.me && S.me.joined) { S.me = { wishAt: S.me.wishAt || {} }; save(); } } catch (e) {}
-    await Promise.all([loadOrders(), loadBags(), refreshBagView()]);
+    await Promise.all([loadOrders(), loadBags(), refreshBagView(), loadRequests()]);
     renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view)) rerender();
   }
 
@@ -5811,7 +5811,7 @@ if (LIVE && window.NY_API) {
   function siDone(me) {
     setMe(me); const next = SI && SI.next; SI = null; closeAll(true); confetti(); buzz('success');
     toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user');
-    Promise.all([loadOrders(), loadBags()]).then(() => { renderHeader(); rerender(); if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); });
+    Promise.all([loadOrders(), loadBags(), loadRequests()]).then(() => { renderHeader(); rerender(); if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); });
   }
   function renderSI() {
     const s = SI, sh = $('#sheet'), terms = `<p class="agree-k" style="text-align:center">By continuing you accept the <a href="uyelik-sozlesmesi.html" target="_blank" rel="noopener">membership terms</a> and <a href="kvkk-aydinlatma-metni.html" target="_blank" rel="noopener">personal data notice</a>.</p>`;
@@ -6010,6 +6010,25 @@ if (LIVE && window.NY_API) {
     } catch (e) { q.failed = true; save(); say(e); }
     if (S.rq && S.rq.done === q) renderRequest();
   };
+  async function loadRequests() {
+    if (!signedIn()) return;
+    try {
+      const r = await API.get('/me/requests'); let ready = null;
+      for (const x of r.requests) {
+        let q = S.requests.find(y => y.no === x.id);
+        if (!q) { q = { no: x.id, kind: x.kind, desc: x.descr || 'Your request', link: x.link || '', size: x.size || '', color: x.color || '', qty: x.qty || 1, at: x.created, status: 'new' }; S.requests.push(q); }
+        if (x.status === 'quoted' && !q.seenQuote) { ready = q; q.seenQuote = 1; }
+        Object.assign(q, { srv: true, status: x.status, srvQuote: x.quote || '' });
+      }
+      S.requests.sort((a, b) => b.at - a.at); save();
+      if (ready) toast(`Your quote for “${esc(shortTitle(ready.desc))}” is ready`, 'sparkle', { label: 'See it', a: 'rqsee' });
+    } catch (e) {}
+  }
+  Object.assign(H, {
+    rqsee: () => { nav('account'); setTimeout(() => { const e = $('#requests'); if (e) e.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }, 350); },
+    rqyes: async el => { el.disabled = true; try { await API.post(`/me/requests/${el.dataset.no}`, { answer: 'accept' }); await loadRequests(); rerender(); confetti(); buzz('success'); toast('Accepted. We’ll send your secure payment link on WhatsApp and by email', 'check'); } catch (e) { el.disabled = false; say(e); } },
+    rqno: async el => { try { await API.post(`/me/requests/${el.dataset.no}`, { answer: 'decline' }); await loadRequests(); rerender(); toast('No problem. Send a new request any time', 'info'); } catch (e) { say(e); } }
+  });
   const _rr17 = renderRequest;
   renderRequest = function () { _rr17(); const r = S.rq; if (!r || !r.done || r.done.failed) return; const p = $('#sheet .rq-done p.meta'); if (p) p.innerHTML = p.innerHTML.replace(' and to your account', signedIn() ? ' and by email' : ''); };
 
@@ -6143,6 +6162,33 @@ if (LIVE) {
     if (p && p.dir === 'tr' && !isOpen(hubOf(p))) return `<div class="nbnote late">${I('info')}<span>Shop ${HUBS[hubOf(p)].name} is coming soon. For now we deliver from ${OPEN.map(k => HUBS[k].name).join(' and ')}.</span></div>`;
     return _pmExtras17(p);
   };
+}
+
+
+/* ===================== v17: find-it requests on the live site. Only the team quotes; customers are told when it's ready ===================== */
+if (LIVE) {
+  Object.assign(RQ_ST, { looking: ['Looking for it', 's1'], not_found: ['Couldn’t find it', 's0'], done: ['Done', 's5'] });
+  const waNum = r => r.wa ? `<b>${esc(r.wa)}</b>` : 'your number';
+  rqCard = function (r) {
+    const st = RQ_ST[r.status] || RQ_ST.new, mail = !!(window.NY_API && S.me && S.me.srv && r.srv);
+    let body = '', acts = '';
+    if (r.status === 'new' || r.status === 'looking') body = `<p>We’re looking for it. When your quote is ready we’ll message you on WhatsApp${mail ? ' and by email' : ''}, usually within a day.</p>`;
+    else if (r.status === 'quoted') {
+      body = `<div class="rq-team"><small>${I('sparkle')}Our quote</small><p>${esc(r.srvQuote || 'Your quote is ready. Check WhatsApp for the details.')}</p></div>`;
+      const wa = waDigits(), txt = encodeURIComponent(`Hello ${SL.brand || 'Nyasa202'}, I accept the quote for my request ${r.no}.`);
+      acts = r.srv && S.me && S.me.srv ? `<button class="btn pri sm press" data-a="rqyes" data-no="${esc(r.no)}">${I('check')}Accept quote</button><button class="btn sec sm" data-a="rqno" data-no="${esc(r.no)}">Not for me</button>`
+        : wa ? `<a class="btn pri sm press" href="https://wa.me/${wa}?text=${txt}" target="_blank" rel="noopener">${I('wa')}Accept on WhatsApp</a>` : '';
+    }
+    else if (r.status === 'accepted') body = `<p>You accepted this quote. We’ll send your secure payment link on WhatsApp${mail ? ' and by email' : ''}.</p>`;
+    else if (r.status === 'declined') body = `<p>You declined this quote. Send a new request any time.</p>`;
+    else if (r.status === 'done') body = `<p>All done. Thank you for shopping with us.</p>`;
+    else body = `<p>We couldn’t find this one at a fair price. We’ll suggest close alternatives on WhatsApp.</p>`;
+    const spec = [r.kind === 'bulk' ? 'Bulk' : '', r.size && 'Size ' + r.size, r.color, r.qty > 1 && r.qty + ' units'].filter(Boolean).map(esc).join(' · ');
+    return `<div class="rq-card fade-in${r.status === 'quoted' ? ' rq-ready' : ''}"><span class="rq-th">${r.photo ? `<img src="${esc(r.photo)}" alt="">` : rqArt()}</span><div class="rq-main"><div class="rq-top"><b>${esc(shortTitle(r.desc || 'Your request'))}</b><span class="st ${st[1]}">${st[0]}</span></div><div class="dirt">${esc(r.no)} · ${ago(r.at)}${spec ? ' · ' + spec : ''}</div>${body}${acts ? `<div class="rq-acts">${acts}</div>` : ''}</div></div>`;
+  };
+  // the prototype's "simulate our quote" and do-it-yourself quotes don't exist here
+  H.rqsim = () => {};
+  const _rqaccept = H.rqaccept; H.rqaccept = el => { const r = findRq(el.dataset.no); if (r && r.quote && !r.srv) return _rqaccept(el); };
 }
 
 /* ---------- boot ---------- */
