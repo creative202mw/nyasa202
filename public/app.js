@@ -6018,7 +6018,7 @@ if (LIVE && window.NY_API) {
     coDocSave();
     const pc = payCur(), t = cartTotals('tr', pc, coOpts(co));
     if (!co.key) co.key = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    const payload = { key: co.key, agree: true, region: S.region, cur: pc, del: co.del, pickup: co.pickup, area: co.area, city: co.city, name: co.name, phone: co.phone, collector: co.collector || '', parts: !!co.parts, pay: co.pm || undefined, bag: S.homeAs && !S.homeAs.preview ? S.homeAs.token : undefined, lines: S.cart.tr.map(l => ({ id: l.id, qty: l.qty, size: l.size || null, ci: l.ci || 0 })) };
+    const payload = { key: co.key, agree: true, region: S.region, cur: pc, del: co.del, pickup: co.pickup, area: co.area, city: co.city, name: co.name, phone: co.phone, collector: co.collector || '', parts: !!co.parts, pay: co.pm || undefined, fxv: (window.NY_FX || {}).v, bag: S.homeAs && !S.homeAs.preview ? S.homeAs.token : undefined, lines: S.cart.tr.map(l => ({ id: l.id, qty: l.qty, size: l.size || null, ci: l.ci || 0 })) };
     try {
       const r = await API.post('/orders', payload), o = mapOrder(r.order);
       if (Math.abs(r.order.total - (t.total + (t.gift || 0))) > CUR[pc].step / 2 + 1e-9) co.priceNote = `Your total is ${r.order.totalText}. Prices are checked when you order.`;
@@ -6028,7 +6028,12 @@ if (LIVE && window.NY_API) {
       renderCO(); renderHeader(); confetti(); buzz('success');
       if (r.order.status === 'awaiting_payment') pollOrder(o.no);
       if (S.homeAs && S.homeAs.token) refreshBagView();
-    } catch (x) { co.busy = false; if (btn) { btn.disabled = false; btn.innerHTML = `${I('check')}Place order`; } say(x); }
+    } catch (x) {
+      co.busy = false; if (btn) { btn.disabled = false; btn.innerHTML = `${I('check')}Place order`; }
+      // the team changed a rate while this page was open: show the new prices before anything is charged
+      if (x && x.code === 'prices_changed') { await fxRefresh(); co.priceNote = null; renderCO(); renderHeader(); toast('Prices were just updated. Check your total, then place your order', 'refresh'); return; }
+      say(x);
+    }
   })(H.copay);
 
   /* ---------- find-it requests go to the team ---------- */
@@ -6255,6 +6260,16 @@ if (LIVE) {
     if (opts && !box.querySelector('.city-how')) opts.insertAdjacentHTML('afterend', `<div class="city-how">${I('phone')}<span><b>We bring it to ${esc(city)}.</b> When it lands we contact you to collect it, or to deliver it to your door for a small fee you pay then.</span></div>`);
   };
 }
+
+/* ===================== v18: team-set exchange rates ===================== */
+// /boot.js gives window.NY_FX, e.g. {v:"m2x9", MWK:5200}. Kwacha prices (and the other listed currencies) follow the
+// team's rate; dollar prices and card charges don't change. The rate itself is never shown to shoppers.
+function fxApply(F) {
+  if (!F || typeof F !== 'object') return; window.NY_FX = F;
+  ['MWK', 'GBP', 'EUR', 'ZAR'].forEach(k => { const c = CUR[k]; if (!c) return; if (!c._base) c._base = c.rate; c.rate = +F[k] > 0 ? (() => +F[k]) : c._base; });
+}
+async function fxRefresh() { try { const r = await fetch('/api/fx', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) fxApply(await r.json()); } catch (e) {} }
+if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

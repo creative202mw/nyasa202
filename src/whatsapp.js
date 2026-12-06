@@ -3,7 +3,8 @@
 export const WA_TEMPLATES = {
   pay: 'nyasa_pay_link',        // Hello {{1}}, to confirm your Nyasa202 order {{2}}, pay {{3}} securely here: {{4}} The link works for 48 hours.
   update: 'nyasa_order_update', // Hello {{1}}, an update on your Nyasa202 order {{2}}: {{3}}
-  quote: 'nyasa_quote_ready'    // Hello {{1}}, your Nyasa202 quote for request {{2}} is ready: {{3}} Reply here to accept or ask us anything.
+  quote: 'nyasa_quote_ready',   // Hello {{1}}, your Nyasa202 quote for request {{2}} is ready: {{3}} Reply here to accept or ask us anything.
+  news: 'nyasa_news'            // (Marketing) Hello {{1}}, {{2}}: {{3}} Reply STOP to stop these messages.
 };
 export const waReady = env => !!(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
 // template values can't hold line breaks, tabs or long runs of spaces

@@ -2,10 +2,12 @@
 // catalog.json is generated from the same build as the shop, so both always agree.
 import CATALOG from './catalog.json';
 import { fail, str } from './util.js';
+import { rateOf } from './fx.js';
 
 export const catalog = () => CATALOG;
 export function money(cur) {
-  const C = CATALOG.cur[cur]; if (!C) fail(400, 'bad_currency');
+  if (!CATALOG.cur[cur]) fail(400, 'bad_currency');
+  const C = { ...CATALOG.cur[cur], rate: rateOf(cur) }; // the team's rate when one is set
   const rnd = v => Math.round(Math.ceil(v / C.step - 1e-9) * C.step * 100) / 100;
   const flo = v => Math.max(0, Math.round(Math.floor(v / C.step + 1e-9) * C.step * 100) / 100);
   const cv = usd => rnd(usd * C.rate);
@@ -40,7 +42,7 @@ export function quote({ region, cur, lines, door = false, bus = false, open = ['
   if (region === 'ZW') delUsd = Math.max(s.zwMinDel, kg * s.frZw * s.zwShow / 100) + (door && usd < s.zwDoorFree ? s.zwDoor : 0) + (bus ? s.zwBus : 0);
   else if (door && usd < 65) delUsd = 1.6;
   const del = delUsd ? cv(delUsd) : 0, total = rnd(sub + del);
-  return { items, cur, sub, del, total, usd: usd + delUsd, kg, n, subText: fmt(sub), delText: del ? fmt(del) : 'Free', totalText: fmt(total) };
+  return { items, cur, fx: money(cur).C.rate, sub, del, total, usd: usd + delUsd, kg, n, subText: fmt(sub), delText: del ? fmt(del) : 'Free', totalText: fmt(total) };
 }
 
 // What PayTR is asked to collect for a share of an order, in the currency PayTR will charge.

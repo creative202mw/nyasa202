@@ -10,7 +10,7 @@ const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)
 const SITE = 'https://www.creativeincmw.com';
 const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', APPLE_SERVICES_ID: 'com.creativeincmw.signin',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
-  TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', PAYCHANGU_SECRET_KEY: 'pcsec', PAYCHANGU_WEBHOOK_SECRET: 'pcwh', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
+  TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', PAYCHANGU_SECRET_KEY: 'pcsec', PAYCHANGU_WEBHOOK_SECRET: 'pcwh', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com, helper@example.com' };
 
 /* ---------- fakes ---------- */
 const mk = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -26,6 +26,7 @@ globalThis.fetch = async (u, o = {}) => {
   if (u === 'https://appleid.apple.com/auth/keys') return Response.json({ keys: [jwk(AP, 'ap1')] });
   if (u.includes('/cdn-cgi/access/certs')) return Response.json({ keys: [jwk(AX, 'a1')] });
   if (u.includes('turnstile')) { const t = o.body.get('response'); return Response.json({ success: t === 'ok' }); }
+  if (u.includes('api.resend.com/emails/batch')) { const list = JSON.parse(o.body); assert.ok(list.length <= 100); sent.mail.push(...list); return Response.json({ data: list.map(() => ({ id: 'm' })) }); }
   if (u.includes('api.resend.com')) { sent.mail.push(JSON.parse(o.body)); return Response.json({ id: 'm' }); }
   if (u.includes('api.telegram.org')) { sent.tg.push(JSON.parse(o.body).text); return Response.json({ ok: true }); }
   if (u.includes('graph.facebook.com')) { const b = JSON.parse(o.body); sent.wa.push({ to: b.to, name: b.template.name, params: b.template.components[0].parameters.map(x => x.text), auth: o.headers.authorization }); return Response.json({ messages: [{ id: 'wamid.1' }] }); }
@@ -325,6 +326,85 @@ await step('customers get WhatsApp messages: payment link, payment received, eac
   for (const n of ['nyasa_pay_link', 'nyasa_order_update', 'nyasa_quote_ready']) assert.ok(names.has(n), 'sent ' + n);
   const pay = sent.wa.find(w => w.name === 'nyasa_pay_link'); assert.equal(pay.params.length, 4); assert.match(pay.params[3], /^https:/);
   assert.ok(sent.wa.every(w => !/[\n\t]/.test(w.params.join(''))), 'no line breaks in template values');
+});
+await step('team kwacha rate: shop prices and mobile money follow it, card charges and dollars do not', async () => {
+  const T = { cookie: '', headers: team() }, before = ok(await call('POST', '/api/orders', { ...base, key: 'fx-before-1' }), 'before').order;
+  const linkBefore = sent.links.at(-1);
+  const g = ok(await call('GET', '/api/team/fx', undefined, T), 'fx'); assert.equal(g.rates.MWK.set, false); assert.equal(g.rates.MWK.now, CAT.cur.MWK.rate);
+  err(await call('POST', '/api/team/fx', { rates: { MWK: 5200 } }, { cookie: jar }), 401, 'team_signin_required', 'customers cannot set rates');
+  err(await call('POST', '/api/team/fx', { rates: { MWK: 90 } }, T), 400, 'rate_out_of_range', 'silly rate');
+  err(await call('POST', '/api/team/fx', { rates: { MWK: 5200 } }, T), 409, 'big_change', 'a 30% jump needs a second tap');
+  const set = ok(await call('POST', '/api/team/fx', { rates: { MWK: 5200 }, confirm: true }, T), 'set'); assert.equal(set.rates.MWK.now, 5200); assert.equal(set.by, 'creative202mw@gmail.com');
+  assert.ok(sent.tg.at(-1).includes('5,200'), 'team told on Telegram');
+  const boot = await (await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil() {} })).text(); assert.ok(boot.includes('"MWK":5200'), boot);
+  const fxv = ok(await call('GET', '/api/fx'), 'public fx').v; assert.notEqual(fxv, 'base');
+  // an order priced before the change is refused with prices_changed, so the shop can show the new total first
+  err(await call('POST', '/api/orders', { ...base, key: 'fx-stale-1', fxv: 'base' }), 409, 'prices_changed', 'stale prices');
+  const after = ok(await call('POST', '/api/orders', { ...base, key: 'fx-after-1', fxv }), 'after').order;
+  const ratio = after.total / before.total; assert.ok(Math.abs(ratio - 5200 / CAT.cur.MWK.rate) < 0.02, 'kwacha total follows the rate: ' + ratio);
+  assert.equal(after.usd, before.usd, 'dollar value unchanged'); assert.equal(+sent.links.at(-1).price, +linkBefore.price, 'card charge (lira) unchanged');
+  const q = await call('POST', '/api/orders', { ...base, pay: 'mobile', key: 'fx-mobile-1', fxv }); const mob = ok(q, 'mobile').order;
+  assert.equal([...pcs].at(-1)[1].amount, Math.round(mob.total), 'mobile money charges the kwacha total at the team rate');
+  const usdOrder = ok(await call('POST', '/api/orders', { ...base, cur: 'USD', key: 'fx-usd-1', fxv }), 'usd').order; assert.equal(usdOrder.total, Math.round(usdOrder.total * 100) / 100);
+  const det = ok(await call('GET', '/api/team/orders/' + after.no, undefined, T), 'team detail'); assert.equal(det.order.fx, 5200, 'team sees the rate the order was priced at');
+  const mine = ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === after.no); assert.equal(JSON.stringify(mine).includes('5200'), false, 'customers never get the rate');
+  // back to the catalog rate
+  const back = ok(await call('POST', '/api/team/fx', { rates: { MWK: null }, confirm: true }, T), 'reset'); assert.equal(back.rates.MWK.set, false);
+  assert.ok(ok(await call('GET', '/api/team/summary', undefined, T), 'sum').rates.MWK === CAT.cur.MWK.rate);
+  for (const no of [before.no, after.no, mob.no, usdOrder.no]) ok(await call('POST', `/api/orders/${no}/cancel`, {}), 'tidy');
+});
+await step('team hub: profiles and roles, comments with @mentions, claims, attention, activity, insights', async () => {
+  const O = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
+  const w = ok(await call('GET', '/api/team/whoami?page=today', undefined, O), 'whoami'); assert.equal(w.me.role, 'owner'); assert.ok(w.team.length >= 2); assert.equal(w.me.online, true);
+  const pic = 'data:image/webp;base64,' + Buffer.alloc(300, 7).toString('base64');
+  const pr = ok(await call('POST', '/api/team/me', { name: 'Vincent', photo: pic, accent: '#17804F', theme: 'dark' }, O), 'profile'); assert.equal(pr.me.name, 'Vincent'); assert.equal(pr.me.photo, pic); assert.equal(pr.me.theme, 'dark');
+  err(await call('POST', '/api/team/me', { photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, O), 400, 'bad_photo', 'no svg photos');
+  err(await call('POST', '/api/team/people/helper%40example.com/role', { role: 'manager' }, S2), 403, 'not_allowed', 'staff cannot change roles');
+  err(await call('POST', '/api/team/fx', { rates: { MWK: 4000 } }, S2), 403, 'not_allowed', 'staff cannot change rates');
+  ok(await call('POST', '/api/team/people/helper%40example.com/role', { role: 'manager' }, O), 'promote');
+  assert.equal(ok(await call('GET', '/api/team/people', undefined, S2), 'helper').me.role, 'manager');
+  const o = ok(await call('GET', '/api/team/orders?status=paid', undefined, O), 'orders').orders[0] || ok(await call('GET', '/api/team/orders', undefined, O), 'orders').orders[0];
+  const c1 = ok(await call('POST', '/api/team/comments/' + o.no, { text: 'Checked the size with her. @helper can you buy it today?' }, O), 'comment'); assert.equal(c1.comments.at(-1).author, 'creative202mw@gmail.com');
+  assert.ok(sent.tg.at(-1).includes('mentioned'), 'mention pings Telegram');
+  const n = ok(await call('GET', '/api/team/people', undefined, S2), 'notes'); assert.equal(n.unread, 1); assert.equal(n.notes[0].ref, o.no);
+  ok(await call('POST', '/api/team/notes/read', {}, S2), 'read'); assert.equal(ok(await call('GET', '/api/team/people', undefined, S2), 'n2').unread, 0);
+  assert.equal(ok(await call('POST', '/api/team/claim/' + o.no, { on: true }, S2), 'claim').claim.email, 'helper@example.com');
+  const listed = ok(await call('GET', '/api/team/orders', undefined, O), 'list').orders.find(x => x.no === o.no); assert.equal(listed.claim, 'helper@example.com'); assert.equal(listed.comments, 1);
+  err(await call('POST', '/api/team/comments/../../etc', { text: 'x' }, O), 404, null, 'bad refs never reach the database');
+  const att = ok(await call('GET', '/api/team/attention', undefined, O), 'attention'); assert.ok(Array.isArray(att.items)); assert.ok(att.items.every(i => ['high', 'mid', 'low'].includes(i.level)));
+  const act = ok(await call('GET', '/api/team/activity?who=team', undefined, O), 'activity'); assert.ok(act.events.some(e => e.kind === 'fx.set')); assert.ok(act.events.every(e => String(e.actor).includes('@')));
+  const ins = ok(await call('GET', '/api/team/insights?days=30', undefined, O), 'insights'); assert.equal(ins.daily.length, 30); assert.ok(ins.orders >= 1); assert.ok(ins.usd > 0);
+});
+await step('customers: photo, synced saved items, opt-in to updates, inbox news, campaigns only to those who said yes, one-tap unsubscribe', async () => {
+  const O = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
+  const p0 = ok(await call('GET', '/api/me/prefs'), 'prefs').prefs; assert.equal(p0.mail, false, 'nobody is opted in by default'); assert.equal(p0.wa, false);
+  const p1 = ok(await call('POST', '/api/me/prefs', { saved: ['tr-scubadress', 'not valid!', 'tr-scubadress'], interests: ['women', 'deals', 'nonsense'], mail: true, toured: true }), 'save').prefs;
+  assert.deepEqual(p1.saved, ['tr-scubadress']); assert.deepEqual(p1.interests, ['women', 'deals']); assert.equal(p1.mail, true); assert.equal(p1.toured, true);
+  err(await call('POST', '/api/me/prefs', { photo: 'javascript:alert(1)' }), 400, 'bad_photo', 'photo checked');
+  const me = ok(await call('GET', '/api/me'), 'me').me, cid = me.id;
+  const det = ok(await call('GET', '/api/team/customers/' + cid, undefined, O), 'customer detail'); assert.equal(det.prefs.mail, true); assert.deepEqual(det.prefs.interests, ['women', 'deals']);
+  // order news lands in the inbox
+  const mine = ok(await call('GET', '/api/me/orders'), 'mine').orders.find(x => x.status === 'paid');
+  if (mine) { ok(await call('POST', '/api/team/orders/' + mine.no, { status: 'bought' }, O), 'bought'); const ib = ok(await call('GET', '/api/me/inbox'), 'inbox'); assert.ok(ib.items.some(i => i.ref === mine.no)); assert.ok(ib.unread >= 1); ok(await call('POST', '/api/me/inbox/seen', {}), 'seen'); assert.equal(ok(await call('GET', '/api/me/inbox'), 'inbox2').unread, 0); }
+  // campaigns
+  err(await call('POST', '/api/team/campaigns', { title: 'x', body: 'y' }, { cookie: '', headers: team({ email: 'third@example.com' }) }), 403, null, 'not on the team');
+  const aud = ok(await call('POST', '/api/team/campaigns/audience', { audience: { interests: ['women'] } }, O), 'audience'); assert.equal(aud.mail, 1);
+  err(await call('POST', '/api/team/campaigns', { title: 'Sale', body: 'Hi', url: 'http://evil.example' }, O), 400, 'bad_link', 'https links only');
+  const cs = ok(await call('POST', '/api/team/campaigns', { title: 'Christmas drop is live', body: 'New dresses and gift sets.\n\nOrder by 15 December for Christmas.', cta: 'See what’s new', url: SITE + '/', audience: { interests: ['women'] }, channels: ['email'] }, S2), 'draft');
+  const camp = cs.campaigns[0]; assert.equal(camp.status, 'draft');
+  const before = sent.mail.length;
+  ok(await call('POST', `/api/team/campaigns/${camp.id}/send`, { test: true }, O), 'test send'); assert.equal(sent.mail.at(-1).to[0], 'creative202mw@gmail.com'); assert.ok(sent.mail.at(-1).subject.startsWith('[Test]'));
+  const r = ok(await call('POST', `/api/team/campaigns/${camp.id}/send`, {}, O), 'send'); assert.equal(r.sent.email, 1); assert.equal(r.done, true);
+  const mail = sent.mail.at(-1); assert.equal(mail.to[0], me.email); assert.ok(mail.headers['List-Unsubscribe']); assert.ok(mail.html.includes('Unsubscribe'));
+  assert.equal(sent.mail.length, before + 2, 'only the test and the one opted-in person');
+  assert.equal(ok(await call('POST', `/api/team/campaigns/${camp.id}/send`, {}, O), 'again').sent.email, 0, 'nobody gets it twice');
+  assert.ok(ok(await call('GET', '/api/me/inbox'), 'news in inbox').items.some(i => i.kind === 'news' && i.title === 'Christmas drop is live'));
+  // unsubscribe: bad token refused, good token works without signing in
+  const link = mail.headers['List-Unsubscribe'].slice(1, -1), u = new URL(link);
+  const bad = await call('GET', '/api/unsub?c=' + u.searchParams.get('c') + '&t=00000000000000000000000000000000', undefined, { cookie: '', origin: null }); assert.ok(bad.headers.get('location').endsWith('s=unsubfail'));
+  const good = await call('POST', u.pathname + u.search, undefined, { cookie: '', origin: 'https://mail.example' }); assert.equal(good.body.ok, true);
+  assert.equal(ok(await call('GET', '/api/me/prefs'), 'after').prefs.mail, false);
+  assert.equal(ok(await call('POST', '/api/team/campaigns/audience', { audience: {} }, O), 'aud2').mail, 0);
 });
 await step('supplier links never reach customers', async () => {
   const mine = JSON.stringify(ok(await call('GET', '/api/me/orders'), 'o')); for (const k of ['trendyol', 'takealot', 'myntra', 'woolworths', 'pepstores', 'source']) assert.ok(!mine.toLowerCase().includes(k), k);

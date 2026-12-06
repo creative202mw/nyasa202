@@ -44,7 +44,7 @@ const kv = rows => `<table role="presentation" width="100%" cellpadding="0" cell
 const callout = (html, color = C.acc) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 6px"><tr><td style="border-left:4px solid ${color};background:${C.tile};border-radius:4px 14px 14px 4px;padding:14px 16px;font:500 15px/1.55 ${SANS};color:${C.ink}">${html}</td></tr></table>`;
 
 /* ---------- the frame ---------- */
-export function layout(env, { pre = '', eyebrow = '', title, body, foot = '' }) {
+export function layout(env, { pre = '', eyebrow = '', title, body, foot = '', footHtml = '' }) {
   const s = site(env), S = seller(env), wa = `https://wa.me/${S.wa.replace(/\D/g, '')}`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg}" bgcolor="${C.bg}"><div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">${esc(pre)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
@@ -56,7 +56,7 @@ ${eyebrow ? `<div style="font:600 11.5px/1 ${MONO};letter-spacing:.14em;text-tra
 <tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 22px 22px;padding:28px 30px 30px">${body}</td></tr>
 <tr><td style="padding:22px 18px 0;font:400 12.5px/1.6 ${SANS};color:${C.faint}" align="center">
 <a href="${wa}" style="color:${C.ink};font-weight:700;text-decoration:none">WhatsApp us</a> &nbsp;·&nbsp; <a href="${s}/#account" style="color:${C.ink};font-weight:700;text-decoration:none">Your orders</a> &nbsp;·&nbsp; <a href="${s}" style="color:${C.ink};font-weight:700;text-decoration:none">Shop</a><br>
-${foot ? esc(foot) + '<br>' : ''}Fashion, home and beauty from Istanbul, collected near you in Malawi and Zimbabwe.<br>
+${foot ? esc(foot) + '<br>' : ''}${footHtml ? footHtml + '<br>' : ''}Fashion, home and beauty from Istanbul, collected near you in Malawi and Zimbabwe.<br>
 <a href="${s}/mesafeli-satis-sozlesmesi.html" style="color:${C.faint}">Sales agreement</a> · <a href="${s}/iptal-ve-iade-kosullari.html" style="color:${C.faint}">Returns</a> · <a href="${s}/gizlilik-politikasi.html" style="color:${C.faint}">Privacy</a></td></tr>
 </table></td></tr></table></body></html>`;
   return html;
@@ -116,4 +116,13 @@ export function bagEmail(env, kind, d) {
 export function laybyEmail(env, d) {
   const s = site(env), body = p(`The rest of your lay-by for order ${esc(d.id)} is due soon. Pay it from your orders whenever you’re ready.`) + kv([['Order', d.id], ['Left to pay', d.later], ['Due by', d.due]]) + button(`Pay ${d.later}`, `${s}/#account`);
   return { subject: `${d.id}: the rest is due soon`, html: layout(env, { pre: `${d.later} left on ${d.id}, due by ${d.due}.`, eyebrow: `Order ${d.id}`, title: 'The rest is due soon', body }), text: textOf('The rest is due soon', [`${d.later} left on ${d.id}, due by ${d.due}.`, `Pay it: ${s}/#account`]) };
+}
+
+// store updates (only to people who said yes); every one carries a one-tap unsubscribe link
+export function newsEmail(env, { name, title, body, cta, url, unsubUrl, eyebrow }) {
+  const s = site(env), link = /^https:\/\//.test(String(url || '')) ? url : s;
+  const paras = String(body || '').split(/\n{2,}/).map(x => p(esc(x).replace(/\n/g, '<br>'))).join('');
+  const html = layout(env, { pre: String(body || '').slice(0, 110), eyebrow: eyebrow || 'Nyasa202 news', title, body: (name ? p(`Hello ${esc(name)},`, 'color:' + C.ink + ';font-weight:600') : '') + paras + (cta ? button(cta, link) : ''),
+    footHtml: `You get these because you said yes to store updates. <a href="${esc(unsubUrl)}" style="color:${C.ink};font-weight:700">Unsubscribe in one tap</a>` });
+  return { subject: title, html, text: textOf(title, [name ? `Hello ${name},` : null, '', String(body || ''), cta ? `${cta}: ${link}` : null, '', `Unsubscribe: ${unsubUrl}`]), unsub: unsubUrl };
 }

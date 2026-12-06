@@ -6,6 +6,10 @@ import * as shop from './commerce.js';
 import * as T from './team.js';
 import { paytrReady } from './paytr.js';
 import { pcReady } from './paychangu.js';
+import { loadFx, publicFx, getFx, setFx } from './fx.js';
+import * as T2 from './team2.js';
+import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
+import { team as teamAlert } from './notify.js';
 import { catalog, pickupName, openHubs } from './pricing.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
@@ -19,8 +23,9 @@ const meOut = c => c && ({ id: c.id, email: c.email, name: c.name || '', phone: 
 
 async function api(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''), m = req.method;
-  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && !sameOrigin(req, env)) fail(403, 'bad_origin');
+  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && p !== '/api/unsub' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
+  if (p === '/api/fx' && m === 'GET') return json(publicFx(), 200, { 'cache-control': 'no-store' });
   if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICES_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
   /* sign-in */
@@ -51,6 +56,17 @@ async function api(req, env, url) {
     await run(env, 'UPDATE customers SET email = NULL, google_sub = NULL, name = NULL, phone = NULL, pickup = NULL, deleted = ? WHERE id = ?', now(), c.id);
     await run(env, 'DELETE FROM sessions WHERE customer_id = ?', c.id); await log(env, c.id, 'customer.deleted', c.id);
     return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
+  }
+  if (p === '/api/me/prefs' && m === 'GET') { const c = await requireCustomer(env, req); return json({ prefs: await prefsOf(env, c.id) }); }
+  if (p === '/api/me/prefs' && m === 'POST') { const c = await requireCustomer(env, req); return json({ prefs: await savePrefs(env, c, await body(req)) }); }
+  if (p === '/api/me/inbox' && m === 'GET') { const c = await requireCustomer(env, req); return json(await inbox(env, c)); }
+  if (p === '/api/me/inbox/seen' && m === 'POST') { const c = await requireCustomer(env, req); return json(await inboxSeen(env, c)); }
+  // one tap from an email; GET shows the page, POST is the one-click unsubscribe mail apps send
+  if (p === '/api/unsub' && (m === 'GET' || m === 'POST')) {
+    let ok = true; try { await unsubscribe(env, url.searchParams.get('c'), url.searchParams.get('t')); } catch (e) { ok = false; }
+    if (m === 'POST') return json({ ok });
+    const site = (env.SITE_URL || url.origin).replace(/\/$/, '');
+    return new Response(null, { status: 303, headers: { location: `${site}/paid.html?s=${ok ? 'unsub' : 'unsubfail'}`, 'cache-control': 'no-store' } });
   }
   if (p === '/api/me/orders' && m === 'GET') return json({ orders: await shop.myOrders(env, req) });
   if (p === '/api/me/returns' && m === 'GET') return json({ returns: await shop.myReturns(env, req) });
@@ -112,7 +128,34 @@ async function api(req, env, url) {
     if (q === 'returns' && m === 'GET') return json({ returns: await T.returnsList(env) });
     if ((mm = q.match(/^returns\/(R[A-Z0-9]{8})$/)) && m === 'POST') return json(await T.updateReturn(env, who, mm[1], await body(req)));
     if (q === 'test-alert' && m === 'POST') return json(await T.testAlert(env, who));
-    if (q === 'whoami' && m === 'GET') return json({ email: who });
+    if (q === 'fx' && m === 'GET') return json(await getFx(env));
+    if (q === 'fx' && m === 'POST') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const b = await body(req), r = await setFx(env, who, b.rates, !!b.confirm);
+      if (r.changed.length) {
+        await log(env, who, 'fx.set', null, { changes: r.changed });
+        const line = r.changed.map(([k, a, n]) => `${k}: ${a ? Number(a).toLocaleString('en-GB', { maximumFractionDigits: 4 }) : '—'} → ${n ? Number(n).toLocaleString('en-GB', { maximumFractionDigits: 4 }) : 'catalog rate'}`).join(', ');
+        await teamAlert(env, `💱 Rates changed by ${who}: ${line} (per $1). New prices are live in the shop.`).catch(() => {});
+      }
+      return json(r);
+    }
+    if (q === 'whoami' && m === 'GET') return json({ email: who, ...(await T2.heartbeat(env, who, url.searchParams.get('page'))) });
+    if (q === 'people' && m === 'GET') return json(await T2.heartbeat(env, who, url.searchParams.get('page')));
+    if (q === 'me' && m === 'POST') return json(await T2.saveProfile(env, who, await body(req)));
+    if (q === 'notes/read' && m === 'POST') return json(await T2.notesRead(env, who));
+    if ((mm = q.match(/^people\/([^/]{3,120})\/role$/)) && m === 'POST') return json(await T2.setRole(env, who, decodeURIComponent(mm[1]), (await body(req)).role));
+    if ((mm = q.match(/^comments\/([A-Za-z0-9_-]{4,20})$/))) return json(m === 'GET' ? await T2.comments(env, mm[1]) : await T2.addComment(env, who, mm[1], (await body(req)).text));
+    if ((mm = q.match(/^claim\/([A-Za-z0-9_-]{4,20})$/)) && m === 'POST') return json(await T2.claim(env, who, mm[1], (await body(req)).on !== false));
+    if (q === 'attention' && m === 'GET') return json(await T2.attention(env));
+    if (q === 'activity' && m === 'GET') return json(await T2.activity(env, url));
+    if (q === 'insights' && m === 'GET') return json(await T2.insights(env, url));
+    if ((mm = q.match(/^customers\/(C[A-Za-z0-9_-]{8,16})$/)) && m === 'GET') return json(await T2.customerDetail(env, mm[1]));
+    if (q === 'campaigns' && m === 'GET') return json(await T2.campaigns(env));
+    if (q === 'campaigns' && m === 'POST') return json(await T2.saveCampaign(env, who, null, await body(req)));
+    if (q === 'campaigns/audience' && m === 'POST') return json(await T2.audienceCount(env, (await body(req)).audience));
+    if ((mm = q.match(/^campaigns\/(\d{1,9})$/)) && m === 'POST') return json(await T2.saveCampaign(env, who, mm[1], await body(req)));
+    if ((mm = q.match(/^campaigns\/(\d{1,9})$/)) && m === 'DELETE') return json(await T2.deleteCampaign(env, who, mm[1]));
+    if ((mm = q.match(/^campaigns\/(\d{1,9})\/send$/)) && m === 'POST') return json(await T2.sendCampaign(env, who, mm[1], !!(await body(req)).test));
     // a full-page visit here makes Cloudflare Access show its login first; once signed in, go back to the dashboard
     if (q === 'login' && m === 'GET') return new Response(null, { status: 302, headers: { location: '/team/', 'cache-control': 'no-store' } });
   }
@@ -125,6 +168,7 @@ export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(en
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') await loadFx(env).catch(() => {});
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }
       catch (e) {
@@ -134,8 +178,8 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e))); }
+  async scheduled(event, env, ctx) { await loadFx(env).catch(() => {}); ctx.waitUntil(shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e))); }
 };

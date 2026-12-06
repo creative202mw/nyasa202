@@ -21,7 +21,18 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS returns (id TEXT PRIMARY KEY, order_id TEXT NOT NULL, customer_id TEXT NOT NULL, items TEXT NOT NULL, reason TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT, kind TEXT NOT NULL, ref TEXT, data TEXT)`,
   `CREATE INDEX IF NOT EXISTS events_ref ON events(ref)`,
-  `CREATE TABLE IF NOT EXISTS apple_ids (sub TEXT PRIMARY KEY, customer_id TEXT NOT NULL, created INTEGER NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS apple_ids (sub TEXT PRIMARY KEY, customer_id TEXT NOT NULL, created INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS customer_prefs (customer_id TEXT PRIMARY KEY, photo TEXT, saved TEXT, interests TEXT, mail_opt INTEGER DEFAULT 0, wa_opt INTEGER DEFAULT 0, opt_at INTEGER, unsub_at INTEGER, toured INTEGER DEFAULT 0, welcomed INTEGER DEFAULT 0, inbox_seen INTEGER, updated INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id TEXT NOT NULL, kind TEXT, title TEXT, body TEXT, ref TEXT, at INTEGER NOT NULL, read INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS inbox_c ON inbox(customer_id, at)`,
+  `CREATE TABLE IF NOT EXISTS campaigns (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT, cta TEXT, url TEXT, audience TEXT, channels TEXT, inapp INTEGER DEFAULT 1, status TEXT NOT NULL, by TEXT, created INTEGER NOT NULL, sent_at INTEGER, stats TEXT)`,
+  `CREATE TABLE IF NOT EXISTS campaign_sends (campaign_id INTEGER NOT NULL, customer_id TEXT NOT NULL, channel TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (campaign_id, customer_id, channel))`,
+  `CREATE TABLE IF NOT EXISTS team_members (email TEXT PRIMARY KEY, name TEXT, photo TEXT, accent TEXT, theme TEXT, role TEXT, last_seen INTEGER, last_page TEXT, created INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS comments_ref ON comments(ref, at)`,
+  `CREATE TABLE IF NOT EXISTS claims (ref TEXT PRIMARY KEY, email TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS team_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, kind TEXT, ref TEXT, text TEXT, by TEXT, at INTEGER NOT NULL, read INTEGER DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS team_notes_e ON team_notes(email, at)`
 ];
 let ready = null;
 export function db(env) {

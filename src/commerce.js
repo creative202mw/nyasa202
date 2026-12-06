@@ -4,6 +4,8 @@ import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip }
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { pcReady, pcCreate, pcVerify, pcSignatureOk } from './paychangu.js';
+import { rateOf, fxVersion } from './fx.js';
+import { notify } from './members.js';
 import { sendMail, team, orderMail } from './notify.js';
 import { bagEmail, laybyEmail } from './emails.js';
 import { whatsapp } from './whatsapp.js';
@@ -83,6 +85,8 @@ export async function createOrder(env, req, b) {
   const idem = /^[A-Za-z0-9_-]{8,40}$/.test(String(b.key || '')) ? (cust ? cust.id : 'bag:' + bagToken) + ':' + b.key : null;
   if (idem) { const prev = await one(env, 'SELECT * FROM orders WHERE idem = ?', idem); if (prev) { const pays = await paysFor(env, prev.id), out = orderOut(prev, pays); return { order: out, payUrl: out.pay ? out.pay.url : null, repeat: true }; } }
   const region = b.region === 'ZW' ? 'ZW' : 'MW', cur = str(b.cur, 3, { req: true, name: 'currency' }).toUpperCase();
+  // the shop showed prices at one rate; if the team changed it since, show the new prices before charging
+  if (b.fxv && String(b.fxv) !== fxVersion()) fail(409, 'prices_changed');
   // delivery is to a city; on arrival the team arranges collection or paid door delivery with the customer
   const del = 'city', where = pickupName(region, str(b.pickup, 20, { req: true, name: 'pickup' })); if (!where) fail(400, 'bad_pickup');
   const buyer = { name: str(b.name, 80, { req: true, name: 'name' }), phone: cleanPhone(b.phone, true), collector: str(b.collector, 80), email: cust ? cust.email : '' };
@@ -104,7 +108,7 @@ export async function createOrder(env, req, b) {
   if (b.parts === true && !bag && q.usd >= 25 && due > 0) { const today = rnd(due * .3); parts = { today, later: Math.round((due - today) * 100) / 100, todayUsd: dueUsd * today / due, due: now() + 28 * DAY }; }
   const id = await newOrderId(env), status = due <= 0 ? (hold ? 'awaiting_ok' : 'paid') : 'awaiting_payment';
   const sender = bag ? jparse(bag.sender, {}) : null;
-  const totals = { subText: q.subText, delText: q.delText, totalText: fmt(q.total), gift: giftDisp, giftText: giftDisp ? fmt(giftDisp) : null, giftFrom: sender ? sender.name : null, due, dueText: fmt(due) };
+  const totals = { subText: q.subText, delText: q.delText, totalText: fmt(q.total), gift: giftDisp, giftText: giftDisp ? fmt(giftDisp) : null, giftFrom: sender ? sender.name : null, due, dueText: fmt(due), fx: C.rate };
   const t = now();
   const stmts = [['INSERT INTO orders (id, customer_id, region, status, cur, total, usd, gift_usd, bag_id, hold, buyer, delivery, items, totals, parts, terms_at, idem, timeline, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     id, cust ? cust.id : null, region, status, cur, q.total, q.usd, giftUsd, bag ? bag.id : null, hold, JSON.stringify(buyer), JSON.stringify({ del, pickup: b.pickup, where }), JSON.stringify(q.items), JSON.stringify(totals), parts ? JSON.stringify(parts) : null, t, idem, JSON.stringify([[status, t]]), t, t]];
@@ -257,6 +261,7 @@ async function paymentPaid(env, p, { oid, amount, cur, test, via }) {
   const st = r.hold === 'ask' ? 'awaiting_ok' : 'paid';
   await run(env, 'UPDATE orders SET status = ?, parts = ?, timeline = ?, updated = ? WHERE id = ?', st, parts ? JSON.stringify(parts) : null, pushTl(r, st), now(), r.id);
   await run(env, "UPDATE payments SET status = 'replaced' WHERE ref = ? AND status = 'open' AND kind = ?", r.id, p.kind);
+  await notify(env, r.customer_id, 'order', `${r.id}: payment received`, st === 'paid' ? 'We’re buying your things now and will send a photo before they fly.' : 'Waiting for the gift bag owner to OK it.', r.id);
   await team(env, `💳 Paid by ${how}: ${r.id} · ${p.currency} ${p.amount}${parts ? ' (first part of a lay-by)' : ''}. Time to buy it.`);
   { const by = jparse(r.buyer, {}); await whatsapp(env, by.phone, 'update', [firstName(by.name), r.id, st === 'paid' ? 'payment received. We are buying your things now and will send a photo before they fly.' : 'payment received. It is waiting for the gift bag owner to OK it.']).catch(() => {}); }
   const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
@@ -270,7 +275,7 @@ function bagOut(b, bal, extra = {}) {
 }
 function bagInput(b, region) {
   const cur = str(b.cur, 3, { req: true, name: 'currency' }).toUpperCase(); if (!BAG_CURS[cur]) fail(400, 'bad_currency');
-  const rate = catalog().cur[cur].rate, amt = Math.round(+b.amt * 100) / 100, usd = amt / rate;
+  const rate = rateOf(cur), amt = Math.round(+b.amt * 100) / 100, usd = amt / rate;
   if (!(usd >= 5 && usd <= 2000)) fail(400, 'bad_amount');
   const to = { name: str(b.to && b.to.name, 80, { req: true, name: 'recipient' }), rel: str(b.to && b.to.rel, 20), wa: cleanPhone(b.to && b.to.wa, true), pickup: str(b.to && b.to.pickup, 20, { req: true, name: 'pickup' }) };
   if (!pickupName(region, to.pickup)) fail(400, 'bad_pickup');
@@ -302,7 +307,7 @@ export async function myBags(env, req) {
 }
 export async function topUpBag(env, req, id, b) {
   const { c, b: bag } = await ownBag(env, req, id); if (bag.status === 'stopped') fail(400, 'bag_stopped');
-  const rate = catalog().cur[bag.cur].rate, amt = Math.round(+b.amt * 100) / 100, usd = amt / rate;
+  const rate = rateOf(bag.cur), amt = Math.round(+b.amt * 100) / 100, usd = amt / rate;
   if (!(usd >= 5 && usd <= 2000)) fail(400, 'bad_amount');
   const url = await issueLink(env, { kind: 'bag_topup', ref: bag.id, cur: bag.cur, display: amt, usd, name: `Nyasa202 top-up for ${jparse(bag.recipient, {}).name || 'family'}`, email: c.email });
   if (!url) fail(503, 'payments_not_ready'); return { url };
@@ -360,7 +365,7 @@ export async function hourly(env) {
     const paid = await one(env, "SELECT id FROM payments WHERE ref = ? AND status = 'paid'", r.id); if (!paid) await cancel(env, r, 'system', 'unpaid_48h');
   }
   if (paytrReady(env)) for (const b of await all(env, "SELECT * FROM bags WHERE status = 'active' AND freq = 'month' AND paused = 0 AND next_due IS NOT NULL AND next_due <= ? LIMIT 20", t)) {
-    const rate = catalog().cur[b.cur].rate, rcp = jparse(b.recipient, {});
+    const rate = rateOf(b.cur), rcp = jparse(b.recipient, {});
     const url = await issueLink(env, { kind: 'bag_topup', ref: b.id, cur: b.cur, display: b.amt, usd: b.amt / rate, name: `Nyasa202 monthly top-up for ${rcp.name || 'family'}` });
     if (!url) continue;
     await run(env, 'UPDATE bags SET next_due = ? WHERE id = ?', t + 30 * DAY, b.id);

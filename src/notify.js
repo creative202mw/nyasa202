@@ -8,6 +8,19 @@ export async function sendMail(env, { to, subject, text, html }) {
   if (!r.ok) throw Object.assign(new Error('mail_failed'), { status: 502, code: 'mail_failed' });
   return { sent: true };
 }
+// up to 100 emails in one call (Resend batch), so a campaign fits the Workers subrequest limit
+export async function sendMailBatch(env, list) {
+  if (!list.length) return { sent: 0 };
+  if (!env.RESEND_API_KEY) { if (env.DEV_LOG_MAIL === '1') console.log('[mail batch]', list.length); return { skipped: true, sent: 0 }; }
+  let sent = 0;
+  for (let i = 0; i < list.length; i += 100) {
+    const chunk = list.slice(i, i + 100).map(m => ({ from: env.MAIL_FROM || 'Nyasa202 <orders@creativeincmw.com>', to: [m.to], subject: m.subject, text: m.text, html: m.html, reply_to: env.MAIL_REPLY_TO || undefined, headers: m.unsub ? { 'List-Unsubscribe': `<${m.unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined }));
+    const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(chunk) });
+    if (!r.ok) throw Object.assign(new Error('mail_failed'), { status: 502, code: 'mail_failed' });
+    sent += chunk.length;
+  }
+  return { sent };
+}
 export async function team(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return { skipped: true };
   let err = null;
