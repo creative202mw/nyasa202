@@ -6,6 +6,7 @@ import { orderOut, STEPS, LABEL } from './commerce.js';
 import { paytrReady, createLink } from './paytr.js';
 import { chargeFor, money, catalog } from './pricing.js';
 import { sendMail, team, orderMail } from './notify.js';
+import { quoteEmail } from './emails.js';
 
 export async function summary(env) {
   const counts = await all(env, 'SELECT status, COUNT(*) AS n FROM orders GROUP BY status');
@@ -51,8 +52,8 @@ export async function updateOrder(env, who, no, b) {
   if (sets.length) { sets.push('timeline = ?', 'updated = ?'); args.push(JSON.stringify(tl), now()); await run(env, `UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, r.id); }
   await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null });
   if (statusChanged && statusChanged !== 'awaiting_payment' && r.customer_id) {
-    const c = await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order is ready to collect. Bring your order number and ID.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
-    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged] }); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+    const c = await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
+    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged], status: statusChanged }); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
   }
   return orderDetail(env, r.id);
 }
@@ -91,7 +92,7 @@ export async function updateRequest(env, who, id, b) {
   const q = b.quote != null ? str(b.quote, 600) : r.quote, note = b.note != null ? str(b.note, 1000) : r.note;
   await run(env, 'UPDATE requests SET status = ?, quote = ?, note = ?, updated = ? WHERE id = ?', st, q, note, now(), r.id);
   await log(env, who, 'team.request', r.id, { st });
-  if (r.email && b.quote != null && q && q !== r.quote) sendMail(env, { to: r.email, subject: `Your Nyasa202 quote for ${r.id}`, text: `Hello ${r.name},\n\nWe found it.\n\n${q}\n\nReply on WhatsApp to accept, or sign in at ${env.SITE_URL || ''} to see your requests.`, html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>We found it</h2><p>${q.replace(/[<>&]/g, '')}</p><p style="color:#55606E">Reference ${r.id}. Reply on WhatsApp to accept.</p></div>` }).catch(() => {});
+  if (r.email && b.quote != null && q && q !== r.quote) sendMail(env, { to: r.email, ...quoteEmail(env, r, q) }).catch(() => {});
   return one(env, 'SELECT * FROM requests WHERE id = ?', r.id);
 }
 export async function returnsList(env) {

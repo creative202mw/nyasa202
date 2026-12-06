@@ -4,6 +4,7 @@ import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip }
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { sendMail, team, orderMail } from './notify.js';
+import { bagEmail, laybyEmail } from './emails.js';
 import { currentCustomer, requireCustomer } from './auth.js';
 
 const DAY = 864e5;
@@ -280,12 +281,12 @@ async function bagPaid(env, p) {
   const r = jparse(b.recipient, {}), s = jparse(b.sender, {});
   await team(env, `🎁 Bag ${b.id} ${first ? 'is live' : 'topped up'}: ${p.currency} ${p.amount} for ${r.name}.`);
   const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id), site = env.SITE_URL || '';
-  if (c && c.email) sendMail(env, { to: c.email, subject: first ? `${r.name}'s bag is ready` : `You topped up ${r.name}'s bag`, text: `${first ? `${r.name}'s Nyasa202 bag is live.` : 'Top-up received.'}\n\nSend ${r.name} this link so they can start choosing:\n${site}/#bag-${b.token}\n\nManage it any time: ${site}/#send-home`, html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>${first ? `${r.name}'s bag is live` : 'Top-up received'}</h2><p>Send ${r.name} this link so they can start choosing:</p><p><a href="${site}/#bag-${b.token}">${site}/#bag-${b.token}</a></p><p style="color:#55606E">From ${s.name}. Manage it any time at ${site}/#send-home</p></div>` }).catch(() => {});
+  if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'live', { first, to: r.name, id: b.id, token: b.token, amount: `${p.currency} ${p.amount}` }) }).catch(() => {});
 }
 async function notifySender(env, bag, order, kind) {
   const c = await one(env, 'SELECT email FROM customers WHERE id = ?', bag.customer_id), r = jparse(bag.recipient, {}), site = env.SITE_URL || '';
   await team(env, `🔔 ${r.name} wants to use the gift on ${order.id}; waiting for ${jparse(bag.sender, {}).name}.`);
-  if (c && c.email) sendMail(env, { to: c.email, subject: `${r.name} wants to use the bag`, text: `${r.name} picked ${jparse(order.items, []).map(i => i.name).join(', ')}.\nOK it or say not this time: ${site}/#send-home`, html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>${r.name} wants to use the bag</h2><p>${jparse(order.items, []).map(i => i.name).join(', ')}</p><p><a href="${site}/#send-home">OK it or say not this time</a></p></div>` }).catch(() => {});
+  if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'ask', { to: r.name, items: jparse(order.items, []) }) }).catch(() => {});
 }
 
 /* ---------- hourly housekeeping ---------- */
@@ -300,13 +301,13 @@ export async function hourly(env) {
     if (!url) continue;
     await run(env, 'UPDATE bags SET next_due = ? WHERE id = ?', t + 30 * DAY, b.id);
     const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id);
-    if (c && c.email) sendMail(env, { to: c.email, subject: `Top up ${rcp.name}'s bag for this month`, text: `It's time for this month's top-up for ${rcp.name}: ${b.cur} ${b.amt}.\nPay securely: ${url}\n(The link works for 48 hours. Pause any time in Send a bag home.)`, html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>This month's top-up for ${rcp.name}</h2><p>${b.cur} ${b.amt}</p><p><a href="${url}" style="display:inline-block;background:#2350D8;color:#fff;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:700">Pay securely</a></p></div>` }).catch(() => {});
+    if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'month', { to: rcp.name, id: b.id, amount: `${b.cur} ${b.amt}`, url }) }).catch(() => {});
   }
   for (const r of await all(env, "SELECT * FROM orders WHERE parts IS NOT NULL AND status NOT IN ('cancelled') LIMIT 200")) {
     const p = jparse(r.parts, {}); if (p.paidRest || !p.paidToday || p.reminded || p.due - t > 3 * DAY) continue;
     p.reminded = t; await run(env, 'UPDATE orders SET parts = ? WHERE id = ?', JSON.stringify(p), r.id);
     const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
-    if (c && c.email) sendMail(env, { to: c.email, subject: `${r.id}: the rest is due soon`, text: `The rest of your lay-by for ${r.id}, ${money(r.cur).fmt(p.later)}, is due by ${new Date(p.due).toDateString()}.\nPay it from your orders: ${env.SITE_URL || ''}/#account`, html: `<p>The rest of your lay-by for ${r.id}, <b>${money(r.cur).fmt(p.later)}</b>, is due by ${new Date(p.due).toDateString()}.</p><p><a href="${env.SITE_URL || ''}/#account">Pay it from your orders</a></p>` }).catch(() => {});
+    if (c && c.email) sendMail(env, { to: c.email, ...laybyEmail(env, { id: r.id, later: money(r.cur).fmt(p.later), due: new Date(p.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) }) }).catch(() => {});
   }
   await batch(env, [['DELETE FROM sessions WHERE expires < ?', t], ['DELETE FROM login_codes WHERE expires < ?', t - 3600e3], ['DELETE FROM hits WHERE reset < ?', t]]);
 }

@@ -2,6 +2,7 @@
 import { one, all, run, limit, log } from './db.js';
 import { fail, token, digits, sha256hex, hmac, safeEqual, cookies, ip, b64urlDecode, email as cleanEmail, str, now } from './util.js';
 import { sendMail } from './notify.js';
+import { codeEmail } from './emails.js';
 
 const COOKIE = '__Host-ny_s', DAY = 864e5, SESSION_DAYS = 30;
 const enc = new TextEncoder();
@@ -98,9 +99,7 @@ export async function emailStart(env, req, raw) {
   if (prev && now() - prev.sent < 45e3) fail(429, 'wait_a_moment');
   const code = digits(6), hash = await hmac(env.SESSION_SECRET || 'dev', 'code:' + em + ':' + code);
   await run(env, 'INSERT INTO login_codes (email, hash, expires, tries, sent) VALUES (?,?,?,0,?) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent', em, hash, now() + 10 * 60e3, now());
-  await sendMail(env, { to: em, subject: `${code} is your Nyasa202 code`,
-    text: `Your Nyasa202 sign-in code is ${code}\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px"><p style="color:#55606E;margin:0 0 8px">Your Nyasa202 sign-in code</p><p style="font-size:34px;font-weight:800;letter-spacing:.18em;margin:0 0 16px">${code}</p><p style="color:#55606E">It works for 10 minutes. If you didn't ask for it, you can ignore this email.</p></div>` });
+  await sendMail(env, { to: em, ...codeEmail(env, code) });
   return { sent: true, devCode: env.DEV_SHOW_CODES === '1' ? code : undefined };
 }
 export async function emailVerify(env, req, raw, code) {
