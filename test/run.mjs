@@ -99,10 +99,17 @@ await step('email code: Turnstile required, wrong codes lock after 5 tries', asy
 const tendaiJar = jar; jar = googleJar;
 
 await step('server prices match the shop to the cent (5 carts, MW and ZW, tiers, door, bus)', async () => {
+  const { quote } = await import('../src/pricing.js');
   for (const c of PARITY) {
-    const r = ok(await call('POST', '/api/orders', { agree: true, region: c.region, cur: c.cur, del: c.door ? 'door' : 'pickup', pickup: c.bus ? 'bus' : (c.region === 'ZW' ? 'hre' : 'll'), area: 'Area 47', city: 'Lilongwe', name: 'Grace Banda', phone: '+265 991 234 567', lines: c.lines }), c.name);
-    assert.equal(r.order.total, c.expect.total, c.name + ' total'); assert.ok(Math.abs(r.order.usd - c.expect.usd) < 0.01, c.name + ' usd ' + r.order.usd + ' vs ' + c.expect.usd);
+    // the price engine still knows door and coach delivery, and matches the shop exactly
+    const q = quote({ region: c.region, cur: c.cur, lines: c.lines, door: c.door, bus: c.bus, open: ['TR', 'ZA', 'IN'] });
+    assert.equal(q.total, c.expect.total, c.name + ' total'); assert.ok(Math.abs(q.usd - c.expect.usd) < 0.01, c.name + ' usd');
+    // orders are now delivered to a city, so a real order matches the shop's city (pickup) price
+    if (c.door || c.bus) continue;
+    const r = ok(await call('POST', '/api/orders', { agree: true, region: c.region, cur: c.cur, del: 'door', pickup: c.region === 'ZW' ? 'hre' : 'll', name: 'Grace Banda', phone: '+265 991 234 567', lines: c.lines }), c.name);
+    assert.equal(r.order.total, c.expect.total, c.name + ' order total'); assert.equal(r.order.delivery.where, c.region === 'ZW' ? 'Harare' : 'Lilongwe');
   }
+  err(await call('POST', '/api/orders', { ...{ agree: true, region: 'MW', cur: 'MWK', name: 'Grace Banda', phone: '+265 991 234 567', lines: PARITY[0].lines }, pickup: 'hcb' }), 400, 'bad_pickup', 'old pickup point');
 });
 const L1 = PARITY[0].lines;
 const base = { agree: true, region: 'MW', cur: 'MWK', del: 'pickup', pickup: 'll', name: 'Grace Banda', phone: '+265 991 234 567', lines: L1 };

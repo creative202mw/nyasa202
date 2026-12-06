@@ -49,4 +49,6 @@ export function chargeFor(env, cur, displayAmount, usdAmount) {
   if (fx) return { currency: cur === 'USD' ? 'USD' : cur, amount: Math.round(displayAmount * 100) / 100 };
   return { currency: 'TL', amount: Math.ceil(usdAmount * CATALOG.set.usdTry) };
 }
-export function pickupName(region, key) { const p = (CATALOG.regions[region] || {}).pickups || []; const f = p.find(x => x[0] === key); return f ? f[1] : null; }
+// delivery is to a city; the team then calls the customer to collect or to arrange paid delivery to the door
+export const CITIES = { MW: [['ll', 'Lilongwe'], ['bt', 'Blantyre'], ['mz', 'Mzuzu'], ['zo', 'Zomba']], ZW: [['hre', 'Harare'], ['byo', 'Bulawayo']] };
+export function pickupName(region, key) { const f = (CITIES[region] || []).find(x => x[0] === key); return f ? f[1] : null; }

@@ -56,12 +56,10 @@ export async function createOrder(env, req, b) {
   const idem = /^[A-Za-z0-9_-]{8,40}$/.test(String(b.key || '')) ? (cust ? cust.id : 'bag:' + bagToken) + ':' + b.key : null;
   if (idem) { const prev = await one(env, 'SELECT * FROM orders WHERE idem = ?', idem); if (prev) { const pays = await paysFor(env, prev.id), out = orderOut(prev, pays); return { order: out, payUrl: out.pay ? out.pay.url : null, repeat: true }; } }
   const region = b.region === 'ZW' ? 'ZW' : 'MW', cur = str(b.cur, 3, { req: true, name: 'currency' }).toUpperCase();
-  const del = b.del === 'door' ? 'door' : 'pickup';
-  let where;
-  if (del === 'pickup') { where = pickupName(region, str(b.pickup, 20, { req: true, name: 'pickup' })); if (!where) fail(400, 'bad_pickup'); }
-  else where = [str(b.area, 80, { req: true, name: 'area' }), str(b.city, 60, { req: true, name: 'city' })].join(', ');
+  // delivery is to a city; on arrival the team arranges collection or paid door delivery with the customer
+  const del = 'city', where = pickupName(region, str(b.pickup, 20, { req: true, name: 'pickup' })); if (!where) fail(400, 'bad_pickup');
   const buyer = { name: str(b.name, 80, { req: true, name: 'name' }), phone: cleanPhone(b.phone, true), collector: str(b.collector, 80), email: cust ? cust.email : '' };
-  const q = quote({ region, cur, lines: b.lines, door: del === 'door', bus: del === 'pickup' && b.pickup === 'bus', open: openHubs(env) });
+  const q = quote({ region, cur, lines: b.lines, door: false, bus: false, open: openHubs(env) });
   const { rnd, flo, fmt, C } = money(cur);
 
   // a gift bag pays first
@@ -82,7 +80,7 @@ export async function createOrder(env, req, b) {
   const totals = { subText: q.subText, delText: q.delText, totalText: fmt(q.total), gift: giftDisp, giftText: giftDisp ? fmt(giftDisp) : null, giftFrom: sender ? sender.name : null, due, dueText: fmt(due) };
   const t = now();
   const stmts = [['INSERT INTO orders (id, customer_id, region, status, cur, total, usd, gift_usd, bag_id, hold, buyer, delivery, items, totals, parts, terms_at, idem, timeline, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    id, cust ? cust.id : null, region, status, cur, q.total, q.usd, giftUsd, bag ? bag.id : null, hold, JSON.stringify(buyer), JSON.stringify({ del, pickup: del === 'pickup' ? b.pickup : null, where }), JSON.stringify(q.items), JSON.stringify(totals), parts ? JSON.stringify(parts) : null, t, idem, JSON.stringify([[status, t]]), t, t]];
+    id, cust ? cust.id : null, region, status, cur, q.total, q.usd, giftUsd, bag ? bag.id : null, hold, JSON.stringify(buyer), JSON.stringify({ del, pickup: b.pickup, where }), JSON.stringify(q.items), JSON.stringify(totals), parts ? JSON.stringify(parts) : null, t, idem, JSON.stringify([[status, t]]), t, t]];
   if (giftUsd > 0) stmts.push(['INSERT INTO bag_ledger (bag_id, kind, usd, ref, at) VALUES (?,?,?,?,?)', bag.id, 'spend', -giftUsd, id, t]);
   if (cust) stmts.push(['UPDATE customers SET name = COALESCE(name, ?), phone = COALESCE(phone, ?) WHERE id = ?', buyer.name, buyer.phone, cust.id]);
   await batch(env, stmts);

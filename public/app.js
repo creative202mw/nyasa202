@@ -6191,6 +6191,38 @@ if (LIVE) {
   const _rqaccept = H.rqaccept; H.rqaccept = el => { const r = findRq(el.dataset.no); if (r && r.quote && !r.srv) return _rqaccept(el); };
 }
 
+
+/* ===================== v17: delivery is just a city. When it lands, the team contacts the customer to collect or to arrange paid delivery ===================== */
+if (LIVE) {
+  const CITY_NOTE = '';
+  REG.MW.pickups = [['ll', 'Lilongwe', CITY_NOTE], ['bt', 'Blantyre', CITY_NOTE], ['mz', 'Mzuzu', CITY_NOTE], ['zo', 'Zomba', CITY_NOTE]];
+  REG.ZW.pickups = [['hre', 'Harare', CITY_NOTE], ['byo', 'Bulawayo', CITY_NOTE]];
+  REG.MW.door = REG.ZW.door = 'your city: we arrange it when your order lands, for a small fee';
+  pickTowns = function (r) { const n = r.pickups.map(x => x[1]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' or ' + n[n.length - 1] : n[0]; };
+  const cityOK = k => REG[S.region].pickups.some(p => p[0] === k);
+  if (S.pref15 && S.pref15.pickup && !cityOK(S.pref15.pickup)) { S.pref15.pickup = ''; save(); }
+  const _sc17d = startCheckout;
+  startCheckout = function () {
+    _sc17d(); const co = S.co; if (!co || co.dir !== 'tr') return;
+    co.del = 'pickup'; if (!cityOK(co.pickup)) co.pickup = (S.pref15 && cityOK(S.pref15.pickup) && S.pref15.pickup) || REG[S.region].pickups[0][0];
+    renderCO();
+  };
+  const _rco17d = renderCO;
+  renderCO = function () {
+    const co = S.co; if (co && co.dir === 'tr') { co.del = 'pickup'; if (!cityOK(co.pickup)) co.pickup = REG[S.region].pickups[0][0]; }
+    _rco17d(); if (!co || co.dir !== 'tr' || co.step !== 0) return;
+    const box = $('#sheet .co'); if (!box) return;
+    const door = box.querySelector('input[value="door"]'); if (door) door.closest('label').remove();
+    const h = box.querySelector('h2'); if (h) h.textContent = 'Which city?';
+    box.querySelectorAll('.opts .opt .r').forEach(x => { if (x.textContent.trim() === 'Free') x.textContent = 'Free pickup'; });
+    box.querySelectorAll('.opts .opt small').forEach(x => { if (!x.textContent.trim()) x.remove(); });
+    const nm = box.querySelector('label[for="co-name"]'); if (nm) nm.textContent = 'Your name';
+    const ph = box.querySelector('label[for="co-phone"]'); if (ph) ph.textContent = 'Phone (WhatsApp if you have it)';
+    const opts = box.querySelector('.opts'), city = (REG[S.region].pickups.find(p => p[0] === co.pickup) || [])[1] || 'your city';
+    if (opts && !box.querySelector('.city-how')) opts.insertAdjacentHTML('afterend', `<div class="city-how">${I('phone')}<span><b>We bring it to ${esc(city)}.</b> When it lands we contact you to collect it, or to deliver it to your door for a small fee you pay then.</span></div>`);
+  };
+}
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
