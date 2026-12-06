@@ -1,19 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Team · Nyasa202</title><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0D1B26">
+<link rel="icon" type="image/png" href="/img/email/icon.png"><link rel="apple-touch-icon" href="/img/email/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="team.css">
 </head><body>
-<header class="top"><div class="in">
-  <a class="brand" href="./">Nyasa<b>202</b><span>Team</span></a>
-  <nav class="tabs" aria-label="Sections">
-    <button data-tab="today" aria-pressed="true">Today</button><button data-tab="orders">Orders</button><button data-tab="buy">Buy list</button><button data-tab="requests">Requests</button><button data-tab="bags">Bags</button><button data-tab="returns">Returns</button><button data-tab="customers">Customers</button>
-  </nav>
-  <span class="who" id="who"></span>
-</div></header>
-<main id="main"><div class="loading"><span class="spin"></span>Loading</div></main>
-<aside id="drawer" class="drawer" hidden><div class="scrim" data-act="close"></div><div class="panel" role="dialog" aria-modal="true" aria-label="Order"><div id="dbody"></div></div></aside>
+<div class="app">
+  <aside class="side" aria-label="Team navigation">
+    <a class="brand" href="./" aria-label="Nyasa202 team"><span class="mark" id="mark"></span><span class="word">Nyasa<b>202</b></span><span class="chip">Team</span></a>
+    <nav class="nav" id="nav"></nav>
+    <div class="me" id="me"></div>
+  </aside>
+  <header class="mtop"><a class="brand" href="./"><span class="mark" id="mark2"></span><span class="word">Nyasa<b>202</b></span><span class="chip">Team</span></a><span class="mme" id="mme"></span></header>
+  <main id="main"><div class="loading"><span class="spin"></span>Loading</div></main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Sections"></nav>
+<aside id="drawer" class="drawer" hidden><div class="scrim" data-act="close"></div><div class="panel" role="dialog" aria-modal="true" aria-label="Details"><div id="dbody"></div></div></aside>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="photos.js"></script>
 <script src="team.js"></script>
 </body></html>
