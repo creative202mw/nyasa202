@@ -96,6 +96,8 @@ async function api(req, env, url) {
 }
 async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].split('=')[1]; return one(env, 'SELECT c.* FROM sessions s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', await sha256hex(t)); }
 
+export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(env.SESSION_SECRET).length >= 24 && (env.RESEND_API_KEY || env.GOOGLE_CLIENT_ID));
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -106,6 +108,9 @@ export default {
         console.error('api error', e && e.stack || e); return json({ error: 'server_error' }, 500, SEC);
       }
     }
+    // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
+    // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) { ctx.waitUntil(shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e))); }

@@ -8,7 +8,7 @@ const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.u
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
-const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 's3cret', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
   TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
 
@@ -116,6 +116,13 @@ await step('tampering is refused: unknown item, wrong size, silly qty, other reg
   err(await call('POST', '/api/orders', { ...base, agree: false }), 400, 'accept_terms', 'terms');
   err(await call('POST', '/api/orders', { ...base, cur: 'XYZ' }), 400, 'bad_currency', 'currency');
   err(await call('POST', '/api/orders', base, { cookie: '' }), 401, 'signin_required', 'anon');
+});
+await step('accounts switch on only when the setup is complete', async () => {
+  const W = (await import('../src/worker.js')).default, get = e => W.fetch(new Request(SITE + '/boot.js'), e, { waitUntil() {} }).then(r => r.text());
+  assert.match(await get(env), /NY_API=true/);
+  assert.match(await get({ ...env, RESEND_API_KEY: undefined, GOOGLE_CLIENT_ID: undefined }), /NY_API=false/);
+  assert.match(await get({ ...env, SESSION_SECRET: undefined }), /NY_API=false/);
+  assert.match(await get({ ...env, DB: undefined }), /NY_API=false/);
 });
 await step('the same checkout sent twice makes one order', async () => {
   clock += 3700e3;
