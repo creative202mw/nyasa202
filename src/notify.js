@@ -12,7 +12,9 @@ export async function team(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return { skipped: true };
   let err = null;
   try {
-    const r = await fetch(`https://api.telegram.org/bot${String(env.TELEGRAM_BOT_TOKEN).trim()}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: String(env.TELEGRAM_CHAT_ID).trim(), text: String(text).slice(0, 3800), disable_web_page_preview: true }) });
+    // forgive the usual paste slips: spaces, <angle brackets>, a leading "bot", quotes
+    const tok = String(env.TELEGRAM_BOT_TOKEN).replace(/[\s<>"']/g, '').replace(/^bot(?=\d)/i, ''), chat = String(env.TELEGRAM_CHAT_ID).replace(/[\s<>"']/g, '');
+    const r = await fetch(`https://api.telegram.org/bot${tok}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text: String(text).slice(0, 3800), disable_web_page_preview: true }) });
     if (!r.ok) { let d = ''; try { d = (await r.json()).description || ''; } catch (e) {} err = `Telegram said ${r.status}${d ? ': ' + d : ''}`; }
   } catch (e) { err = 'Could not reach Telegram'; }
   // keep the last result so the team dashboard can say what went wrong; the alert itself never blocks the customer
