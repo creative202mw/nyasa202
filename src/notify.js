@@ -10,9 +10,14 @@ export async function sendMail(env, { to, subject, text, html }) {
 }
 export async function team(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return { skipped: true };
+  let err = null;
   try {
-    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: String(text).slice(0, 3800), disable_web_page_preview: true }) });
-  } catch (e) {}
+    const r = await fetch(`https://api.telegram.org/bot${String(env.TELEGRAM_BOT_TOKEN).trim()}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: String(env.TELEGRAM_CHAT_ID).trim(), text: String(text).slice(0, 3800), disable_web_page_preview: true }) });
+    if (!r.ok) { let d = ''; try { d = (await r.json()).description || ''; } catch (e) {} err = `Telegram said ${r.status}${d ? ': ' + d : ''}`; }
+  } catch (e) { err = 'Could not reach Telegram'; }
+  // keep the last result so the team dashboard can say what went wrong; the alert itself never blocks the customer
+  try { if (env.DB) await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind('telegram', JSON.stringify({ ok: !err, err, at: Date.now() })).run(); } catch (e) {}
+  if (err) { console.error('team alert failed:', err); return { sent: false, error: err }; }
   return { sent: true };
 }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

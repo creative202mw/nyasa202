@@ -26,7 +26,7 @@
     if (!r.ok || !j) {
       const code = (j && j.error) || 'error';
       if (['team_signin_required', 'not_on_team', 'bad_audience', 'bad_issuer', 'expired', 'bad_signature', 'unknown_key', 'team_access_not_configured'].includes(code)) { gate(code); }
-      const e = new Error(code); e.code = code; throw e;
+      const e = new Error(code); e.code = code; e.detail = j && j.detail; throw e;
     }
     return j;
   }
@@ -54,7 +54,7 @@
         <button class="tile ${s.newRequests ? 'hot' : ''}" data-act="tab" data-v="requests"><b>${s.newRequests || 0}</b><small>requests to quote</small></button>
         <button class="tile" data-act="tab" data-v="bags"><b>${s.activeBags}</b><small>live gift bags</small></button>
         <button class="tile" data-act="tab" data-v="customers"><b>${s.customers}</b><small>customers</small></button></div>
-      <div class="two"><section class="card"><h2>Setup</h2>${Object.entries(SETUP).map(([k, [n, d]]) => `<div class="check ${s.setup[k] ? 'ok' : 'no'}"><i>${s.setup[k] ? '✓' : '!'}</i><span><b>${n}</b><small>${s.setup[k] ? 'Ready' : esc(d)}</small></span></div>`).join('')}
+      <div class="two"><section class="card"><h2>Setup</h2>${Object.entries(SETUP).map(([k, [n, d]]) => { const tg = k === 'telegram' && s.telegramLast, bad = tg && !tg.ok, ok = s.setup[k] && !bad; return `<div class="check ${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '!'}</i><span><b>${n}</b><small>${bad ? esc(tg.err) + ' · ' + ago(tg.at) : tg ? 'Last alert delivered ' + ago(tg.at) : s.setup[k] ? 'Ready' : esc(d)}</small></span></div>`; }).join('')}
           <div class="bar" style="margin:12px 0 0"><button class="btn sm" data-act="testalert">Send a test alert</button></div></section>
         <div class="grid"><section class="card"><h2>Last 30 days</h2>${(s.revenue30 || []).length ? s.revenue30.map(r => `<div class="check ok"><i>${r.n}</i><span><b class="mono">${esc(r.cur)} ${Number(r.t).toLocaleString('en-GB', { maximumFractionDigits: 2 })}</b><small>${r.n} paid order${r.n === 1 ? '' : 's'}</small></span></div>`).join('') : '<p class="sub" style="margin:0">No paid orders yet.</p>'}</section>
           <section class="card"><h2>Rates in the shop</h2><p class="sub" style="margin:-4px 0 10px;font-size:13px">Team only. Per 1 USD. Catalog ${esc(s.catalogVersion || '')}.</p><div class="rates">${Object.entries(s.rates || {}).map(([k, v]) => `<div><b>${esc(k === 'usdTry' ? 'USD→TRY' : k)}</b>${Number(v).toLocaleString('en-GB', { maximumFractionDigits: 4 })}</div>`).join('')}</div></section></div></div>`;
@@ -109,7 +109,7 @@
       <section class="card"><h2>History</h2><div class="tl">${tl.map(([t, w, a]) => `<div><time>${dt(t)}</time><span>${esc(w)}${a && !/^C/.test(a) ? ` <small style="color:var(--faint)">· ${esc(a)}</small>` : ''}</span></div>`).join('')}</div></section>
     </div>`;
   }
-  async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { if (e.code !== 'expired') toast(e.code === 'payments_not_ready' ? 'PayTR isn’t set up yet' : e.code === 'paytr_links_only' ? 'Only paytr.com links' : 'That didn’t work: ' + (e.code || 'error'), true); } }
+  async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { if (e.code !== 'expired') toast(e.code === 'payments_not_ready' ? 'PayTR isn’t set up yet' : e.code === 'paytr_links_only' ? 'Only paytr.com links' : e.code === 'telegram_not_set_up' ? 'Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID first' : 'That didn’t work: ' + (e.detail || e.code || 'error'), true); } }
   const updateOrder = async (body, ok) => { const D = await act(() => api('POST', 'orders/' + S.open, body), ok); if (D) { renderOrder(D); S.sum = null; refreshList(); } };
   function refreshList() { if (S.tab === 'orders') orders().catch(() => {}); else if (S.tab === 'today') today().catch(() => {}); else if (S.tab === 'buy') buy().catch(() => {}); }
 

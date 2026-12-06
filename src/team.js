@@ -13,8 +13,9 @@ export async function summary(env) {
   const customers = await one(env, 'SELECT COUNT(*) AS n FROM customers WHERE deleted IS NULL'), returns = await one(env, "SELECT COUNT(*) AS n FROM returns WHERE status = 'requested'");
   const newRq = await one(env, "SELECT COUNT(*) AS n FROM requests WHERE status = 'new'");
   const bags = await one(env, "SELECT COUNT(*) AS n FROM bags WHERE status = 'active'"), asks = await one(env, "SELECT COUNT(*) AS n FROM orders WHERE hold = 'ask'");
+  const tg = await one(env, "SELECT v FROM meta WHERE k = 'telegram'"), telegramLast = tg ? jparse(tg.v, null) : null;
   const C = catalog(), rates = { usdTry: C.set.usdTry, ...Object.fromEntries(Object.entries(C.cur).map(([k, v]) => [k, v.rate])) };
-  return { counts: Object.fromEntries(counts.map(c => [c.status, c.n])), revenue30: rev, rates, catalogVersion: C.v, customers: customers.n, openReturns: returns.n, activeBags: bags.n, waitingForSender: asks.n, newRequests: newRq.n,
+  return { counts: Object.fromEntries(counts.map(c => [c.status, c.n])), revenue30: rev, rates, catalogVersion: C.v, customers: customers.n, openReturns: returns.n, activeBags: bags.n, waitingForSender: asks.n, newRequests: newRq.n, telegramLast,
     setup: { database: true, sessionSecret: !!env.SESSION_SECRET, google: !!env.GOOGLE_CLIENT_ID, email: !!env.RESEND_API_KEY, turnstile: !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY), paytr: paytrReady(env), paytrFx: String(env.PAYTR_FX) === '1', telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) } };
 }
 export async function listOrders(env, url) {
@@ -108,4 +109,4 @@ export async function bagRefund(env, who, id, b) {
   await run(env, 'INSERT INTO bag_ledger (bag_id, kind, usd, ref, at) VALUES (?,?,?,?,?)', bag.id, 'payout', -usd, 'team:' + who, now());
   await log(env, who, 'team.bag_payout', bag.id, { usd }); return { ok: true };
 }
-export async function testAlert(env, who) { await team(env, `✅ Test from the Nyasa202 dashboard (${who}). Alerts work.`); return { ok: true }; }
+export async function testAlert(env, who) { const r = await team(env, `✅ Test from the Nyasa202 dashboard (${who}). Alerts work.`); if (r.skipped) fail(400, 'telegram_not_set_up'); if (!r.sent) fail(502, 'telegram_failed', r.error); return { ok: true }; }
