@@ -6,7 +6,7 @@ URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/page3.html'
 OUT = '/home/claude/work/repo/src/'
 JS = r"""(() => {
   const keep = S.region, out = { v: '', set: {}, cur: {}, regions: {}, products: {} }, s = S.set;
-  for (const k of ['usdTry','t1q','t1p','t2q','t2p','zwMinDel','frZw','zwShow','zwDoor','zwDoorFree','zwBus']) out.set[k] = s[k];
+  for (const k of ['usdTry','t1q','t1p','t2q','t2p','zwMinDel','frZw','zwShow','zwDoor','zwDoorFree','zwBus','tryUsd','frTr','mkTr','zwUsdTry','zwBake','zwDutyIn','zwDuty','zwDutyKg','zwVat','zwFee','zwMinKeep','mkZw']) out.set[k] = s[k];
   for (const k of Object.keys(CUR)) out.cur[k] = { rate: CUR[k].rate(), step: CUR[k].step, dec: CUR[k].dec, sym: CUR[k].sym };
   const src = {};
   for (const R of ['MW', 'ZW']) {
@@ -15,7 +15,7 @@ JS = r"""(() => {
     out.regions[R] = { curs: REG[R].cur.slice(), pickups: REG[R].pickups.map(x => [x[0], x[1]]) };
     for (const id of ids) {
       const p = byId(id), u = unit(p);
-      const e = out.products[id] || (out.products[id] = { n: p.name, cat: p.cat, hub: hubOf(p), kg: p.kg, sizes: p.sizes || null, colors: (p.colors || []).map(c => c[0]), px: {}, r: [] });
+      const e = out.products[id] || (out.products[id] = { n: p.name, cat: p.cat, hub: hubOf(p), kg: p.kg, sizes: p.sizes || null, colors: (p.colors || []).map(c => c[0]), px: {}, r: [], base: p.base, d: p.deal || 0, cl: isCloth(p) ? 1 : 0, sh: isShoe(p) ? 1 : 0 });
       e.r.push(R); e.px[R] = [u.deal, u.floor];
       const l = srcUrl(p); if (l) src[id] = l;
     }

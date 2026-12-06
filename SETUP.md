@@ -56,6 +56,7 @@ Cloudflare → **solitary-firefly-5168 → Settings → Variables and Secrets �
 | `APPLE_SERVICES_ID` | Text | Optional. See 4f. |
 | `WHATSAPP_TOKEN` | Secret | Optional. See 4g. |
 | `WHATSAPP_PHONE_ID` | Text | Optional. See 4g. |
+| `ALLRATES_API_KEY` | Secret | Optional. Lets the lira rate compare the banks' own boards (Ziraat, İş Bankası, Akbank…). See 4h. |
 | `OPEN_HUBS` | Text | Optional. Which stores take orders, e.g. `TR` or `TR,ZA`. Leave it out and only Turkey is open; South Africa and India show as *Coming soon*. |
 
 `SITE_URL`, `MAIL_FROM` and `PAYTR_FX` are already set in `wrangler.jsonc`. Set `PAYTR_FX` to `1` only once PayTR confirms your account can charge in USD, GBP and EUR; until then customers are charged the same amount in lira.
@@ -109,6 +110,11 @@ Customers get their payment link, payment confirmation, each order step and thei
 4. **WhatsApp Manager → Phone numbers** → copy the **Phone number ID** (not the number itself) into `WHATSAPP_PHONE_ID`.
 5. Team → Today shows when the last message went through, or why it didn't.
 
+### 4h. Bank rates for the lira (optional)
+Without this, automatic lira mode still compares the central bank (TCMB), the open market and your own quotes such as SFX.
+1. Sign up free at allratestoday.com (no card) → **Dashboard** → copy the API key (starts `art_live_`).
+2. Put it in `ALLRATES_API_KEY` (Secret). The free plan allows 300 calls a month; the hub uses one call every 3 hours (about 240 a month) and stops before the limit. On a paid plan, add `ALLRATES_MONTHLY` (Text) with your plan's number.
+
 ## 5. Lock the team area (Cloudflare Access)
 
 The dashboard at `/team` and its API only open for people you list, signed in with a one-time code sent to their email.
@@ -149,7 +155,11 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 
 `https://www.creativeincmw.com/team` (also on phones). Press **Ctrl K** (⌘K on Mac) or **/** to search orders, customers and actions; **g** then a letter jumps to a page (g o orders, g b buy list, g x rates…).
 
-- **Rates:** the kwacha per dollar the shop uses. Type today's rate and save: kwacha prices, delivery and mobile money payments change at once. Card payments and dollar prices don't. Orders already placed keep their price. A jump of more than 25% asks for a second tap. Every change is logged with who made it, and Telegram is told.
+- **Lira rate (Rates page):** the lira you get for $1. Turkey items are priced from their lira cost at this rate (Malawi and Zimbabwe), and card payments in lira use it. Two ways to run it:
+  - **Auto · best rate:** every hour the hub checks the central bank, the open market, the banks (with 4h) and your own quotes, ignores anything more than 8% away from the rest, takes the **highest USD buying rate**, takes off your safety margin (0 to 10%) and updates the shop when it moves 0.5% or more. Telegram is told when it moves 1.5% or more. A jump over 8% waits until someone taps **Apply**. Switch any bank off if you can't use it.
+  - **By hand:** type the rate and save. Typing a rate also switches Auto off, so the two never fight.
+  - **Your quotes:** add what SFX (or any exchange office) gives you today. A quote counts for 26 hours.
+- **Kwacha rate (Rates page):** the kwacha per dollar the shop uses. Type today's rate and save: kwacha prices, delivery and mobile money payments change at once. Card payments and dollar prices don't. Orders already placed keep their price. A jump of more than 25% asks for a second tap. Every change is logged with who made it, and Telegram is told.
 - **Profiles:** click your name at the bottom left to add a photo, your name, a colour and light/dark mode. Everyone sees who is online and on which page.
 - **Roles:** Team & setup. Owner (first in `TEAM_EMAILS`) can do everything; **managers** can also change rates and send store updates; **staff** handle orders, buying, requests and returns.
 - **Team notes:** every order, customer and request has notes only the team sees. Type **@name** to ping someone: they get a bell in the hub and a Telegram message. **I'm on it** shows who is handling what.

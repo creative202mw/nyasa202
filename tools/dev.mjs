@@ -17,7 +17,7 @@ if (process.env.NO_PAYTR) { delete env.PAYTR_MERCHANT_ID; }
 if (process.env.NO_ACCOUNTS) { delete env.RESEND_API_KEY; delete env.GOOGLE_CLIENT_ID; }
 // Cloudflare Access stand-in: every /api/team request gets a signed Access token for TEAM_EMAILS
 const AX = generateKeyPairSync('rsa', { modulusLength: 2048 }), AXJWK = { ...AX.publicKey.export({ format: 'jwk' }), kid: 'dev1', alg: 'RS256' };
-Object.assign(env, { ACCESS_TEAM_DOMAIN: 'dev-team.local', ACCESS_AUD: 'devaud', TEAM_EMAILS: process.env.TEAM_EMAIL || 'team@example.com, ama@example.com, kondwani@example.com' });
+Object.assign(env, { ALLRATES_API_KEY: process.env.ALLRATES_API_KEY || 'art_dev', ACCESS_TEAM_DOMAIN: 'dev-team.local', ACCESS_AUD: 'devaud', TEAM_EMAILS: process.env.TEAM_EMAIL || 'team@example.com, ama@example.com, kondwani@example.com' });
 const b64u = x => Buffer.from(x).toString('base64url');
 // x-dev-as: <email> lets a second browser act as another teammate
 function accessJwt(as) { const h = b64u(JSON.stringify({ alg: 'RS256', kid: 'dev1' })), p = b64u(JSON.stringify({ aud: ['devaud'], iss: 'https://dev-team.local', email: as || env.TEAM_EMAILS.split(/[,\s]+/)[0], exp: Math.floor(Date.now() / 1000) + 600 })); return h + '.' + p + '.' + b64u(createSign('RSA-SHA256').update(h + '.' + p).sign(AX.privateKey)); }
@@ -41,6 +41,11 @@ globalThis.fetch = async (u, o = {}) => {
     const id = 'L' + (links.size + 1); links.set(id, f); console.log(`[paytr] link ${id} ${f.currency} ${(f.price / 100).toFixed(2)} · ${f.name}`);
     return Response.json({ status: 'success', id, link: `${SITE}/dev/paytr/${id}` });
   }
+  // fake rate sources (the dev box has no internet): a gently wobbling lira, and bank boards when ALLRATES_API_KEY is set
+  const wob = k => 49.8 + Math.sin(Date.now() / 6e5 + k) * 0.25;
+  if (u === 'https://www.tcmb.gov.tr/kurlar/today.xml') return new Response(`<Tarih_Date><Currency Kod="USD"><ForexBuying>${wob(1).toFixed(4)}</ForexBuying></Currency></Tarih_Date>`);
+  if (u === 'https://finans.truncgil.com/v4/today.json') return Response.json({ USD: { Buying: wob(2).toFixed(4).replace('.', ','), Selling: '52,10' } });
+  if (u.startsWith('https://allratestoday.com/api/v1/bank-rates/tr')) return Response.json({ banks: [['ziraat', -.3], ['isbank', -.5], ['akbank', -.4], ['yapikredi', -.6], ['halkbank', -.35], ['denizbank', -.7], ['qnbtr', -.45], ['enpara', -.1], ['teb', -1.1], ['kuveytturk', -.55], ['fibabanka', -.2]].map(([bank, d]) => ({ bank, rates: [{ ccy: 'USD', buy: +(wob(3) + d).toFixed(4) }] })) });
   // fake PayChangu: hosted checkout + verify
   if (u === 'https://api.paychangu.com/payment') {
     if (o.headers.authorization !== 'Bearer sec-test-dev') return Response.json({ status: 'failed', message: 'Unauthorized' }, { status: 401 });

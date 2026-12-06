@@ -5812,7 +5812,11 @@ if (LIVE && window.NY_API) {
   let SI = null;
   openJoin = function (pre = {}) { SI = { step: 0, email: (S.me && S.me.email) || '', code: '', err: '', busy: false, next: pre.next || null, ts: null }; renderSI(); showModal('narrow'); buzz('light'); };
   function siDone(me) {
-    setMe(me); const next = SI && SI.next; SI = null; closeAll(true); buzz('success');
+    setMe(me);
+    // new accounts (or ones missing a name or number) tell us who they are before landing; done once.
+    // Not when signing in to pay: checkout asks for the same details and saves them to the account.
+    if (SI && !SI.profiled && me && (!me.name || !me.phone) && SI.next !== 'checkout' && SI.next !== 'hbnew') { SI.profiled = true; SI.step = 2; SI.me = me; SI.busy = false; SI.err = ''; renderSI(); return; }
+    const next = SI && SI.next; SI = null; closeAll(true); buzz('success');
     // the welcome moment (v18) takes over when it's there; it resumes checkout itself when they close it
     const shown = typeof window.nyWelcome === 'function' && window.nyWelcome(me, next);
     if (!shown) { confetti(); toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user'); }
@@ -5832,6 +5836,20 @@ if (LIVE && window.NY_API) {
         google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'center', width: Math.min(340, $('#gbtn').clientWidth || 320) });
       }).catch(() => { const g = $('#gbtn'); if (g) g.remove(); });
       if (CFG.turnstile) loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', 'cft').then(() => { if (window.turnstile && $('#tsw')) turnstile.render('#tsw', { sitekey: CFG.turnstile, size: 'flexible', appearance: 'interaction-only', callback: t => { if (SI) SI.ts = t; } }); }).catch(() => {});
+      return;
+    }
+    if (s.step === 2) {
+      const me = s.me || {}, reg = REG[S.region] || REG.MW, cc = S.region === 'ZW' ? '+263 ' : '+265 ', towns = reg.pickups || [];
+      sh.innerHTML = `<button class="x" data-a="sinext" aria-label="Skip for now">${I('x')}</button><div class="co si si-p"><div><span class="eyebrow">${I('user')}Almost there</span><h2>Nice to meet you${me.name ? ', ' + esc(first(me.name)) : ''}</h2><p class="meta" style="margin:4px 0 0">So we can reach you about orders and get them to the right city. This fills in your checkout next time.</p></div>
+        <form class="si-f" data-si="profile" novalidate>
+          <div class="fld wide"><label for="si-name">Full name</label><input id="si-name" autocomplete="name" value="${esc(s.pname != null ? s.pname : (me.name || ''))}" placeholder="Chikondi Banda" maxlength="80"></div>
+          <div class="fld wide"><label for="si-phone">WhatsApp number</label><input id="si-phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.pphone != null ? s.pphone : (me.phone || cc))}" placeholder="${cc}99 123 4567"><small class="meta">We message you when your order moves. Never shared.</small></div>
+          ${towns.length ? `<div class="fld wide"><label>Your city</label><div class="si-cities">${towns.map(([k, n]) => `<button type="button" class="chip" data-a="sicity" data-v="${esc(k)}" aria-pressed="${(s.pcity || me.pickup) === k}">${esc(n)}</button>`).join('')}</div></div>` : ''}
+          <label class="si-opt"><input type="checkbox" id="si-news" ${s.pnews ? 'checked' : ''}><span>Email me new arrivals and deals <small>(a few a month at most, stop any time)</small></span></label>
+          ${s.err ? `<span class="err">${esc(s.err)}</span>` : ''}
+          <button class="btn pri full press" type="submit" ${s.busy ? 'disabled' : ''}>${s.busy ? '<span class="spin sm"></span>Saving…' : `${I('check')}Finish`}</button></form>
+        <div class="si-alt"><button class="linkbtn" data-a="sinext">Skip for now</button></div></div>`;
+      setTimeout(() => { const n = $('#si-name'); if (n && !n.value) n.focus(); else { const ph = $('#si-phone'); if (ph) { ph.focus(); ph.setSelectionRange(ph.value.length, ph.value.length); } } }, 60);
       return;
     }
     sh.innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co si"><div><span class="eyebrow">${I('mail')}Check your email</span><h2>Enter the 6-digit code</h2><p class="meta" style="margin:4px 0 0">We sent it to <b>${esc(s.email)}</b>. It works for 10 minutes.</p></div>
@@ -5860,6 +5878,19 @@ if (LIVE && window.NY_API) {
       SI.busy = true; renderSI();
       try { await API.post('/auth/email/start', { email: SI.email, turnstile: SI.ts }); SI.step = 1; SI.busy = false; renderSI(); }
       catch (x) { SI.busy = false; SI.ts = null; SI.err = ERR[x.code] || 'We couldn’t send the code. Try again'; renderSI(); }
+    } else if (f.dataset.si === 'profile') {
+      const name = ($('#si-name').value || '').trim(), phone = ($('#si-phone').value || '').trim(), digits = phone.replace(/\D/g, '');
+      SI.pname = name; SI.pphone = phone; SI.pnews = $('#si-news') && $('#si-news').checked;
+      if (name.length < 2 || !/\s/.test(name)) { SI.err = 'Your first and last name, please'; renderSI(); return; }
+      if (digits.length < 9) { SI.err = 'Add your WhatsApp number with the country code'; renderSI(); return; }
+      SI.busy = true; renderSI();
+      try {
+        const body = { name, phone, region: S.region }; if (SI.pcity) body.pickup = SI.pcity;
+        const d = await API.patch('/me', body);
+        if (SI.pnews) await API.post('/me/prefs', { mail: true }).catch(() => {});
+        if (SI.pcity) { S.pref15 = Object.assign(S.pref15 || {}, { pickup: SI.pcity }); try { hbSave(); } catch (x) {} }
+        siDone(d.me);
+      } catch (x) { SI.busy = false; SI.err = x.code === 'bad_phone' ? 'That number doesn’t look right. Include the country code, like +265' : (ERR[x.code] || 'That didn’t save. Try again'); renderSI(); }
     } else {
       SI.code = ($('#si-code').value || '').replace(/\D/g, ''); if (SI.code.length !== 6) { SI.err = 'Enter all 6 digits'; renderSI(); return; }
       SI.busy = true; renderSI();
@@ -5869,6 +5900,8 @@ if (LIVE && window.NY_API) {
   });
   document.addEventListener('input', e => { if (e.target.id === 'si-code') { const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v; if (v.length === 6 && SI && !SI.busy) e.target.form.requestSubmit(); } });
   Object.assign(H, {
+    sicity: el => { if (!SI) return; SI.pcity = SI.pcity === el.dataset.v ? null : el.dataset.v; SI.pname = ($('#si-name') || {}).value; SI.pphone = ($('#si-phone') || {}).value; SI.pnews = $('#si-news') && $('#si-news').checked; renderSI(); },
+    sinext: () => { if (SI && SI.me) siDone(SI.me); else closeAll(true); },
     siback: () => { SI.step = 0; SI.err = ''; SI.ts = null; renderSI(); },
     siresend: async () => { try { await API.post('/auth/email/start', { email: SI.email, turnstile: SI.ts }); toast('New code sent', 'mail'); } catch (x) { if (x.code === 'turnstile_required' || x.code === 'turnstile_failed') { SI.step = 0; SI.err = 'Complete the quick check, then ask again'; renderSI(); } else say(x); } },
     signout: async el => { try { await API.post('/auth/logout', { everywhere: el && el.dataset.v === 'all' }); } catch (e) {} signedOut(false); toast(el && el.dataset.v === 'all' ? 'Signed out on every device' : 'Signed out', 'check'); },
@@ -5991,7 +6024,7 @@ if (LIVE && window.NY_API) {
       if (canMobile(payCur())) {
         if (!co.pm) co.pm = 'mobile';
         const ptr = box.querySelector('.ptr'), opt = (v, ic, t, d) => `<button type="button" class="pm-o${co.pm === v ? ' on' : ''}" role="radio" aria-checked="${co.pm === v}" data-a="copm" data-v="${v}"><span class="pm-ic">${I(ic)}</span><span><b>${t}</b><small>${d}</small></span><span class="pm-dot"></span></button>`;
-        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged in Turkish lira on PayTR’s secure page. Your bank converts it at the official rate, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
+        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged in Turkish lira on PayTR’s secure page. Your bank does the conversion, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
         if (ptr) ptr.outerHTML = html; else { const f = box.querySelector('.co-foot'); if (f) f.insertAdjacentHTML('beforebegin', html); }
         if (co.pm === 'mobile') box.querySelectorAll('.note').forEach(n => { if (/Card payments run/.test(n.textContent)) n.remove(); });
       } else co.pm = 'card';
@@ -6165,7 +6198,7 @@ if (LIVE && window.NY_API) {
   };
 
   // what the member features (v18) need from here
-  window.NYM = { API, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout() };
+  window.NYM = { API, cfg: () => CFG, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout() };
   boot();
 }
 
@@ -6269,12 +6302,19 @@ if (LIVE) {
 /* ===================== v18: team-set exchange rates ===================== */
 // /boot.js gives window.NY_FX, e.g. {v:"m2x9", MWK:5200}. Kwacha prices (and the other listed currencies) follow the
 // team's rate; dollar prices and card charges don't change. The rate itself is never shown to shoppers.
+// The live shop prices from the same numbers as the server's catalog, never from settings left in this browser.
+function fxBase() { if (typeof DEF === 'undefined') return; Object.keys(DEF).forEach(k => { S.set[k] = DEF[k]; }); syncRates(); }
 function fxApply(F) {
   if (!F || typeof F !== 'object') return; window.NY_FX = F;
   ['MWK', 'GBP', 'EUR', 'ZAR'].forEach(k => { const c = CUR[k]; if (!c) return; if (!c._base) c._base = c.rate; c.rate = +F[k] > 0 ? (() => +F[k]) : c._base; });
+  // TRY = lira the team gets for $1. Turkey items cost lira, so they re-price from it (Malawi and Zimbabwe alike),
+  // and card payments in lira use it too. India, South Africa and kwacha stay on their own rates.
+  const s = S.set, T = +F.TRY;
+  if (T > 0) { s.tryUsd = 1 / T; s.usdTry = T; s.zwUsdTry = T; }
+  else { s.tryUsd = DEF.tryUsd; s.usdTry = 1 / DEF.tryUsd; s.zwUsdTry = DEF.zwUsdTry; }
 }
 async function fxRefresh() { try { const r = await fetch('/api/fx', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) fxApply(await r.json()); } catch (e) {} }
-if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
+if (typeof LIVE !== 'undefined' && LIVE) { fxBase(); fxApply(window.NY_FX || {}); }
 
 /* ===================== v18: members. A first-visit tour, the sign-in moment, perks for members, updates they opt into ===================== */
 (function () {
@@ -6310,6 +6350,13 @@ if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
   const _rh18 = renderHeader;
   renderHeader = function () {
     _rh18.apply(this, arguments);
+    // footer: the card logos sit under "Ways to pay", and kwacha mobile money is listed when it's on
+    const fp = $('#fpay');
+    if (fp) {
+      const cfg = window.NYM && NYM.cfg ? NYM.cfg() : {};
+      if (cfg.mobile && S.dir === 'tr' && S.region === 'MW' && !fp.querySelector('.mm-li')) fp.insertAdjacentHTML('afterbegin', '<li class="mm-li">Airtel Money and TNM Mpamba, in kwacha</li>');
+      if (typeof payMarks === 'function' && !(fp.nextElementSibling && fp.nextElementSibling.classList.contains('fpay-marks'))) fp.insertAdjacentHTML('afterend', `<div class="fpay-marks">${payMarks()}</div>`);
+    }
     if (!isM()) return;
     const img = PREFS && safeImg(PREFS.photo), dot = INBOX.unread ? `<span class="m-dot" aria-label="${INBOX.unread} new"></span>` : '';
     const b = $('#accbtn'); if (b) b.innerHTML = (img ? `<span class="m-av"><img src="${img}" alt=""></span>` : `<span class="m-av">${esc(initials(S.me.name || S.me.email))}</span>`) + dot;
@@ -6373,7 +6420,7 @@ if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
       }
       more.innerHTML = `<div class="nyw-perks">${[['bag', 'Orders on every device'], ['heart', 'Saved items follow you'], ['bell', 'Quotes and news in your inbox'], ['check', 'Faster checkout next time']].map(([ic, t], i) => `<span style="--i:${i}">${I(ic)}${t}</span>`).join('')}</div>
         <div class="nyw-opt"><b>Want to hear about new arrivals and deals?</b><small>Holiday drops, restocks and offers. Never more than a few a month, and you can stop any time.</small>
-        <div class="m-tg"><label class="m-sw"><input type="checkbox" id="nyw-mail"><span></span><b>Email me</b></label><label class="m-sw"><input type="checkbox" id="nyw-wa"><span></span><b>WhatsApp me</b></label></div>
+        <div class="m-tg"><label class="m-sw"><input type="checkbox" id="nyw-mail" ${PREFS.mail ? 'checked' : ''}><span></span><b>Email me</b></label><label class="m-sw"><input type="checkbox" id="nyw-wa"><span></span><b>WhatsApp me</b></label></div>
         <div class="m-chips">${INT.slice(0, 8).map(([k, l]) => `<button class="chip" data-nywi="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div>
         <div class="nyw-b"><button class="btn pri press" data-nyw="go">${next === 'checkout' ? 'Continue to checkout' : 'Start shopping'}</button>${next ? '' : '<button class="btn sec press" data-nyw="tour">Show me around</button>'}</div>`;
       more.addEventListener('click', e => { const c = e.target.closest('[data-nywi]'); if (c) { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', on); c.classList.toggle('on', on); } });
@@ -6451,6 +6498,8 @@ if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
   // opening the account marks the inbox as seen (after a moment, so the "new" dots are visible first)
   const _nav18 = nav;
   nav = function (v) { const r = _nav18.apply(this, arguments); if (String(v).replace('#', '') === 'account' && isM() && INBOX.unread) setTimeout(() => NYM.API.post('/me/inbox/seen').then(() => { INBOX.unread = 0; INBOX.items.forEach(n => { n.unread = false; }); renderHeader(); }).catch(() => {}), 2500); return r; };
+  // the floating suggestions card steps aside when the footer is on screen, so nothing hides the footer
+  if ('IntersectionObserver' in window) { const ft = document.querySelector('footer'); if (ft) new IntersectionObserver(es => document.body.classList.toggle('foot-in', es.some(e => e.isIntersecting)), { rootMargin: '0px 0px -80px 0px' }).observe(ft); }
   // first visit, signed out too
   setTimeout(() => { if (!isM()) maybeTour(); }, 2500);
 })();

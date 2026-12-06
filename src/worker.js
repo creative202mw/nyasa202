@@ -6,7 +6,19 @@ import * as shop from './commerce.js';
 import * as T from './team.js';
 import { paytrReady } from './paytr.js';
 import { pcReady } from './paychangu.js';
-import { loadFx, publicFx, getFx, setFx } from './fx.js';
+import { loadFx, publicFx, getFx, setFx, liraCheck, liraSettings, liraHourly, LIRA } from './fx.js';
+const fx4 = v => Number(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+// tell the team when the automatic lira rate moves a lot, or when a jump is waiting for a person
+async function liraAlert(env, r) {
+  if (!r || !r.best) return;
+  const pct = (r.move >= 0 ? '+' : '') + (r.move * 100).toFixed(1) + '%';
+  if (r.result === 'applied') {
+    await log(env, 'auto', 'fx.auto', null, { from: r.from, to: r.to, best: r.best });
+    if (Math.abs(r.move) >= LIRA.alertAt) await teamAlert(env, `💱 Lira rate ${pct}: ₺${fx4(r.from)} → ₺${fx4(r.to)} per $1 (best buyer now: ${r.best.name}). Turkey prices in the shop follow it.`).catch(() => {});
+  } else if (r.result === 'held' && r.before !== 'held') {
+    await teamAlert(env, `⚠️ Lira rate jumped ${pct} (₺${fx4(r.from)} → ₺${fx4(r.to)}, ${r.best.name}). Not applied yet: open Team Hub → Rates to check and OK it.`).catch(() => {});
+  }
+}
 import * as T2 from './team2.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
@@ -139,6 +151,21 @@ async function api(req, env, url) {
       }
       return json(r);
     }
+    if (q === 'fx/lira' && m === 'POST') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const b = await body(req), L = await liraSettings(env, who, b);
+      if (b.on != null || b.margin != null) await log(env, who, 'fx.lira', null, { on: L.on, margin: L.margin });
+      let check = null;
+      if (b.check || b.on || b.quote) { check = await liraCheck(env, who, { force: true }); await liraAlert(env, check); }
+      return json({ ...(await getFx(env)), check });
+    }
+    if (q === 'fx/lira/check' && m === 'POST') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const b = await body(req), check = await liraCheck(env, who, { force: true, confirm: !!b.confirm });
+      if (check.result === 'applied') await log(env, who, 'fx.auto', null, { from: check.from, to: check.to, best: check.best, by: who });
+      else await liraAlert(env, check);
+      return json({ ...(await getFx(env)), check });
+    }
     if (q === 'whoami' && m === 'GET') return json({ email: who, ...(await T2.heartbeat(env, who, url.searchParams.get('page'))) });
     if (q === 'people' && m === 'GET') return json(await T2.heartbeat(env, who, url.searchParams.get('page')));
     if (q === 'me' && m === 'POST') return json(await T2.saveProfile(env, who, await body(req)));
@@ -181,5 +208,8 @@ export default {
     if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
-  async scheduled(event, env, ctx) { await loadFx(env).catch(() => {}); ctx.waitUntil(shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e))); }
+  async scheduled(event, env, ctx) {
+    await loadFx(env).catch(() => {});
+    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e))]));
+  }
 };

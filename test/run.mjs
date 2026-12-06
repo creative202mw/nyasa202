@@ -47,8 +47,12 @@ globalThis.fetch = async (u, o = {}) => {
     assert.equal(f.callback_link, SITE + '/api/paytr/callback');
     const id = 'L' + sent.links.length; sent.links.push(f); return Response.json({ status: 'success', id, link: 'https://www.paytr.com/link/' + id });
   }
+  if (u === 'https://www.tcmb.gov.tr/kurlar/today.xml') return new Response(`<?xml version="1.0"?><Tarih_Date><Currency CrossOrder="0" Kod="USD" CurrencyCode="USD"><Unit>1</Unit><Isim>ABD DOLARI</Isim><ForexBuying>${LR.tcmb}</ForexBuying><ForexSelling>${LR.tcmb + 0.1}</ForexSelling></Currency></Tarih_Date>`);
+  if (u === 'https://finans.truncgil.com/v4/today.json') return Response.json({ Update_Date: '2026-12-06 13:00:00', USD: { Type: 'Currency', Buying: String(LR.market).replace('.', ','), Selling: '52,10' } });
+  if (u.startsWith('https://allratestoday.com/api/v1/bank-rates/tr')) { LR.calls++; assert.equal(o.headers.authorization, 'Bearer art_test'); return Response.json({ country: 'tr', official_source: 'TCMB', banks: LR.banks.map(([bank, buy]) => ({ bank, name: bank.toUpperCase(), captured_at: new Date(clock).toISOString(), rates: [{ ccy: 'EUR', buy: buy * 1.15 }, { ccy: 'USD', buy, sell: buy * 1.06 }] })) }); }
   throw new Error('unexpected fetch ' + u);
 };
+const LR = { tcmb: 49.70, market: 49.95, calls: 0, banks: [['ziraat', 49.84], ['isbank', 49.60], ['akbank', 61], ['fibabanka', 52]] };
 let jar = '';
 async function call(method, path, data, { cookie = jar, origin = SITE, headers = {}, form } = {}) {
   const h = { 'user-agent': 'test', 'cf-connecting-ip': '1.2.3.4', ...headers };
@@ -352,6 +356,44 @@ await step('team kwacha rate: shop prices and mobile money follow it, card charg
   const back = ok(await call('POST', '/api/team/fx', { rates: { MWK: null }, confirm: true }, T), 'reset'); assert.equal(back.rates.MWK.set, false);
   assert.ok(ok(await call('GET', '/api/team/summary', undefined, T), 'sum').rates.MWK === CAT.cur.MWK.rate);
   for (const no of [before.no, after.no, mob.no, usdOrder.no]) ok(await call('POST', `/api/orders/${no}/cancel`, {}), 'tidy');
+});
+await step('lira rate: set by hand or kept at the best USD buying rate; Turkey prices and card charges follow it, other stores do not', async () => {
+  const P = await import('../src/pricing.js'), T = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
+  env.ALLRATES_API_KEY = 'art_test';
+  const g = ok(await call('GET', '/api/team/fx', undefined, T), 'fx'); assert.equal(g.rates.TRY.now, CAT.cur.TRY.rate); assert.equal(g.lira.on, false); assert.equal(g.lira.bankKey, true);
+  const zw = Object.entries(CAT.products).find(([, p]) => p.hub === 'TR' && p.r.includes('ZW') && !p.sizes)[0], za = Object.entries(CAT.products).find(([, p]) => p.hub === 'ZA' && p.r.includes('MW') && !p.sizes)[0];
+  const open = ['TR', 'ZA', 'IN'], qMW = () => P.quote({ region: 'MW', cur: 'USD', lines: L1, open }), qZW = () => P.quote({ region: 'ZW', cur: 'USD', lines: [{ id: zw, qty: 1 }], open }), qZA = () => P.quote({ region: 'MW', cur: 'USD', lines: [{ id: za, qty: 1 }], open });
+  const [m0, z0, a0] = [qMW(), qZW(), qZA()];
+  err(await call('POST', '/api/team/fx', { rates: { TRY: 50 } }, S2), 403, 'not_allowed', 'staff cannot set the lira rate');
+  err(await call('POST', '/api/team/fx', { rates: { TRY: 60 } }, T), 409, 'big_change', 'a 26% lira jump needs a second tap');
+  ok(await call('POST', '/api/team/fx', { rates: { TRY: 50 } }, T), 'set lira');
+  const [m1, z1, a1] = [qMW(), qZW(), qZA()];
+  m1.items.forEach(it => assert.ok(Math.abs(it.usd - P.trPx(CAT.products[it.id], 'MW', 50)[0] * it.qty) < 1e-9, 'Malawi price from lira cost at 50'));
+  assert.ok(m1.usd < m0.usd, 'more lira per dollar, cheaper in dollars'); assert.ok(Math.abs(z1.items[0].usd - P.trPx(CAT.products[zw], 'ZW', 50)[0]) < 1e-9, 'Zimbabwe follows too');
+  assert.equal(a1.usd, a0.usd, 'South Africa items do not move with the lira');
+  const fxv = ok(await call('GET', '/api/fx'), 'pub').v, o = ok(await call('POST', '/api/orders', { ...base, cur: 'USD', key: 'lira-card-1', fxv }), 'card order').order;
+  assert.equal(+sent.links.at(-1).price, Math.ceil(o.usd * 50) * 100, 'card is charged in lira at the team rate');
+  // automatic: the best buying rate wins, odd quotes are ignored, banks the team did not pick do not count
+  err(await call('POST', '/api/team/fx/lira', { on: true }, S2), 403, 'not_allowed', 'staff cannot switch auto on');
+  err(await call('POST', '/api/team/fx/lira', { quote: { name: 'SFX', buy: 5040 } }, T), 400, 'bad_quote', 'typo in a quote');
+  const a = ok(await call('POST', '/api/team/fx/lira', { on: true, margin: 0.5, quote: { name: 'SFX', buy: '50,40' } }, T), 'auto on');
+  assert.equal(a.check.result, 'applied'); assert.equal(a.check.best.name, 'SFX'); assert.equal(a.rates.TRY.now, Math.round(50.4 * 0.995 * 1e4) / 1e4);
+  const qs = a.lira.last.quotes; assert.ok(qs.find(x => x.id === 'akbank').odd, 'a quote far from the rest is ignored'); assert.equal(qs.find(x => x.id === 'fibabanka').use, false, 'banks not picked do not count');
+  assert.ok(qs.find(x => x.id === 'tcmb') && qs.find(x => x.id === 'market') && qs.find(x => x.id === 'ziraat'), 'central bank, market and banks all checked'); assert.equal(LR.calls, 1, 'one call covers every bank');
+  assert.ok(a.hist.at(-1).by.startsWith('auto'), 'history says it was automatic');
+  // hourly: a small move applies quietly, banks are not asked again within 3 hours
+  LR.market = 50.9; const tg0 = sent.tg.length; await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 30));
+  let f = ok(await call('GET', '/api/team/fx', undefined, T), 'after hourly'); assert.equal(f.rates.TRY.now, Math.round(50.9 * 0.995 * 1e4) / 1e4); assert.equal(LR.calls, 1); assert.equal(sent.tg.length, tg0, 'under 1.5%: no ping');
+  // a big jump waits for a person, who is told on Telegram
+  LR.tcmb = 55; LR.market = 55.2; LR.banks = [['ziraat', 55.1], ['isbank', 54.9], ['akbank', 55]]; clock += 11 * 60e3; T.headers = team();
+  const h = ok(await call('POST', '/api/team/fx/lira/check', {}, T), 'check now'); assert.equal(h.check.result, 'held'); assert.equal(h.rates.TRY.now, f.rates.TRY.now); assert.ok(sent.tg.at(-1).includes('Not applied'), sent.tg.at(-1));
+  assert.ok(h.lira.last.quotes.find(x => x.id === 'own:SFX').odd, 'yesterday\'s SFX quote is now the odd one out');
+  const c = ok(await call('POST', '/api/team/fx/lira/check', { confirm: true }, T), 'ok it'); assert.equal(c.check.result, 'applied'); assert.equal(c.rates.TRY.now, Math.round(55.2 * 0.995 * 1e4) / 1e4);
+  // typing a rate by hand switches auto off so the two never fight
+  const man = ok(await call('POST', '/api/team/fx', { rates: { TRY: 54 } }, T), 'by hand'); assert.equal(man.autoOff, true); assert.equal(man.lira.on, false);
+  ok(await call('POST', `/api/orders/${o.no}/cancel`, {}), 'tidy');
+  const back = ok(await call('POST', '/api/team/fx', { rates: { TRY: null }, confirm: true }, T), 'reset'); assert.equal(back.rates.TRY.set, false); assert.equal(qMW().usd, m0.usd, 'back to catalog prices');
+  delete env.ALLRATES_API_KEY;
 });
 await step('team hub: profiles and roles, comments with @mentions, claims, attention, activity, insights', async () => {
   const O = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };

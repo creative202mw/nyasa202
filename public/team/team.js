@@ -167,9 +167,10 @@
             <div class="kpi"><small>Dollars in</small><b>${usd(ins.usd)}</b>${deltaTag(ins.usd, ins.usdPrev)}</div>
             <div class="kpi"><small>New customers</small><b>${ins.newCustomers}</b><span class="delta">${ins.repeatCustomers} came back</span></div></div></section>` : ''}</div>
         <div class="stack"><section class="card"><h2>${I('users')}On the team now</h2>${here.length ? here.map(p => `<div class="who" style="margin-bottom:10px">${av(p, '', true)}<span><b>${esc(p.name || p.email.split('@')[0])}${p.email === S.me.email ? ' <span class="muted small">(you)</span>' : ''}</b><small>${p.page && TAB[p.page] ? 'On ' + esc(TAB[p.page][1]) : 'Online'}</small></span></div>`).join('') : '<p class="muted small">Just you.</p>'}</section>
-          <section class="card"><h2>${I('swap')}Kwacha rate <button class="hlink btn ghost sm" data-act="tab" data-v="rates">Change →</button></h2>
+          <section class="card"><h2>${I('swap')}Rates <button class="hlink btn ghost sm" data-act="tab" data-v="rates">Change →</button></h2>
             <div style="font:780 30px/1 var(--display);letter-spacing:-.03em">MK ${num(mwk && mwk.now)} <span class="muted" style="font-size:15px;font-weight:600">per $1</span></div>
-            <p class="muted small" style="margin:8px 0 0">${mwk && mwk.set ? `Set by ${esc(nameOf(fx.by))} ${ago(fx.at)}.` : 'Catalog rate. Not set by the team yet.'} Shop prices and mobile money use it. Cards don’t.</p></section>
+            <p class="muted small" style="margin:8px 0 0">${mwk && mwk.set ? 'Set by the team.' : 'Catalog rate. Not set by the team yet.'} Kwacha prices and mobile money use it.</p>
+            ${fx.rates && fx.rates.TRY ? `<div class="lmini"><span>${I('swap')}Lira</span><b>₺${num(fx.rates.TRY.now, 2)}</b><span class="tag${fx.lira && fx.lira.on ? ' on' : ''}">${fx.lira && fx.lira.on ? 'Auto · best rate' : fx.rates.TRY.set ? 'By hand' : 'Catalog'}</span></div>` : ''}</section>
           <section class="card"><h2>${I('shield')}Setup <span class="ring" style="--p:${(ready / req.length).toFixed(2)}"><span>${ready}/${req.length}</span></span></h2>
             ${req.filter(k => !s.setup[k]).map(k => `<div class="check no"><i>${I('x')}</i><span><b>${SETUP[k][0]}</b><small>${SETUP[k][1]}</small></span></div>`).join('') || '<p class="muted small" style="margin:0">Everything required is set up.</p>'}
             <button class="btn sm" style="margin-top:12px" data-act="tab" data-v="team">Full setup and team →</button></section></div></div>`;
@@ -343,27 +344,80 @@
 
   /* ---------- Rates ---------- */
   const EX = () => [...PHOTOS].filter(id => id.startsWith('tr-')).slice(0, 40);
+  const KIND = { bank: 'Bank', official: 'Central bank', market: 'Open market', yours: 'Your quote' };
+  const tl = (v, d = 2) => '₺' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 4) });
+  function liraSpark(h, now) {
+    const pts = [...h.filter(e => e.k === 'TRY').map(e => ({ at: e.at, v: e.to, by: e.by })), { at: Date.now(), v: now, by: 'now' }].slice(-24);
+    if (pts.length < 3) return '';
+    const W = 320, H = 64, lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), sp = hi - lo || 1, x = i => 6 + i * (W - 12) / (pts.length - 1), y = v => H - 8 - (v - lo) / sp * (H - 16);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+    return `<figure class="spark" aria-label="Lira per dollar, last ${pts.length} changes"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}"/>${pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 2.5}"><title>${tl(p.v)} · ${p.by === 'now' ? 'now' : new Date(p.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</title></circle>`).join('')}</svg><figcaption><span>${tl(lo)}</span><span>${tl(hi)}</span></figcaption></figure>`;
+  }
+  function liraCard(fx, can) {
+    const t = fx.rates.TRY, L = fx.lira || {}, last = L.last || {}, best = last.best, auto = !!L.on;
+    const by = fx.by && /^auto/.test(fx.by) ? 'automatically' : `by <b>${esc(nameOf(fx.by))}</b>`;
+    const line = auto ? (best ? `Following the best buyer: <b>${esc(best.name)} ${tl(best.buy)}</b>${L.margin ? `, minus your ${num(L.margin, 2)}% margin` : ''}. Checked ${ago(last.at)}; checks again every hour.` : 'Auto is on. Waiting for the first check.')
+      : t.set ? `Set ${by} ${ago(fx.at)}. It stays here until someone changes it or switches Auto on.` : `Using the catalog rate (${tl(t.base)}). Switch Auto on, or type today’s rate.`;
+    const held = auto && last.result === 'held' && last.target ? `<div class="note warn" style="margin:0 0 14px">${I('alert')}<span><b>Rates jumped ${((last.target - t.now) / t.now * 100).toFixed(1)}% to ${tl(last.target)}</b> (best: ${esc(best ? best.name : '')}). Big jumps wait for a person.${can ? ` <button class="btn sm pri" data-act="lapply" style="margin-left:6px">Apply ${tl(last.target)}</button>` : ''}</span></div>` : '';
+    const miss = last.errors && last.errors.length ? `<p class="muted small" style="margin:8px 0 0">${I('info')} Couldn’t reach ${esc(last.errors.map(e => e.split(':')[0]).join(', '))} on the last check.</p>` : '';
+    const ctl = !can ? `<div class="note">${I('lock')}<span>Only the owner or a manager can change rates.</span></div>`
+      : auto ? `<div class="lmar"><label for="lmargin">Safety margin under the best rate</label><div class="line"><span class="fxin sm"><input id="lmargin" inputmode="decimal" value="${esc(L.margin || 0)}"><span>%</span></span><button class="btn sm" data-act="lmargin">Save</button><button class="btn sm ghost" data-act="lcheck">${I('refresh')}Check now</button></div><small class="muted">0 uses the best rate as it is. 0.5 keeps half a percent back in case the rate moves before you change the money.</small></div>`
+      : `<div class="fxin"><span>$1 =</span><input id="fxtry" inputmode="decimal" value="${esc(Math.round(t.now * 10000) / 10000)}" aria-label="Lira per dollar"><span>₺</span></div>
+        <div class="line" style="margin-top:12px"><button class="btn pri" data-act="lsave">${I('check')}Save and update the shop</button>${t.set ? '<button class="btn ghost sm" data-act="lreset">Back to catalog rate</button>' : ''}${best ? `<button class="btn ghost sm" data-act="luse" data-v="${best.buy}">Use best: ${tl(best.buy)}</button>` : ''}</div>`;
+    return `<section class="card lira"><h2>${I('swap')}Lira you get for $1<span class="seg" role="group" aria-label="How the lira rate is set" style="margin-left:auto">${[['auto', 'Auto · best rate'], ['hand', 'By hand']].map(([k, l]) => `<button data-act="lmode" data-v="${k}" aria-pressed="${(k === 'auto') === auto}" ${can ? '' : 'disabled'}>${l}</button>`).join('')}</span></h2>
+      <div class="lbig"><b>${tl(t.now)}</b><span>per $1</span>${auto ? '<span class="tag on">Auto</span>' : t.set ? '<span class="tag">Fixed</span>' : '<span class="tag">Catalog</span>'}</div>
+      <p class="muted small" style="margin:6px 0 14px">${line}</p>${held}${ctl}${miss}
+      ${liraSpark(fx.hist || [], t.now)}
+      <div class="note good" style="margin-top:14px">${I('shield')}<span>Turkey items are priced from their lira cost at this rate, in Malawi and Zimbabwe, and card payments in lira use it too. ₺1,000 of stock is <b>$${num(1000 / t.now, 2)}</b> right now. India, South Africa and kwacha keep their own rates.</span></div></section>`;
+  }
+  function liraSources(fx, can) {
+    const L = fx.lira || {}, last = L.last || {}, qs = last.quotes || [], best = last.best;
+    const lo = Math.min(...qs.map(q => q.buy)), hi = Math.max(...qs.map(q => q.buy)), w = v => qs.length > 1 && hi > lo ? 18 + (v - lo) / (hi - lo) * 82 : 100;
+    const rows = qs.map((q, i) => { const isBest = best && q.id === best.id, own = q.kind === 'yours', tg = !own && can;
+      const st = isBest ? '<span class="pill best">Best</span>' : q.use === false ? '<span class="muted small">Not counted</span>' : q.odd ? '<span class="muted small" title="More than 8% away from the middle of all quotes">Ignored · far off</span>' : '';
+      return `<div class="srow${isBest ? ' best' : ''}${q.use === false ? ' off' : ''}${q.odd ? ' odd' : ''}" style="--i:${i}"><span class="sn"><b>${esc(q.name)}</b><small>${KIND[q.kind] || ''}${q.at ? ' · ' + ago(q.at) : ''}${own && q.by ? ' · ' + esc(nameOf(q.by)) : ''}</small></span><span class="sb"><b>${tl(q.buy)}</b><i style="width:${w(q.buy).toFixed(0)}%"></i></span><span class="ss">${st}</span>
+        ${tg ? `<button class="tgl" role="switch" aria-checked="${q.use !== false}" aria-label="Count ${esc(q.name)}" data-act="lsrc" data-v="${esc(q.id)}"><i></i></button>` : own && can ? `<button class="btn sm ghost ic" data-act="lqdel" data-v="${esc(q.name)}" aria-label="Remove ${esc(q.name)}">${I('x')}</button>` : '<span></span>'}</div>`; });
+    const add = can ? `<div class="lqadd"><input class="in" id="lqn" placeholder="Where (e.g. SFX)" maxlength="30" value="SFX"><input class="in" id="lqb" inputmode="decimal" placeholder="₺ for $1"><button class="btn sm" data-act="lquote">${I('plus')}Add quote</button></div><p class="muted small" style="margin:6px 0 0">Your quotes count for 26 hours, so add today’s SFX rate when you check it.</p>` : '';
+    const banks = L.bankKey ? `<p class="muted small" style="margin:12px 0 0">Bank boards via AllRatesToday, checked every 3 hours${L.bankCalls ? ` · ${L.bankCalls.n} call${L.bankCalls.n === 1 ? '' : 's'} this month` : ''}.</p>`
+      : `<div class="note" style="margin-top:12px">${I('info')}<span>Add <span class="mono">ALLRATES_API_KEY</span> in Cloudflare (free key at allratestoday.com) to compare Ziraat, İş Bankası, Akbank, Yapı Kredi and the other banks too. Until then: central bank, open market and your own quotes.</span></div>`;
+    return `<section class="card"><h2 class="srch">${I('trend')}Who pays the most for $1 <span class="tag">USD buying rate</span>${can ? `<button class="hlink btn ghost sm" data-act="lcheck" aria-label="Check now">${I('refresh')}<span class="tx">Check now</span></button>` : ''}</h2>
+      ${qs.length ? `<div class="srcs stg">${rows.slice(0, 7).join('')}</div>${rows.length > 7 ? `<details class="srcmore"><summary>${I('right')}Show ${rows.length - 7} more</summary><div class="srcs">${rows.slice(7).join('')}</div></details>` : ''}` : `<div class="empty" style="padding:22px">${I('globe')}<b>No rates checked yet</b><span>Tap Check now to compare the central bank, the open market${L.bankKey ? ', the banks' : ''} and your quotes.</span></div>`}${add}${banks}</section>`;
+  }
   VIEWS.rates = {
     sk: 'cards',
-    load: async () => { const [fx, act] = await Promise.all([api('GET', 'fx'), api('GET', 'activity?kind=fx.set')]); S.fx = fx; return { fx, hist: act.events }; },
+    load: async () => { const [fx, act] = await Promise.all([api('GET', 'fx'), api('GET', 'activity?kind=fx.set').catch(() => ({ events: [] }))]); S.fx = fx; return { fx, hist: act.events }; },
     render: ({ fx, hist }) => {
       const m = fx.rates.MWK, can = S.me && ['owner', 'manager'].includes(S.me.role), ex = [5, 12, 25, 60];
-      return `<div class="ph"><div><span class="eyebrow">Rates</span><h1>Dollar to kwacha</h1><p class="sub">The rate the shop uses for kwacha prices, delivery and mobile money payments. Customers never see it. Card payments are charged from the dollar price, so they don’t change.</p></div></div>
-      <div class="fxhero"><section class="card"><h2>${I('swap')}Today’s rate</h2>
+      const H = (fx.hist || []).slice().reverse(), CN = { MWK: 'Kwacha', TRY: 'Lira', GBP: 'Pound', EUR: 'Euro', ZAR: 'Rand' };
+      const changes = H.length ? H.slice(0, 14).map(e => { const bot = /^auto/.test(e.by || ''); return `<div class="ev" style="grid-template-columns:auto 1fr">${bot ? `<span class="av sm botav">${I('refresh')}</span>` : av(e.by, 'sm')}<span><b>${bot ? 'Auto' : esc(nameOf(e.by))}</b> ${esc(CN[e.k] || e.k)} ${e.from ? num(e.from, 2) : '—'} → <b>${num(e.to, 2)}</b>${bot ? ` <span class="muted">· ${esc(String(e.by).replace(/^auto · /, ''))}</span>` : ''}<small>${dt(e.at)}</small></span></div>`; }).join('')
+        : hist.length ? hist.map(e => `<div class="ev" style="grid-template-columns:auto 1fr">${av(e.actor, 'sm')}<span><b>${esc(nameOf(e.actor))}</b> ${((e.data && e.data.changes) || []).map(([k, a, b]) => `${esc(CN[k] || k)} ${a ? num(a, 2) : '—'} → <b>${b ? num(b, 2) : 'catalog'}</b>`).join(', ')}<small>${dt(e.at)}</small></span></div>`).join('') : '<p class="muted small" style="margin:0">No changes yet.</p>';
+      return `<div class="ph"><div><span class="eyebrow">Rates</span><h1>Exchange rates</h1><p class="sub">Lira decides what Turkey items cost in dollars and what cards pay. Kwacha decides kwacha prices, delivery and mobile money. Customers never see either rate.</p></div></div>
+      <div class="fxhero">${liraCard(fx, can)}${liraSources(fx, can)}</div>
+      <h3 class="grp" style="margin-top:26px">${I('wallet')}Kwacha</h3>
+      <div class="fxhero"><section class="card"><h2>${I('swap')}Kwacha for $1</h2>
         <div class="fxin"><span>$1 =</span><input id="fxmwk" inputmode="decimal" value="${esc(Math.round(m.now * 100) / 100)}" ${can ? '' : 'readonly'} aria-label="Kwacha per dollar"><span>MK</span></div>
-        <p class="muted small" style="margin:10px 0 14px">${m.set ? `Set by <b>${esc(nameOf(fx.by))}</b> ${ago(fx.at)}.` : 'Using the catalog rate. Set today’s rate to take control.'} Catalog rate: MK ${num(m.base)}.</p>
-        ${can ? `<div class="line"><button class="btn pri" data-act="fxsave">${I('check')}Save and update the shop</button>${m.set ? '<button class="btn ghost sm" data-act="fxreset">Back to catalog rate</button>' : ''}</div>` : `<div class="note">${I('lock')}<span>Only the owner or a manager can change rates.</span></div>`}
-        <div class="note good" style="margin-top:14px">${I('shield')}<span>Orders already placed keep the price they were placed at. Someone checking out while you change it sees the new total before paying.</span></div></section>
+        <p class="muted small" style="margin:10px 0 14px">${m.set ? 'Set by the team.' : 'Using the catalog rate. Set today’s rate to take control.'} Catalog rate: MK ${num(m.base)}.</p>
+        ${can ? `<div class="line"><button class="btn pri" data-act="fxsave">${I('check')}Save and update the shop</button>${m.set ? '<button class="btn ghost sm" data-act="fxreset">Back to catalog rate</button>' : ''}</div>` : ''}
+        <div class="note good" style="margin-top:14px">${I('shield')}<span>Orders already placed keep the price they were placed at. Someone checking out while a rate changes sees the new total before paying.</span></div></section>
       <section class="card"><h2>${I('eye')}What shoppers will see</h2><div class="fxex" id="fxex">${ex.map(v => `<div class="fxr"><span class="tag">$${v} item</span><span></span><span><s data-was="${v}" style="visibility:hidden">MK ${num(Math.ceil(v * m.now / 100) * 100)}</s><b data-v="${v}">MK ${num(Math.ceil(v * m.now / 100) * 100)}</b></span></div>`).join('')}</div>
         <p class="muted small" style="margin:12px 0 0">Prices round up to the next MK 100, like in the shop.</p></section></div>
-      <div class="cols" style="margin-top:18px"><section class="card"><h2>${I('clock')}Changes</h2>${hist.length ? hist.map(e => `<div class="ev" style="grid-template-columns:auto 1fr">${av(e.actor, 'sm')}<span><b>${esc(nameOf(e.actor))}</b> ${((e.data && e.data.changes) || []).map(([k, a, b]) => `${esc(k)} ${a ? num(a, 2) : '—'} → <b>${b ? num(b, 2) : 'catalog'}</b>`).join(', ')}<small>${dt(e.at)}</small></span></div>`).join('') : '<p class="muted small" style="margin:0">No changes yet.</p>'}</section>
+      <div class="cols" style="margin-top:18px"><section class="card"><h2>${I('clock')}Changes</h2>${changes}</section>
         <section class="card"><h2>${I('globe')}Other currencies <span class="tag">per $1</span></h2>${['GBP', 'EUR', 'ZAR'].map(k => { const r = fx.rates[k]; return `<div class="fld"><label>${k === 'GBP' ? 'British pound' : k === 'EUR' ? 'Euro' : 'South African rand'} ${r.set ? '<span class="tag">set</span>' : ''}</label><div class="line"><input class="in" style="flex:1" inputmode="decimal" data-fx="${k}" value="${esc(Math.round(r.now * 10000) / 10000)}" ${can ? '' : 'readonly'}>${can && r.set ? `<button class="btn sm ghost" data-act="fxone" data-v="${k}" data-reset="1">Reset</button>` : ''}</div></div>`; }).join('')}
-          ${can ? `<button class="btn sm" data-act="fxother">Save other rates</button>` : ''}<p class="muted small" style="margin:12px 0 0">Lira to dollar stays at the catalog rate (₺${num(fx.usdTry, 2)} per $1), because card payments are charged in lira from the dollar price.</p></section></div>`;
+          ${can ? `<button class="btn sm" data-act="fxother">Save other rates</button>` : ''}</section></div>`;
     }
   };
+  async function liraPost(body, okMsg, path = 'fx/lira') {
+    try {
+      const r = await api('POST', path, body || {}); S.fx = r; delete S.cache.today; S.sum = null;
+      const c = r.check, msg = !c ? okMsg : c.result === 'applied' ? `Lira now ${tl(c.to)} for $1 (best: ${c.best.name}). Prices updated` : c.result === 'held' ? 'Big jump. Check it, then tap Apply' : c.result === 'no_quotes' ? 'No source answered. Try again in a minute' : okMsg || (c.result === 'off' ? 'Checked. Auto is off, so nothing changed' : 'Checked. Already at the best rate');
+      if (msg) toast(msg, !!c && ['held', 'no_quotes'].includes(c.result));
+      if (S.tab === 'rates') { const d = { ...(S.cache.rates || {}), fx: r, hist: (S.cache.rates && S.cache.rates.hist) || [] }; S.cache.rates = d; paint(VIEWS.rates.render(d), false); }
+      return r;
+    } catch (e) { toast(ERRS[e.code] || ('Couldn’t save: ' + (e.detail || e.code)), true); }
+  }
   function fxPreview() { const v = +String(($('#fxmwk') || {}).value || '').replace(/[^\d.]/g, ''); if (!(v > 0)) return; document.querySelectorAll('#fxex b[data-v]').forEach(b => { b.textContent = 'MK ' + num(Math.ceil(+b.dataset.v * v / 100) * 100); const s = b.previousElementSibling; s.style.visibility = s.textContent === b.textContent ? 'hidden' : 'visible'; }); }
   async function fxSave(rates, el, confirm) {
-    try { const r = await api('POST', 'fx', { rates, confirm }); S.fx = r; toast(r.changed && r.changed.length ? 'Saved. The shop shows the new prices now' : 'No change'); delete S.cache.today; refresh(); }
+    try { const r = await api('POST', 'fx', { rates, confirm }); S.fx = r; toast(r.autoOff ? 'Saved. Auto is off now, so your rate stays until you change it' : r.changed && r.changed.length ? 'Saved. The shop shows the new prices now' : 'No change'); delete S.cache.today; refresh(); }
     catch (e) { if (e.code === 'big_change' && !confirm) { el.dataset.sure = 1; el.innerHTML = 'That’s a big jump. Tap again to save'; setTimeout(() => { if (el.isConnected) { el.innerHTML = `${I('check')}Save and update the shop`; delete el.dataset.sure; } }, 4000); return; } toast(ERRS[e.code] || 'Couldn’t save: ' + (e.detail || e.code), true); }
   }
 
@@ -414,7 +468,7 @@
   };
 
   /* ---------- Activity ---------- */
-  const EVT = { 'order.created': ['box', '', 'placed an order'], 'payment.paid': ['card', 'pay', 'payment received'], 'team.order_update': ['pen', 'team', 'updated the order'], 'team.request': ['sparkle', 'team', 'updated a request'], 'team.new_link': ['link', 'team', 'made a payment link'], 'fx.set': ['swap', 'team', 'changed the rates'], 'comment.added': ['msg', 'team', 'wrote a note'], 'claim.on': ['flag', 'team', 'picked this up'], 'claim.off': ['flag', 'team', 'let this go'], 'campaign.sent': ['mega', 'team', 'sent a store update'], 'team.role': ['users', 'team', 'changed a role'], 'customer.created': ['user', '', 'joined'], 'consent.updates': ['mail', '', 'changed their update settings'], 'consent.unsubscribed': ['mail', 'warn', 'unsubscribed'], 'paychangu.failed': ['alert', 'warn', 'mobile money link failed'], 'order.cancelled': ['x', 'warn', 'order cancelled'], 'return.requested': ['refresh', '', 'asked for a return'], 'request.created': ['sparkle', '', 'asked us to find something'] };
+  const EVT = { 'order.created': ['box', '', 'placed an order'], 'payment.paid': ['card', 'pay', 'payment received'], 'team.order_update': ['pen', 'team', 'updated the order'], 'team.request': ['sparkle', 'team', 'updated a request'], 'team.new_link': ['link', 'team', 'made a payment link'], 'fx.set': ['swap', 'team', 'changed the rates'], 'fx.auto': ['refresh', 'team', 'moved the lira rate to the best buyer'], 'fx.lira': ['swap', 'team', 'changed lira auto settings'], 'comment.added': ['msg', 'team', 'wrote a note'], 'claim.on': ['flag', 'team', 'picked this up'], 'claim.off': ['flag', 'team', 'let this go'], 'campaign.sent': ['mega', 'team', 'sent a store update'], 'team.role': ['users', 'team', 'changed a role'], 'customer.created': ['user', '', 'joined'], 'consent.updates': ['mail', '', 'changed their update settings'], 'consent.unsubscribed': ['mail', 'warn', 'unsubscribed'], 'paychangu.failed': ['alert', 'warn', 'mobile money link failed'], 'order.cancelled': ['x', 'warn', 'order cancelled'], 'return.requested': ['refresh', '', 'asked for a return'], 'request.created': ['sparkle', '', 'asked us to find something'] };
   VIEWS.activity = {
     load: async () => api('GET', 'activity' + (S.aw ? '?who=' + encodeURIComponent(S.aw) : '')),
     render: ({ events }) => {
@@ -462,7 +516,7 @@
   /* ---------- command palette ---------- */
   let PAL = [], palSel = 0, palT;
   const CMDS = () => [...TABS.map(t => ({ g: 'Go to', ic: t[2], t: t[1], k: 'g ' + t[3], run: () => go(t[0]) })),
-    { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
+    { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'refresh', t: 'Check the best lira rate now', run: () => go('rates').then(() => liraPost(null, null, 'fx/lira/check')) }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
     { g: 'Do', ic: 'user', t: 'Edit my profile', run: openProfile }, { g: 'Do', ic: 'moon', t: 'Switch light / dark', run: toggleTheme }, { g: 'Do', ic: 'box', t: 'Orders waiting for payment', run: () => { S.filter = 'awaiting_payment'; S.q = ''; go('orders', { force: true }); } }];
   function openPal() { $('#pal').hidden = false; const q = $('#palq'); q.value = ''; drawPal(''); setTimeout(() => q.focus(), 10); }
   function closePal() { $('#pal').hidden = true; $('#palq').blur(); main.focus({ preventScroll: true }); }
@@ -527,6 +581,16 @@
     if (a === 'fxsave') { const n = +String($('#fxmwk').value).replace(/[^\d.]/g, ''); if (!(n > 0)) { toast('Type the kwacha per dollar', true); return; } await fxSave({ MWK: n }, el, !!el.dataset.sure); }
     if (a === 'fxreset') { if (!sure(el, 'Tap again to go back to the catalog rate')) return; await fxSave({ MWK: null }, el, true); }
     if (a === 'fxone') await fxSave({ [v]: null }, el, true);
+    if (a === 'lmode') { const on = v === 'auto'; if (on === !!(S.fx.lira && S.fx.lira.on)) return; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); await liraPost(on ? { on } : { on }, on ? 'Auto is on' : 'Auto is off. The rate stays where it is until you change it'); }
+    if (a === 'lmargin') { const n = +String($('#lmargin').value).replace(',', '.'); if (!(n >= -3 && n <= 10)) { toast('Margin between 0 and 10%', true); return; } await liraPost({ margin: n, check: true }, 'Margin saved'); }
+    if (a === 'lcheck') { el.disabled = true; el.classList.add('busy'); await liraPost(null, null, 'fx/lira/check'); if (el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
+    if (a === 'lapply') { if (!sure(el, 'Tap again to apply')) return; await liraPost({ confirm: true }, null, 'fx/lira/check'); }
+    if (a === 'lquote') { const name = $('#lqn').value.trim(), buy = String($('#lqb').value).trim(); if (!name || !buy) { toast('Add where, and the lira they give for $1', true); return; } await liraPost({ quote: { name, buy } }, `${name} added`); }
+    if (a === 'lqdel') await liraPost({ removeQuote: v }, 'Removed');
+    if (a === 'lsrc') { const L = S.fx.lira, bank = !!L.bankNames[v]; if (bank) { const on = !L.banks.includes(v); await liraPost({ banks: on ? [...L.banks, v] : L.banks.filter(x => x !== v), check: true }, on ? 'Counted' : 'Not counted any more'); } else { const sk = L.skip || [], off = !sk.includes(v); await liraPost({ skip: off ? [...sk, v] : sk.filter(x => x !== v), check: true }, off ? 'Not counted any more' : 'Counted'); } }
+    if (a === 'luse') await fxSave({ TRY: +v }, el, true);
+    if (a === 'lsave') { const n = +String($('#fxtry').value).replace(',', '.').replace(/[^\d.]/g, ''); if (!(n > 0)) { toast('Type the lira per dollar', true); return; } await fxSave({ TRY: n }, el, !!el.dataset.sure); }
+    if (a === 'lreset') { if (!sure(el, 'Tap again to go back to the catalog rate')) return; await fxSave({ TRY: null }, el, true); }
     if (a === 'fxother') { const r = {}; document.querySelectorAll('[data-fx]').forEach(i => { const n = +i.value; if (n > 0 && Math.abs(n - S.fx.rates[i.dataset.fx].now) > 1e-6) r[i.dataset.fx] = n; }); if (!Object.keys(r).length) { toast('No change'); return; } await fxSave(r, el, !!el.dataset.sure); }
     if (a === 'cpreg') { S.draft.audience.region = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); audCount(); }
     if (a === 'cpbuy') { S.draft.audience.buyers = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); audCount(); }
