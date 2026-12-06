@@ -5813,6 +5813,8 @@ if (LIVE && window.NY_API) {
   openJoin = function (pre = {}) { SI = { step: 0, email: (S.me && S.me.email) || '', code: '', err: '', busy: false, next: pre.next || null, ts: null }; renderSI(); showModal('narrow'); buzz('light'); };
   function siDone(me) {
     setMe(me);
+    // the page behind the sheet shows them signed in straight away, whatever they do with the next step
+    renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view)) rerender();
     // new accounts (or ones missing a name or number) tell us who they are before landing; done once.
     // Not when signing in to pay: checkout asks for the same details and saves them to the account.
     if (SI && !SI.profiled && me && (!me.name || !me.phone) && SI.next !== 'checkout' && SI.next !== 'hbnew') { SI.profiled = true; SI.step = 2; SI.me = me; SI.busy = false; SI.err = ''; renderSI(); return; }
@@ -5822,6 +5824,9 @@ if (LIVE && window.NY_API) {
     if (!shown) { confetti(); toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user'); }
     Promise.all([loadOrders(), loadBags(), loadRequests()]).then(() => { renderHeader(); rerender(); document.dispatchEvent(new Event('ny:me')); if (!shown) { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); } });
   }
+  // signed in, then closed the "Almost there" step by tapping outside, Esc or Back: finish signing in all the same
+  const _closeAllSI = closeAll;
+  closeAll = function (keepHash) { const pend = SI && SI.me && SI.step === 2; _closeAllSI(keepHash); if (pend) { SI.profiled = true; siDone(SI.me); } };
   function renderSI() {
     const s = SI, sh = $('#sheet'), terms = `<p class="agree-k" style="text-align:center">By continuing you accept the <a href="uyelik-sozlesmesi.html" target="_blank" rel="noopener">membership terms</a> and <a href="kvkk-aydinlatma-metni.html" target="_blank" rel="noopener">personal data notice</a>.</p>`;
     if (s.step === 0) {
