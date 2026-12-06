@@ -6355,7 +6355,8 @@ if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
 
   /* ---------- the sign-in moment ---------- */
   window.nyWelcome = function (me, next) {
-    if (document.body.classList.contains('reduce-ui')) return false;
+    // signing in to pay: no interruptions. The welcome waits for a calmer moment, and the order screen offers updates instead
+    if (next === 'checkout' || next === 'hbnew') return false;
     const name = pfirst(me && me.name), el = document.createElement('div'); el.id = 'nyw'; el.className = 'nyw'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Welcome');
     el.innerHTML = `<div class="nyw-bg"></div><div class="nyw-c"><div class="nyw-sun">${typeof logoSVG === 'function' ? '' : ''}<svg viewBox="0 0 40 40" aria-hidden="true"><g class="r" stroke="#FFC978" stroke-width="2.3" stroke-linecap="round">${[196, 217, 238, 259, 281, 302, 323, 344].map((a, i) => { const x = a * Math.PI / 180; return `<line style="--i:${i}" x1="${(20 + Math.cos(x) * 11.5).toFixed(1)}" y1="${(21 + Math.sin(x) * 11.5).toFixed(1)}" x2="${(20 + Math.cos(x) * 16).toFixed(1)}" y2="${(21 + Math.sin(x) * 16).toFixed(1)}"/>`; }).join('')}</g><path class="s" d="M11.5 21a8.5 8.5 0 0 1 17 0z" fill="#FFC978"/><path class="w" d="M4 26.5c3-2.2 5.6-2.2 8.6 0s5.6 2.2 8.6 0 5.6-2.2 8.6 0 3.3 1.6 6.2 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg></div>
       <span class="nyw-e">You’re in</span><h2 class="nyw-h">${name ? `Welcome${'', ''}, <em>${esc(name)}</em>` : 'Welcome to <em>Nyasa202</em>'}</h2><div id="nyw-more" class="nyw-more"><span class="spin sm"></span></div></div>`;
@@ -6428,7 +6429,19 @@ if (typeof LIVE !== 'undefined' && LIVE) fxApply(window.NY_FX);
     requestAnimationFrame(() => { el.classList.add('on'); show(0); });
   }
   window.nyTour = () => startTour(true);
+  // after an order is placed: one gentle offer of updates, for members who haven't said yes yet
+  const _rco18 = renderCO;
+  renderCO = function () {
+    const r = _rco18.apply(this, arguments);
+    try {
+      const co = S.co; if (!co || co.step !== 4 || !isM() || !PREFS || PREFS.mail || $('#sheet .m-optin')) return r;
+      const foot = $('#sheet .co-foot') || $('#sheet .co');
+      if (foot) foot.insertAdjacentHTML('beforebegin', `<div class="m-optin"><span>${I('mail')}</span><span><b>Want to hear about new arrivals and deals?</b><small>A few emails a month at most. Stop any time.</small></span><button class="btn sec sm press" data-a="m-optmail">Yes, email me</button></div>`);
+    } catch (e) {}
+    return r;
+  };
   Object.assign(H, {
+    'm-optmail': async el => { el.disabled = true; if (await setPrefs({ mail: true }, 'Lovely. We’ll keep you posted')) el.closest('.m-optin').innerHTML = `<span>${I('check')}</span><span><b>You’re on the list</b><small>Change it any time in your account.</small></span>`; else el.disabled = false; },
     'm-tour': () => { nav('home'); setTimeout(() => startTour(true), 700); },
     'm-int': async el => { if (!PREFS) return; const k = el.dataset.v, on = !PREFS.interests.includes(k); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); await setPrefs({ interests: on ? [...PREFS.interests, k] : PREFS.interests.filter(x => x !== k) }); },
     'm-inbox': () => { const s = $('#m-inbox'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); },

@@ -39,7 +39,7 @@ Cloudflare → **solitary-firefly-5168 → Settings → Variables and Secrets �
 | Name | Type | Where to get it |
 |---|---|---|
 | `SESSION_SECRET` | Secret | Any long random text, 40+ characters (use a password generator). Never share it. |
-| `TEAM_EMAILS` | Text | Emails allowed into the team dashboard, separated by commas. Start with `creative202mw@gmail.com`. |
+| `TEAM_EMAILS` | Text | Emails allowed into the Team Hub, separated by commas. **The first one is the owner** (can change roles, rates and send store updates). Start with `creative202mw@gmail.com`. |
 | `PAYTR_MERCHANT_ID` | Text | PayTR merchant panel → **Bilgi** (Information) → API integration details. |
 | `PAYTR_MERCHANT_KEY` | Secret | Same page. |
 | `PAYTR_MERCHANT_SALT` | Secret | Same page. |
@@ -104,6 +104,7 @@ Customers get their payment link, payment confirmation, each order step and thei
    - `nyasa_pay_link`: Hello {{1}}, to confirm your Nyasa202 order {{2}}, pay {{3}} securely here: {{4}} The link works for 48 hours.
    - `nyasa_order_update`: Hello {{1}}, an update on your Nyasa202 order {{2}}: {{3}}
    - `nyasa_quote_ready`: Hello {{1}}, your Nyasa202 quote for request {{2}} is ready: {{3}} Reply here to accept or ask us anything.
+   - `nyasa_news` (category **Marketing**, only sent to customers who said yes): Hello {{1}}, {{2}}: {{3}} Reply STOP to stop these messages.
 3. **Business settings → Users → System users → Add** (Admin) → **Generate token** for your WhatsApp app with `whatsapp_business_messaging` permission, never expiring. Put it in `WHATSAPP_TOKEN`.
 4. **WhatsApp Manager → Phone numbers** → copy the **Phone number ID** (not the number itself) into `WHATSAPP_PHONE_ID`.
 5. Team → Today shows when the last message went through, or why it didn't.
@@ -144,6 +145,22 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 4. On the shop, sign in with your email, add something small, check out, and pay with the PayTR link. The order appears in **Team → Orders** as *Paid · to buy*, and Telegram pings you.
 5. Once PayChangu is set: check out in kwacha, choose **Mobile money**, pay a small amount. You land on a *Payment received* page and the order turns paid.
 
+## Team Hub
+
+`https://www.creativeincmw.com/team` (also on phones). Press **Ctrl K** (⌘K on Mac) or **/** to search orders, customers and actions; **g** then a letter jumps to a page (g o orders, g b buy list, g x rates…).
+
+- **Rates:** the kwacha per dollar the shop uses. Type today's rate and save: kwacha prices, delivery and mobile money payments change at once. Card payments and dollar prices don't. Orders already placed keep their price. A jump of more than 25% asks for a second tap. Every change is logged with who made it, and Telegram is told.
+- **Profiles:** click your name at the bottom left to add a photo, your name, a colour and light/dark mode. Everyone sees who is online and on which page.
+- **Roles:** Team & setup. Owner (first in `TEAM_EMAILS`) can do everything; **managers** can also change rates and send store updates; **staff** handle orders, buying, requests and returns.
+- **Team notes:** every order, customer and request has notes only the team sees. Type **@name** to ping someone: they get a bell in the hub and a Telegram message. **I'm on it** shows who is handling what.
+- **Needs you:** the Today page lists what is late (paid but not bought after a day, unanswered requests, returns, failing alerts, an old kwacha rate).
+- **Store updates:** write a message, pick who gets it (country, interests, buyers or not), send yourself a test, then send. Only customers who said yes get it, every email has a one-tap unsubscribe, and members also see it in their account inbox.
+- **Insights and Activity:** sales in dollars per day, best sellers, cities, request conversion, subscribers; and a log of every change with who made it.
+
+## What customers get when signed in
+
+A member card with their photo, orders on every device, saved items synced across devices, an inbox (order steps, quotes, store news), faster checkout, and a choice of store updates by email and/or WhatsApp with interests. First-time visitors get a short guided tour of the shop; first sign-in gets a welcome that offers updates (off unless they tick it). Signing in to pay skips the welcome so checkout isn't interrupted.
+
 ## Day to day
 
 - **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.
@@ -156,6 +173,6 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 
 ## For developers
 
-- `npm test` runs 34 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
+- `npm test` runs 37 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
 - `npm run dev` starts the whole store on http://localhost:8787 with fake PayTR and PayChangu pages and email codes printed in the terminal. The team dashboard works at http://localhost:8787/team/. `NO_PAYCHANGU=1` hides mobile money.
 - Node 22.5 or newer. No dependencies.
