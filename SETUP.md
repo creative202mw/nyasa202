@@ -165,6 +165,7 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 - **Many orders at once:** Orders → **Select**, tap the orders, then move them all to Bought, Checked, On the way, Arrived or Collected. Each customer is told as usual. (It never cancels; do that one by one.)
 - **Quick WhatsApp replies:** every order with a phone number has one-tap messages (payment reminder, we bought it, photo check, running late, ready to collect, thank you) with the name, order number, total and city filled in. Add your own in **Team & setup** using {name}, {order}, {total} and {city}.
 - **Morning digest:** at 08:00 Istanbul time Telegram gets yesterday's sales, today's to-do, anything urgent, both rates and what shoppers searched for. Owner or manager can turn it off or send it now in **Team & setup**.
+- **Spreadsheets:** owner and managers can download orders (with cost and profit) from **Insights**, and customers (with their update choices) from **Customers**. They open in Excel or Google Sheets.
 - **Profiles:** click your name at the bottom left to add a photo, your name, a colour and light/dark mode. Everyone sees who is online and on which page.
 - **Roles:** Team & setup. Owner (first in `TEAM_EMAILS`) can do everything; **managers** can also change rates and send store updates; **staff** handle orders, buying, requests and returns.
 - **Team notes:** every order, customer and request has notes only the team sees. Type **@name** to ping someone: they get a bell in the hub and a Telegram message. **I'm on it** shows who is handling what.

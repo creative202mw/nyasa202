@@ -438,6 +438,9 @@ await step('hub tools: purchase cost and profit, many orders at once, quick repl
   assert.ok(sent.tg.slice(n0).some(x => x.startsWith('☀️ Nyasa202')), 'digest sent at 8 Istanbul'); const n1 = sent.tg.length;
   await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 30)); assert.ok(!sent.tg.slice(n1).some(x => x.startsWith('☀️')), 'only once a day');
   clock = keep; T.headers = team();
+  const ex = await worker.fetch(new Request(SITE + '/api/team/export/orders.csv?days=30', { headers: T.headers }), env, { waitUntil() {} }); assert.equal(ex.status, 200); assert.match(ex.headers.get('content-disposition'), /attachment/);
+  const csvT = await ex.text(); assert.ok(csvT.includes(o1.no) && csvT.includes('"2450.50"'), 'orders sheet has the cost'); assert.ok(!/(^|,)"=/m.test(csvT), 'no formulas');
+  assert.equal((await worker.fetch(new Request(SITE + '/api/team/export/customers.csv', { headers: S2.headers }), env, { waitUntil() {} })).status, 403, 'staff cannot download customer lists');
   for (const o of [o1, o2]) ok(await call('POST', '/api/team/orders/' + o.no, { status: 'cancelled' }, T), 'tidy');
 });
 await step('team hub: profiles and roles, comments with @mentions, claims, attention, activity, insights', async () => {

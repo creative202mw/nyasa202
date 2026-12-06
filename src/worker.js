@@ -170,6 +170,11 @@ async function api(req, env, url) {
       else await liraAlert(env, check);
       return json({ ...(await getFx(env)), check });
     }
+    if ((q === 'export/orders.csv' || q === 'export/customers.csv') && m === 'GET') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const kind = q.slice(7, -4), text = await HX.exportCsv(env, kind, url); await log(env, who, 'team.export', null, { kind });
+      return new Response(text, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="nyasa202-${kind}-${new Date(now()).toISOString().slice(0, 10)}.csv"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    }
     if (q === 'replies' && m === 'GET') return json(await HX.replies(env));
     if (q === 'replies' && m === 'POST') return json(await HX.saveReply(env, who, await body(req)));
     if (q === 'orders/bulk' && m === 'POST') { const b = await body(req); const r = await HX.bulkStatus(env, who, b.ids, str(b.status, 30)); return json(r); }

@@ -84,3 +84,25 @@ export async function digestHourly(env) {
   await digestSave(env, { ...d, last: today });
   return digestSend(env);
 }
+
+/* ---------- spreadsheets ---------- */
+// every cell quoted; a cell that starts like a formula gets a leading apostrophe so Excel never runs it
+const cell = v => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+const csv = rows => '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+const iso = t => t ? new Date(t + IST).toISOString().replace('T', ' ').slice(0, 16) : '';
+const tel = v => String(v || '').replace(/^\+/, ''); // a leading + would make Excel read the number as a sum
+export async function exportCsv(env, kind, url) {
+  const days = Math.min(730, Math.max(1, +url.searchParams.get('days') || 90)), since = now() - days * 864e5;
+  if (kind === 'orders') {
+    const rows = await all(env, 'SELECT o.id, o.created, o.status, o.region, o.cur, o.total, o.usd, o.buyer, o.delivery, o.items, c.try AS cost_try, c.usd AS cost_usd FROM orders o LEFT JOIN order_costs c ON c.order_id = o.id WHERE o.created > ? ORDER BY o.created DESC LIMIT 5000', since);
+    return csv([['Order', 'Placed (Istanbul)', 'Status', 'Region', 'Currency', 'Total', 'Dollar value', 'Paid supplier (TRY)', 'Paid supplier (USD)', 'Profit (USD)', 'Customer', 'Phone (country code first)', 'City', 'Items'],
+      ...rows.map(r => { const b = jparse(r.buyer, {}), d = jparse(r.delivery, {});
+        return [r.id, iso(r.created), r.status, r.region, r.cur, Number(r.total || 0).toFixed(r.cur === 'MWK' ? 0 : 2), (r.usd || 0).toFixed(2), r.cost_try != null ? r.cost_try.toFixed(2) : '', r.cost_usd != null ? r.cost_usd.toFixed(2) : '', r.cost_usd != null ? ((r.usd || 0) - r.cost_usd).toFixed(2) : '', b.name || '', tel(b.phone), d.where || '', jparse(r.items, []).map(i => `${i.name}${i.opt ? ' (' + i.opt + ')' : ''} x${i.qty}`).join('; ')]; })]);
+  }
+  if (kind === 'customers') {
+    const rows = await all(env, `SELECT c.id, c.name, c.email, c.phone, c.region, c.created, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('cancelled','awaiting_payment')) AS orders, (SELECT COALESCE(SUM(o.usd),0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('cancelled','awaiting_payment')) AS spent, COALESCE(p.mail_opt,0) AS mail, COALESCE(p.wa_opt,0) AS wa FROM customers c LEFT JOIN customer_prefs p ON p.customer_id = c.id WHERE c.deleted IS NULL ORDER BY c.created DESC LIMIT 5000`);
+    return csv([['Customer', 'Name', 'Email', 'Phone (country code first)', 'Region', 'Joined (Istanbul)', 'Paid orders', 'Spent (USD)', 'Email updates', 'WhatsApp updates'],
+      ...rows.map(r => [r.id, r.name || '', r.email || '', tel(r.phone), r.region || '', iso(r.created), r.orders, (r.spent || 0).toFixed(2), r.mail ? 'yes' : 'no', r.wa ? 'yes' : 'no'])]);
+  }
+  fail(404, 'not_found');
+}
