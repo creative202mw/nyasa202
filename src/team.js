@@ -7,6 +7,7 @@ import { paytrReady, createLink } from './paytr.js';
 import { chargeFor, money, catalog } from './pricing.js';
 import { sendMail, team, orderMail } from './notify.js';
 import { quoteEmail } from './emails.js';
+import { whatsapp, waReady } from './whatsapp.js';
 
 export async function summary(env) {
   const counts = await all(env, 'SELECT status, COUNT(*) AS n FROM orders GROUP BY status');
@@ -14,10 +15,10 @@ export async function summary(env) {
   const customers = await one(env, 'SELECT COUNT(*) AS n FROM customers WHERE deleted IS NULL'), returns = await one(env, "SELECT COUNT(*) AS n FROM returns WHERE status = 'requested'");
   const newRq = await one(env, "SELECT COUNT(*) AS n FROM requests WHERE status = 'new'");
   const bags = await one(env, "SELECT COUNT(*) AS n FROM bags WHERE status = 'active'"), asks = await one(env, "SELECT COUNT(*) AS n FROM orders WHERE hold = 'ask'");
-  const tg = await one(env, "SELECT v FROM meta WHERE k = 'telegram'"), telegramLast = tg ? jparse(tg.v, null) : null;
+  const tg = await one(env, "SELECT v FROM meta WHERE k = 'telegram'"), telegramLast = tg ? jparse(tg.v, null) : null, wa = await one(env, "SELECT v FROM meta WHERE k = 'whatsapp'"), whatsappLast = wa ? jparse(wa.v, null) : null;
   const C = catalog(), rates = { usdTry: C.set.usdTry, ...Object.fromEntries(Object.entries(C.cur).map(([k, v]) => [k, v.rate])) };
-  return { counts: Object.fromEntries(counts.map(c => [c.status, c.n])), revenue30: rev, rates, catalogVersion: C.v, customers: customers.n, openReturns: returns.n, activeBags: bags.n, waitingForSender: asks.n, newRequests: newRq.n, telegramLast,
-    setup: { database: true, sessionSecret: !!env.SESSION_SECRET, google: !!env.GOOGLE_CLIENT_ID, email: !!env.RESEND_API_KEY, turnstile: !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY), paytr: paytrReady(env), paytrFx: String(env.PAYTR_FX) === '1', telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) } };
+  return { counts: Object.fromEntries(counts.map(c => [c.status, c.n])), revenue30: rev, rates, catalogVersion: C.v, customers: customers.n, openReturns: returns.n, activeBags: bags.n, waitingForSender: asks.n, newRequests: newRq.n, telegramLast, whatsappLast,
+    setup: { database: true, sessionSecret: !!env.SESSION_SECRET, google: !!env.GOOGLE_CLIENT_ID, email: !!env.RESEND_API_KEY, turnstile: !!(env.TURNSTILE_SECRET && env.TURNSTILE_SITE_KEY), paytr: paytrReady(env), paytrFx: String(env.PAYTR_FX) === '1', telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), whatsapp: waReady(env), access: !!(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD) } };
 }
 export async function listOrders(env, url) {
   const st = url.searchParams.get('status'), q = (url.searchParams.get('q') || '').trim().slice(0, 60);
@@ -51,9 +52,10 @@ export async function updateOrder(env, who, no, b) {
   if (b.restPaid === true && r.parts) { const p = jparse(r.parts, {}); p.paidRest = true; sets.push('parts = ?'); args.push(JSON.stringify(p)); }
   if (sets.length) { sets.push('timeline = ?', 'updated = ?'); args.push(JSON.stringify(tl), now()); await run(env, `UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, r.id); }
   await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null });
-  if (statusChanged && statusChanged !== 'awaiting_payment' && r.customer_id) {
-    const c = await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
-    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged], status: statusChanged }); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+  if (statusChanged && statusChanged !== 'awaiting_payment') {
+    const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null, by = jparse(r.buyer, {}), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
+    if (texts[statusChanged]) await whatsapp(env, by.phone, 'update', [String(by.name || '').split(' ')[0] || 'there', r.id, texts[statusChanged]]).catch(() => {});
+    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged], status: statusChanged }); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
   }
   return orderDetail(env, r.id);
 }
@@ -92,7 +94,8 @@ export async function updateRequest(env, who, id, b) {
   const q = b.quote != null ? str(b.quote, 600) : r.quote, note = b.note != null ? str(b.note, 1000) : r.note;
   await run(env, 'UPDATE requests SET status = ?, quote = ?, note = ?, updated = ? WHERE id = ?', st, q, note, now(), r.id);
   await log(env, who, 'team.request', r.id, { st });
-  if (r.email && b.quote != null && q && q !== r.quote) sendMail(env, { to: r.email, ...quoteEmail(env, r, q) }).catch(() => {});
+  if (r.email && b.quote != null && q && q !== r.quote) await sendMail(env, { to: r.email, ...quoteEmail(env, r, q) }).catch(() => {});
+  if (b.quote != null && q && q !== r.quote) await whatsapp(env, r.phone, 'quote', [String(r.name || '').split(' ')[0] || 'there', r.id, q]).catch(() => {});
   return one(env, 'SELECT * FROM requests WHERE id = ?', r.id);
 }
 export async function returnsList(env) {

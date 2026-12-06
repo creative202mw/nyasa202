@@ -5,6 +5,8 @@ import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricin
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { sendMail, team, orderMail } from './notify.js';
 import { bagEmail, laybyEmail } from './emails.js';
+import { whatsapp } from './whatsapp.js';
+const firstName = n => String(n || '').trim().split(/\s+/)[0] || 'there';
 import { currentCustomer, requireCustomer } from './auth.js';
 
 const DAY = 864e5;
@@ -91,7 +93,8 @@ export async function createOrder(env, req, b) {
   if (due > 0) payUrl = await issueLink(env, { kind: 'order', ref: id, cur, display: parts ? parts.today : due, usd: parts ? parts.todayUsd : dueUsd, name: `Nyasa202 order ${id}`, email: buyer.email });
   const row = await one(env, 'SELECT * FROM orders WHERE id = ?', id), out = orderOut(row, await paysFor(env, id));
   await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? 'PayTR link sent' : 'No PayTR link yet: make one in the dashboard'}`);
-  if (buyer.email) { const m = orderMail(env, { ...q, id, totals, delivery: { where } }, 'placed', { payUrl }); sendMail(env, { to: buyer.email, ...m }).catch(() => {}); }
+  if (payUrl) await whatsapp(env, buyer.phone, 'pay', [firstName(buyer.name), id, totals.dueText || totals.totalText, payUrl]).catch(() => {});
+  if (buyer.email) { const m = orderMail(env, { ...q, id, totals, delivery: { where } }, 'placed', { payUrl }); await sendMail(env, { to: buyer.email, ...m }).catch(() => {}); }
   if (hold && bag) await notifySender(env, bag, row, 'ask');
   return { order: out, payUrl };
 }
@@ -140,7 +143,7 @@ export async function requestReturn(env, req, no, b) {
   await run(env, 'INSERT INTO returns (id, order_id, customer_id, items, reason, status, created, updated) VALUES (?,?,?,?,?,?,?,?)', id, r.id, c.id, JSON.stringify(pickIds), reason, 'requested', now(), now());
   await log(env, c.id, 'return.requested', r.id, { id });
   await team(env, `↩️ Return request ${id} for ${r.id}\n${pickIds.map(x => '• ' + ((items.find(i => i.id === x) || {}).name || x)).join('\n')}\n${reason || ''}`);
-  if (c.email) { const m = orderMail(env, { id: r.id, items: items.filter(i => pickIds.includes(i.id)), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'return'); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+  if (c.email) { const m = orderMail(env, { id: r.id, items: items.filter(i => pickIds.includes(i.id)), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'return'); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
   return { id, status: 'requested' };
 }
 export async function myReturns(env, req) { const c = await requireCustomer(env, req); return all(env, 'SELECT id, order_id, items, reason, status, created FROM returns WHERE customer_id = ? ORDER BY created DESC', c.id); }
@@ -196,8 +199,9 @@ export async function paytrCallback(env, post) {
   const st = r.hold === 'ask' ? 'awaiting_ok' : 'paid';
   await run(env, 'UPDATE orders SET status = ?, parts = ?, timeline = ?, updated = ? WHERE id = ?', st, parts ? JSON.stringify(parts) : null, pushTl(r, st), now(), r.id);
   await team(env, `💳 Paid: ${r.id} · ${p.currency} ${p.amount}${parts ? ' (first part of a lay-by)' : ''}. Time to buy it.`);
+  { const by = jparse(r.buyer, {}); await whatsapp(env, by.phone, 'update', [firstName(by.name), r.id, st === 'paid' ? 'payment received. We are buying your things now and will send a photo before they fly.' : 'payment received. It is waiting for the gift bag owner to OK it.']).catch(() => {}); }
   const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
-  if (c && c.email) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'paid'); sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+  if (c && c.email) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'paid'); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
   return 'OK';
 }
 
@@ -281,12 +285,12 @@ async function bagPaid(env, p) {
   const r = jparse(b.recipient, {}), s = jparse(b.sender, {});
   await team(env, `🎁 Bag ${b.id} ${first ? 'is live' : 'topped up'}: ${p.currency} ${p.amount} for ${r.name}.`);
   const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id), site = env.SITE_URL || '';
-  if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'live', { first, to: r.name, id: b.id, token: b.token, amount: `${p.currency} ${p.amount}` }) }).catch(() => {});
+  if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'live', { first, to: r.name, id: b.id, token: b.token, amount: `${p.currency} ${p.amount}` }) }).catch(() => {});
 }
 async function notifySender(env, bag, order, kind) {
   const c = await one(env, 'SELECT email FROM customers WHERE id = ?', bag.customer_id), r = jparse(bag.recipient, {}), site = env.SITE_URL || '';
   await team(env, `🔔 ${r.name} wants to use the gift on ${order.id}; waiting for ${jparse(bag.sender, {}).name}.`);
-  if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'ask', { to: r.name, items: jparse(order.items, []) }) }).catch(() => {});
+  if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'ask', { to: r.name, items: jparse(order.items, []) }) }).catch(() => {});
 }
 
 /* ---------- hourly housekeeping ---------- */
@@ -301,13 +305,13 @@ export async function hourly(env) {
     if (!url) continue;
     await run(env, 'UPDATE bags SET next_due = ? WHERE id = ?', t + 30 * DAY, b.id);
     const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id);
-    if (c && c.email) sendMail(env, { to: c.email, ...bagEmail(env, 'month', { to: rcp.name, id: b.id, amount: `${b.cur} ${b.amt}`, url }) }).catch(() => {});
+    if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'month', { to: rcp.name, id: b.id, amount: `${b.cur} ${b.amt}`, url }) }).catch(() => {});
   }
   for (const r of await all(env, "SELECT * FROM orders WHERE parts IS NOT NULL AND status NOT IN ('cancelled') LIMIT 200")) {
     const p = jparse(r.parts, {}); if (p.paidRest || !p.paidToday || p.reminded || p.due - t > 3 * DAY) continue;
     p.reminded = t; await run(env, 'UPDATE orders SET parts = ? WHERE id = ?', JSON.stringify(p), r.id);
     const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
-    if (c && c.email) sendMail(env, { to: c.email, ...laybyEmail(env, { id: r.id, later: money(r.cur).fmt(p.later), due: new Date(p.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) }) }).catch(() => {});
+    if (c && c.email) await sendMail(env, { to: c.email, ...laybyEmail(env, { id: r.id, later: money(r.cur).fmt(p.later), due: new Date(p.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) }) }).catch(() => {});
   }
   await batch(env, [['DELETE FROM sessions WHERE expires < ?', t], ['DELETE FROM login_codes WHERE expires < ?', t - 3600e3], ['DELETE FROM hits WHERE reset < ?', t]]);
 }

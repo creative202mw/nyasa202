@@ -8,7 +8,7 @@ const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.u
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
-const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
+const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
   TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
 
@@ -18,7 +18,7 @@ const G = mk(), AX = mk();
 const jwk = (k, kid) => ({ ...k.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
 const b64u = b => Buffer.from(b).toString('base64url');
 function jwt(key, kid, claims) { const h = b64u(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); const s = createSign('RSA-SHA256').update(h + '.' + p).sign(key.privateKey); return h + '.' + p + '.' + b64u(s); }
-const sent = { mail: [], tg: [], links: [] };
+const sent = { mail: [], tg: [], links: [], wa: [] };
 let clock = Date.parse('2026-12-06T10:00:00Z'); const realNow = Date.now; Date.now = () => clock;
 globalThis.fetch = async (u, o = {}) => {
   u = String(u);
@@ -27,6 +27,7 @@ globalThis.fetch = async (u, o = {}) => {
   if (u.includes('turnstile')) { const t = o.body.get('response'); return Response.json({ success: t === 'ok' }); }
   if (u.includes('api.resend.com')) { sent.mail.push(JSON.parse(o.body)); return Response.json({ id: 'm' }); }
   if (u.includes('api.telegram.org')) { sent.tg.push(JSON.parse(o.body).text); return Response.json({ ok: true }); }
+  if (u.includes('graph.facebook.com')) { const b = JSON.parse(o.body); sent.wa.push({ to: b.to, name: b.template.name, params: b.template.components[0].parameters.map(x => x.text), auth: o.headers.authorization }); return Response.json({ messages: [{ id: 'wamid.1' }] }); }
   if (u.includes('paytr.com/odeme/api/link/create')) {
     const f = Object.fromEntries(new URLSearchParams(o.body.toString()));
     const tok = createHmac('sha256', 'mkey').update(f.name + f.price + f.currency + f.max_installment + f.link_type + f.lang + f.min_count + 'msalt').digest('base64');
@@ -256,8 +257,15 @@ await step('find-it requests: saved with photo, team alerted, quote emailed, lim
   const mails = sent.mail.length; const u = ok(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted', quote: 'MK 85,000 delivered to Lilongwe, Area 47' }, h), 'quote');
   assert.equal(u.status, 'quoted'); assert.equal(sent.mail.length, mails + 1);
   err(await call('POST', `/api/team/requests/${r.id}`, { status: 'quoted' }, { cookie: jar }), 401, 'team_signin_required', 'customer cannot quote');
+  const w = sent.wa.at(-1); assert.equal(w.name, 'nyasa_quote_ready'); assert.equal(w.to, '265991234567'); assert.deepEqual(w.params, ['Grace', r.id, 'MK 85,000 delivered to Lilongwe, Area 47']); assert.equal(w.auth, 'Bearer watok');
   const acc = ok(await call('POST', `/api/me/requests/${r.id}`, { answer: 'accept' }), 'accept'); assert.equal(acc.status, 'accepted'); assert.ok(sent.tg.at(-1).includes('accepted the quote'));
   err(await call('POST', `/api/me/requests/${r.id}`, { answer: 'decline' }), 400, 'quote_not_ready', 'answer twice');
+});
+await step('customers get WhatsApp messages: payment link, payment received, each step, quotes', async () => {
+  const names = new Set(sent.wa.map(w => w.name));
+  for (const n of ['nyasa_pay_link', 'nyasa_order_update', 'nyasa_quote_ready']) assert.ok(names.has(n), 'sent ' + n);
+  const pay = sent.wa.find(w => w.name === 'nyasa_pay_link'); assert.equal(pay.params.length, 4); assert.match(pay.params[3], /^https:/);
+  assert.ok(sent.wa.every(w => !/[\n\t]/.test(w.params.join(''))), 'no line breaks in template values');
 });
 await step('supplier links never reach customers', async () => {
   const mine = JSON.stringify(ok(await call('GET', '/api/me/orders'), 'o')); for (const k of ['trendyol', 'takealot', 'myntra', 'woolworths', 'pepstores', 'source']) assert.ok(!mine.toLowerCase().includes(k), k);
