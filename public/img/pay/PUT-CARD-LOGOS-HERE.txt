@@ -1,9 +1,0 @@
-Put the official acceptance marks here with exactly these names:
-  visa.svg  mastercard.svg  troy.svg  paytr.svg
-(.svg works best. If you only have PNG, save them as .svg is NOT ok: instead rename the four img/pay/... paths in index.html and the legal pages, or ask me to switch them to .png.)
-Where to get them:
-  - PayTR: ask PayTR support or look in your PayTR merchant panel for their logo pack (it usually includes Visa, Mastercard and Troy).
-  - Visa: Visa's brand site for merchants (acceptance marks).
-  - Mastercard: brand.mastercard.com (acceptance marks).
-  - Troy: troyodeme.com brand/logo page.
-Until the files are here, the site shows neat text badges instead.
