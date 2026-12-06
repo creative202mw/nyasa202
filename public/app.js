@@ -5704,6 +5704,47 @@ if (LIVE) {
 }
 
 
+/* ===================== v17: the category bar scrolls like it should with a mouse: wheel, drag and edge arrows ===================== */
+(() => {
+  const scrollers = '#catnav, #hubbar .hubs';
+  const over = n => n && n.scrollWidth > n.clientWidth + 2;
+  const edges = () => {
+    const n = $('#catnav'); if (!n) return;
+    const can = over(n), atS = n.scrollLeft <= 2, atE = n.scrollLeft + n.clientWidth >= n.scrollWidth - 2;
+    n.classList.toggle('cs-l', can && !atS); n.classList.toggle('cs-r', can && !atE); n.classList.toggle('cs-on', can);
+    let L = $('#catL'), R = $('#catR');
+    if (!L) {
+      n.insertAdjacentHTML('afterend', `<button class="catarr l" id="catL" type="button" aria-label="Scroll categories left" tabindex="-1">${I('right')}</button><button class="catarr r" id="catR" type="button" aria-label="Scroll categories right" tabindex="-1">${I('right')}</button>`);
+      L = $('#catL'); R = $('#catR');
+      L.addEventListener('click', () => { n.scrollBy({ left: -n.clientWidth * .7, behavior: reduced() ? 'auto' : 'smooth' }); });
+      R.addEventListener('click', () => { n.scrollBy({ left: n.clientWidth * .7, behavior: reduced() ? 'auto' : 'smooth' }); });
+      n.addEventListener('scroll', () => requestAnimationFrame(edges), { passive: true });
+    }
+    const top = n.offsetTop + n.offsetHeight / 2;
+    L.style.cssText = `top:${top}px;left:${n.offsetLeft - 4}px`; R.style.cssText = `top:${top}px;left:${n.offsetLeft + n.clientWidth - 32}px`;
+    L.hidden = !(can && !atS) || n.offsetParent === null; R.hidden = !(can && !atE) || n.offsetParent === null;
+  };
+  // a vertical wheel turns into a sideways scroll while the pointer is on the bar
+  document.addEventListener('wheel', e => {
+    const n = e.target.closest && e.target.closest(scrollers); if (!over(n) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? n.clientWidth : 1);
+    if ((d < 0 && n.scrollLeft <= 0) || (d > 0 && n.scrollLeft + n.clientWidth >= n.scrollWidth - 1)) return; // at the end, let the page scroll
+    e.preventDefault(); n.scrollLeft += d;
+  }, { passive: false });
+  // click-and-drag with a mouse; a drag never counts as a click on a category
+  let D = null;
+  document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; const n = e.target.closest && e.target.closest(scrollers); if (!over(n)) return; D = { n, x: e.clientX, s: n.scrollLeft, moved: false }; });
+  document.addEventListener('pointermove', e => { if (!D) return; const dx = e.clientX - D.x; if (!D.moved && Math.abs(dx) > 6) { D.moved = true; D.n.classList.add('cs-drag'); } if (D.moved) D.n.scrollLeft = D.s - dx; });
+  document.addEventListener('pointerup', () => {
+    if (!D) return; const moved = D.moved; D.n.classList.remove('cs-drag'); D = null;
+    if (moved) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, true), 60); }
+  });
+  const _rh17 = renderHeader; renderHeader = function () { _rh17(); requestAnimationFrame(edges); };
+  addEventListener('resize', () => requestAnimationFrame(edges));
+  addEventListener('load', edges); setTimeout(edges, 400);
+})();
+
+
 /* ===================== v17: the real client area. Accounts, orders, payments and gift bags live on the server ===================== */
 if (LIVE && window.NY_API) {
   document.body.classList.add('api');
