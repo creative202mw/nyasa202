@@ -11,7 +11,8 @@ const worker = (await import('../src/worker.js')).default;
 const PORT = +process.env.PORT || 8787, SITE = `http://localhost:${PORT}`;
 const PUB = new URL('../public/', import.meta.url).pathname;
 const KEY = 'devkey', SALT = 'devsalt';
-const env = { DB: new D1(), SITE_URL: SITE, SESSION_SECRET: 'dev-session-secret-0123456789abcdef', PAYTR_MERCHANT_ID: '000000', PAYTR_MERCHANT_KEY: KEY, PAYTR_MERCHANT_SALT: SALT, RESEND_API_KEY: 'dev', MAIL_FROM: 'Nyasa202 <orders@example.com>', TELEGRAM_BOT_TOKEN: 'dev', TELEGRAM_CHAT_ID: '1', DEV_SHOW_CODES: '1', TEAM_DEV_EMAIL: 'team@example.com' };
+const env = { DB: new D1(), SITE_URL: SITE, SESSION_SECRET: 'dev-session-secret-0123456789abcdef', PAYTR_MERCHANT_ID: '000000', PAYTR_MERCHANT_KEY: KEY, PAYTR_MERCHANT_SALT: SALT, RESEND_API_KEY: 'dev', MAIL_FROM: 'Nyasa202 <orders@example.com>', TELEGRAM_BOT_TOKEN: 'dev', TELEGRAM_CHAT_ID: '1', DEV_SHOW_CODES: '1', TEAM_DEV_EMAIL: 'team@example.com', PAYCHANGU_SECRET_KEY: 'sec-test-dev', PAYCHANGU_WEBHOOK_SECRET: 'whsec-dev' };
+if (process.env.NO_PAYCHANGU) { delete env.PAYCHANGU_SECRET_KEY; }
 if (process.env.NO_PAYTR) { delete env.PAYTR_MERCHANT_ID; }
 if (process.env.NO_ACCOUNTS) { delete env.RESEND_API_KEY; delete env.GOOGLE_CLIENT_ID; }
 // Cloudflare Access stand-in: every /api/team request gets a signed Access token for TEAM_EMAILS
@@ -28,7 +29,7 @@ env.ASSETS = { async fetch(req) {
 
 // the same security headers Cloudflare adds from public/_headers (only the "/*" block)
 const HDR = {}; try { const t = (await readFile(PUB + '_headers', 'utf8')).split(/\n(?=\/)/)[0]; for (const l of t.split('\n').slice(1)) { const i = l.indexOf(':'); if (i > 0) HDR[l.slice(0, i).trim()] = l.slice(i + 1).trim(); } delete HDR['Strict-Transport-Security']; HDR['Content-Security-Policy'] = (HDR['Content-Security-Policy'] || '').replace('; upgrade-insecure-requests', ''); } catch (e) {}
-const links = new Map(), mail = [], tg = [];
+const links = new Map(), mail = [], tg = [], pcs = new Map();
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, o = {}) => {
   u = String(u);
@@ -39,12 +40,36 @@ globalThis.fetch = async (u, o = {}) => {
     const id = 'L' + (links.size + 1); links.set(id, f); console.log(`[paytr] link ${id} ${f.currency} ${(f.price / 100).toFixed(2)} · ${f.name}`);
     return Response.json({ status: 'success', id, link: `${SITE}/dev/paytr/${id}` });
   }
+  // fake PayChangu: hosted checkout + verify
+  if (u === 'https://api.paychangu.com/payment') {
+    if (o.headers.authorization !== 'Bearer sec-test-dev') return Response.json({ status: 'failed', message: 'Unauthorized' }, { status: 401 });
+    const b = JSON.parse(o.body); pcs.set(b.tx_ref, { ...b, status: 'pending' }); console.log(`[paychangu] ${b.tx_ref} MWK ${b.amount} · ${b.customization.description}`);
+    return Response.json({ status: 'success', message: 'Hosted payment session generated successfully.', data: { event: 'checkout.session:created', checkout_url: `${SITE}/dev/paychangu/${b.tx_ref}`, data: { tx_ref: b.tx_ref, currency: 'MWK', amount: b.amount, mode: 'test', status: 'pending' } } });
+  }
+  if (u.startsWith('https://api.paychangu.com/verify-payment/')) {
+    const t = pcs.get(decodeURIComponent(u.split('/').pop())); if (!t) return Response.json({ status: 'failed', message: 'Not found' }, { status: 404 });
+    return Response.json({ status: 'success', message: 'Payment details retrieved successfully.', data: { status: t.status, tx_ref: t.tx_ref, amount: t.paidAmount != null ? t.paidAmount : t.amount, currency: 'MWK', mode: 'test', reference: 'R' + t.tx_ref.slice(2, 10) } });
+  }
   if (u.includes('dev-team.local/cdn-cgi/access/certs')) return Response.json({ keys: [AXJWK] });
   if (u.includes('api.resend.com')) { const m = JSON.parse(o.body); mail.unshift({ at: new Date().toISOString(), to: m.to, subject: m.subject, text: m.text }); console.log(`[mail] to ${m.to}: ${m.subject}\n${(m.text || '').split('\n').slice(0, 3).join('\n')}`); return Response.json({ id: 'm' }); }
   if (u.includes('api.telegram.org')) { const t = JSON.parse(o.body).text; tg.unshift(t); console.log('[telegram]', t.split('\n')[0]); return Response.json({ ok: true }); }
   return realFetch(u, o);
 };
 
+// fake PayChangu checkout: "Pay" marks it paid and redirects to callback_url (like the real one); "Pay but no redirect" only sends the webhook
+async function pcPage(tx, req) {
+  const t = pcs.get(tx); if (!t) return new Response('No such checkout', { status: 404 });
+  if (req.method === 'POST') {
+    const f = new URLSearchParams(await req.text()); t.status = f.get('a') === 'fail' ? 'failed' : 'success';
+    if (f.get('a') === 'hook') {
+      const raw = JSON.stringify({ event_type: 'api.charge.payment', tx_ref: tx, status: 'success', amount: t.amount, currency: 'MWK', mode: 'test' });
+      const r = await worker.fetch(new Request(SITE + '/api/paychangu/webhook', { method: 'POST', headers: { 'content-type': 'application/json', signature: createHmac('sha256', 'whsec-dev').update(raw).digest('hex') }, body: raw }), env, { waitUntil() {} });
+      return new Response(`<!doctype html><body style="font:16px system-ui;padding:40px">Webhook sent: ${r.status}</body>`, { headers: { 'content-type': 'text/html' } });
+    }
+    return new Response(null, { status: 302, headers: { location: t.status === 'success' ? `${t.callback_url}?tx_ref=${tx}&status=success` : t.return_url + '&status=failed' } });
+  }
+  return new Response(`<!doctype html><meta name=viewport content="width=device-width"><title>PayChangu (test)</title><body style="font:16px system-ui;display:grid;place-items:center;min-height:90vh;background:#f2f7f4"><form method=post style="background:#fff;padding:32px;border-radius:20px;box-shadow:0 10px 30px #0001;min-width:300px"><p style="color:#e33;font-weight:700;margin:0 0 8px">TEST · fake PayChangu page</p><h2 style="margin:0 0 4px">${String(t.customization.description).replace(/</g, '&lt;')}</h2><p style="font-size:28px;margin:8px 0 20px"><b>MWK ${Number(t.amount).toLocaleString()}</b></p><p>Airtel Money · TNM Mpamba</p><button name=a value=pay style="width:100%;padding:14px;border:0;border-radius:12px;background:#0a7c3e;color:#fff;font-size:16px;font-weight:700">Pay (test)</button><button name=a value=hook style="width:100%;margin-top:8px;padding:10px;border:1px solid #ccc;border-radius:12px;background:#fff">Pay, webhook only</button><button name=a value=fail style="width:100%;margin-top:8px;padding:10px;border:1px solid #ccc;border-radius:12px;background:#fff">Cancel</button></form>`, { headers: { 'content-type': 'text/html' } });
+}
 async function payPage(id, req) {
   const f = links.get(id); if (!f) return new Response('No such link', { status: 404 });
   if (req.method === 'POST') {
@@ -67,6 +92,7 @@ http.createServer(async (rq, rs) => {
     const req = new Request(url, { method: rq.method, headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : body });
     let r;
     if (url.pathname.startsWith('/dev/paytr/')) r = await payPage(url.pathname.split('/').pop(), req);
+    else if (url.pathname.startsWith('/dev/paychangu/')) r = await pcPage(url.pathname.split('/').pop(), req);
     else if (url.pathname === '/dev/mail') r = Response.json(mail.slice(0, 20));
     else if (url.pathname === '/dev/telegram') r = Response.json(tg.slice(0, 20));
     else if (url.pathname === '/dev/cron') { await worker.scheduled({ cron: '17 * * * *', scheduledTime: Date.now() }, env, { waitUntil() {} }); r = Response.json({ ok: true }); }

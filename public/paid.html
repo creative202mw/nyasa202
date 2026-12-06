@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Nyasa202 · Payment</title><link rel="icon" href="/img/email/icon.png">
+<style>
+:root { --ink:#0E2A2D; --soft:#4C6466; --line:#D3DFDB; --acc:#2350D8; --leaf:#1B8A4B; --sun:#FFC978; }
+* { box-sizing: border-box; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: radial-gradient(1200px 600px at 50% -10%, #DDE9E5, #F4F7F5 60%); }
+.card { width: min(440px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 28px; padding: 32px 28px 28px; text-align: center; box-shadow: 0 30px 80px -40px rgba(14,42,45,.35); }
+.logo { height: 34px; margin-bottom: 22px; } .mark { width: 76px; height: 76px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 50%; }
+.ok .mark { background: #E3F4EA; color: var(--leaf); } .wait .mark { background: #FFF4DF; color: #A86E00; } .fail .mark { background: #FCE8E6; color: #B3261E; }
+.mark svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; } p { margin: 0 0 22px; color: var(--soft); } .no { font: 600 13px ui-monospace, Menlo, monospace; letter-spacing: .06em; color: var(--acc); margin-bottom: 8px; display: block; }
+a.btn { display: inline-flex; justify-content: center; width: 100%; padding: 14px 18px; border-radius: 999px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 700; }
+small { display: block; margin-top: 14px; color: var(--soft); font-size: 13px; }
+</style></head>
+<body><main class="card wait" id="c"><img class="logo" src="/img/email/logo.png" alt="Nyasa202">
+<div class="mark" id="m"></div><span class="no" id="o"></span><h1 id="h">Checking your payment</h1><p id="t">If you finished paying, it shows in your orders within a few minutes.</p>
+<a class="btn" href="/">Back to Nyasa202</a><small id="s">You can close this tab.</small></main>
+<script src="/paid.js"></script></body></html>

@@ -10,7 +10,7 @@ const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)
 const SITE = 'https://www.creativeincmw.com';
 const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
-  TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
+  TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', PAYCHANGU_SECRET_KEY: 'pcsec', PAYCHANGU_WEBHOOK_SECRET: 'pcwh', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com' };
 
 /* ---------- fakes ---------- */
 const mk = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -18,7 +18,7 @@ const G = mk(), AX = mk();
 const jwk = (k, kid) => ({ ...k.publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' });
 const b64u = b => Buffer.from(b).toString('base64url');
 function jwt(key, kid, claims) { const h = b64u(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })), p = b64u(JSON.stringify(claims)); const s = createSign('RSA-SHA256').update(h + '.' + p).sign(key.privateKey); return h + '.' + p + '.' + b64u(s); }
-const sent = { mail: [], tg: [], links: [], wa: [] };
+const sent = { mail: [], tg: [], links: [], wa: [] }, pcs = new Map();
 let clock = Date.parse('2026-12-06T10:00:00Z'); const realNow = Date.now; Date.now = () => clock;
 globalThis.fetch = async (u, o = {}) => {
   u = String(u);
@@ -28,6 +28,16 @@ globalThis.fetch = async (u, o = {}) => {
   if (u.includes('api.resend.com')) { sent.mail.push(JSON.parse(o.body)); return Response.json({ id: 'm' }); }
   if (u.includes('api.telegram.org')) { sent.tg.push(JSON.parse(o.body).text); return Response.json({ ok: true }); }
   if (u.includes('graph.facebook.com')) { const b = JSON.parse(o.body); sent.wa.push({ to: b.to, name: b.template.name, params: b.template.components[0].parameters.map(x => x.text), auth: o.headers.authorization }); return Response.json({ messages: [{ id: 'wamid.1' }] }); }
+  if (u === 'https://api.paychangu.com/payment') {
+    assert.equal(o.headers.authorization, 'Bearer pcsec'); const b = JSON.parse(o.body);
+    assert.equal(b.currency, 'MWK'); assert.ok(Number.isInteger(b.amount)); assert.equal(b.callback_url, SITE + '/api/paychangu/return'); assert.match(b.tx_ref, /^PC[A-Z0-9]{18}$/);
+    pcs.set(b.tx_ref, { ...b, status: 'pending' }); return Response.json({ status: 'success', data: { checkout_url: 'https://checkout.paychangu.com/' + b.tx_ref.slice(2), data: { tx_ref: b.tx_ref, status: 'pending' } } });
+  }
+  if (u.startsWith('https://api.paychangu.com/verify-payment/')) {
+    assert.equal(o.headers.authorization, 'Bearer pcsec'); const t = pcs.get(decodeURIComponent(u.split('/').pop()));
+    if (!t) return Response.json({ status: 'failed', message: 'not found' }, { status: 404 });
+    return Response.json({ status: 'success', data: { status: t.status, tx_ref: t.tx_ref, amount: t.paid ?? t.amount, currency: 'MWK', mode: 'live', reference: 'R1' } });
+  }
   if (u.includes('paytr.com/odeme/api/link/create')) {
     const f = Object.fromEntries(new URLSearchParams(o.body.toString()));
     const tok = createHmac('sha256', 'mkey').update(f.name + f.price + f.currency + f.max_installment + f.link_type + f.lang + f.min_count + 'msalt').digest('base64');
@@ -161,6 +171,32 @@ await step('PayTR callback: forged hash refused, real one marks it paid exactly 
   const good = await callback(link1); assert.equal(good.status, 200); assert.equal(good.body, 'OK');
   const mine = ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === o1.no); assert.equal(mine.status, 'paid'); assert.equal(mine.step, 0);
   const tgCount = sent.tg.length; assert.equal((await callback(link1)).body, 'OK'); assert.equal(sent.tg.length, tgCount, 'replay did nothing');
+});
+await step('kwacha by mobile money: exact shop price, only PayChangu’s own answer marks it paid', async () => {
+  assert.equal(ok(await call('GET', '/api/config'), 'config').mobile, true);
+  clock += 3700e3;
+  const r = ok(await call('POST', '/api/orders', { ...base, pay: 'mobile' }), 'mobile order'), no = r.order.no;
+  assert.ok(r.payUrl.startsWith('https://checkout.paychangu.com/')); assert.equal(r.order.pay.via, 'mobile');
+  const [tx, pc] = [...pcs].at(-1); assert.equal(pc.amount, Math.round(r.order.total)); assert.equal(pc.meta.ref, no);
+  const back = await call('GET', '/api/paychangu/return?tx_ref=' + tx, undefined, { origin: null });
+  assert.equal(back.status, 302); assert.equal(back.headers.get('location'), `${SITE}/paid.html?s=wait&o=${no}`);
+  const hook = async (body, key = 'pcwh') => { const raw = JSON.stringify(body); const h = createHmac('sha256', key).update(raw).digest('hex'); const res = await worker.fetch(new Request(SITE + '/api/paychangu/webhook', { method: 'POST', headers: { 'content-type': 'application/json', signature: h, origin: 'https://evil.example' }, body: raw }), env, { waitUntil() {} }); return res.status; };
+  const statusOf = async () => ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === no).status;
+  pc.status = 'success';
+  assert.equal(await hook({ event_type: 'api.charge.payment', tx_ref: tx, status: 'success' }, 'wrong'), 401); assert.equal(await statusOf(), 'awaiting_payment', 'forged webhook ignored');
+  pc.paid = pc.amount - 1000; assert.equal(await hook({ tx_ref: tx, status: 'success' }), 200); assert.equal(await statusOf(), 'awaiting_payment', 'short payment not accepted'); assert.ok(sent.tg.at(-1).includes('was due'));
+  pc.paid = pc.amount; assert.equal(await hook({ data: { tx_ref: tx, status: 'success' } }), 200); assert.equal(await statusOf(), 'paid'); assert.ok(sent.tg.at(-1).includes('mobile money'));
+  const tgn = sent.tg.length; assert.equal(await hook({ tx_ref: tx }), 200); assert.equal(sent.tg.length, tgn, 'second webhook did nothing');
+  const again = await call('GET', '/api/paychangu/return?tx_ref=' + tx, undefined, { origin: null }); assert.equal(again.headers.get('location'), `${SITE}/paid.html?s=ok&o=${no}`);
+  // switch an unpaid kwacha order to card, and a missed webhook is found by the hourly check
+  const r2 = ok(await call('POST', '/api/orders', { ...base, pay: 'mobile', key: 'k-mob-switch1' }), 'mobile 2'), n2 = r2.order.no, tx2 = [...pcs].at(-1)[0];
+  const card = ok(await call('POST', `/api/orders/${n2}/pay`, { method: 'card' }), 'switch'); assert.ok(card.url.startsWith('https://www.paytr.com/link/')); assert.equal(card.via, 'card');
+  const mine2 = ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === n2); assert.equal(mine2.pay.via, 'card'); assert.equal(mine2.payVia, 'card');
+  pcs.get(tx2).status = 'success'; await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(q => setTimeout(q, 30));
+  assert.equal(ok(await call('GET', '/api/me/orders'), 'mine').orders.find(o => o.no === n2).status, 'paid', 'hourly check picked it up');
+  // dollars (Zimbabwe) always go to card
+  const z = ok(await call('POST', '/api/orders', { ...base, region: 'ZW', cur: 'USD', pickup: 'hre', pay: 'mobile', key: 'k-zw-mobile1' }), 'zw'); assert.ok(z.payUrl.startsWith('https://www.paytr.com/link/'));
+  clock += 3700e3;
 });
 await step('other customers cannot see or touch my order', async () => {
   const theirs = ok(await call('GET', '/api/me/orders', undefined, { cookie: tendaiJar }), 'tendai').orders; assert.ok(!theirs.some(o => o.no === o1.no));

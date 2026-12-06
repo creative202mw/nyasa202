@@ -5,6 +5,7 @@ import { googleSignIn, emailStart, emailVerify, currentCustomer, requireCustomer
 import * as shop from './commerce.js';
 import * as T from './team.js';
 import { paytrReady } from './paytr.js';
+import { pcReady } from './paychangu.js';
 import { catalog, pickupName, openHubs } from './pricing.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
@@ -18,9 +19,9 @@ const meOut = c => c && ({ id: c.id, email: c.email, name: c.name || '', phone: 
 
 async function api(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''), m = req.method;
-  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && !sameOrigin(req, env)) fail(403, 'bad_origin');
+  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
-  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
+  if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
   /* sign-in */
   if (p === '/api/auth/google' && m === 'POST') { const b = await body(req); const ck = await googleSignIn(env, req, str(b.credential, 4096, { req: true, name: 'credential' })); return json({ me: meOut(await meFromCookie(env, ck)) }, 200, { 'set-cookie': ck }); }
@@ -55,8 +56,8 @@ async function api(req, env, url) {
   if ((mm = p.match(/^\/api\/me\/requests\/(RQ\d{6})$/)) && m === 'POST') return json(await shop.answerRequest(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/orders\/(NY-\d{5,8})\/(pay|pay-rest|cancel|return)$/)) && m === 'POST') {
     const [, no, act] = mm;
-    if (act === 'pay') return json(await shop.payOrder(env, req, no, false));
-    if (act === 'pay-rest') return json(await shop.payOrder(env, req, no, true));
+    if (act === 'pay') return json(await shop.payOrder(env, req, no, false, await body(req)));
+    if (act === 'pay-rest') return json(await shop.payOrder(env, req, no, true, await body(req)));
     if (act === 'cancel') { await shop.cancelOrder(env, req, no); return json({ ok: true }); }
     return json(await shop.requestReturn(env, req, no, await body(req)));
   }
@@ -65,6 +66,17 @@ async function api(req, env, url) {
   if (p === '/api/paytr/callback' && m === 'POST') {
     const r = await shop.paytrCallback(env, await formBody(req));
     return r ? new Response('OK', { headers: { 'content-type': 'text/plain' } }) : new Response('PAYTR notification failed: bad hash', { status: 400 });
+  }
+
+  /* PayChangu: the customer's browser comes back here, and PayChangu's server calls the webhook */
+  if (p === '/api/paychangu/return' && m === 'GET') {
+    const r = await shop.pcReturn(env, url), site = (env.SITE_URL || url.origin).replace(/\/$/, '');
+    return new Response(null, { status: 302, headers: { location: `${site}/paid.html?s=${r.state}${r.ref ? '&o=' + encodeURIComponent(r.ref) : ''}`, 'cache-control': 'no-store' } });
+  }
+  if (p === '/api/paychangu/webhook' && m === 'POST') {
+    const raw = await req.text(); if (raw.length > 64 * 1024) fail(413, 'too_large');
+    const ok = await shop.pcWebhook(env, raw, req.headers.get('signature'));
+    return new Response(ok ? 'OK' : 'bad signature', { status: ok ? 200 : 401, headers: { 'content-type': 'text/plain' } });
   }
 
   /* gift bags */
@@ -81,7 +93,7 @@ async function api(req, env, url) {
     if (q === 'summary' && m === 'GET') return json(await T.summary(env));
     if (q === 'orders' && m === 'GET') return json({ orders: await T.listOrders(env, url) });
     if ((mm = q.match(/^orders\/(NY-\d{5,8})$/))) return json(m === 'GET' ? await T.orderDetail(env, mm[1]) : await T.updateOrder(env, who, mm[1], await body(req)));
-    if ((mm = q.match(/^orders\/(NY-\d{5,8})\/link$/)) && m === 'POST') return json(await T.newLink(env, who, mm[1]));
+    if ((mm = q.match(/^orders\/(NY-\d{5,8})\/link$/)) && m === 'POST') return json(await T.newLink(env, who, mm[1], await body(req)));
     if (q === 'buylist' && m === 'GET') return json({ items: await T.buyList(env) });
     if (q === 'customers' && m === 'GET') return json({ customers: await T.customers(env) });
     if (q === 'bags' && m === 'GET') return json({ bags: await T.bags(env) });

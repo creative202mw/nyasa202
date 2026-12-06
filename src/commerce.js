@@ -3,6 +3,7 @@ import { one, all, run, batch, log, limit } from './db.js';
 import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip } from './util.js';
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
+import { pcReady, pcCreate, pcVerify, pcSignatureOk } from './paychangu.js';
 import { sendMail, team, orderMail } from './notify.js';
 import { bagEmail, laybyEmail } from './emails.js';
 import { whatsapp } from './whatsapp.js';
@@ -16,6 +17,7 @@ const BAG_CURS = { GBP: 1, USD: 1, EUR: 1, ZAR: 1 };
 
 /* ---------- shaping rows for the browser ---------- */
 export function orderOut(r, pays = []) {
+  pays = [...pays].sort((x, y) => y.created - x.created); // newest first: the latest link is the one to pay
   const items = jparse(r.items, []), totals = jparse(r.totals, {}), parts = jparse(r.parts, null), delivery = jparse(r.delivery, {}), buyer = jparse(r.buyer, {});
   const { fmt } = money(r.cur), open = pays.find(p => p.status === 'open' && (!p.expires || p.expires > now()));
   return {
@@ -25,10 +27,11 @@ export function orderOut(r, pays = []) {
     delivery: { del: delivery.del, pickup: delivery.pickup, where: delivery.where }, buyer: { name: buyer.name, collector: buyer.collector || '' },
     gift: r.gift_usd > 0 ? { amtText: totals.giftText, from: totals.giftFrom || '' } : null, hold: r.hold || null,
     parts: parts ? { todayText: fmt(parts.today), laterText: fmt(parts.later), due: parts.due, paidToday: !!parts.paidToday, paidRest: !!parts.paidRest } : null,
-    pay: open ? { url: open.url, expires: open.expires, kind: open.kind, amountText: open.currency + ' ' + open.amount } : null,
+    pay: open ? { url: open.url, expires: open.expires, kind: open.kind, via: viaOf(open), amountText: open.currency + ' ' + open.amount } : null, payVia: pays.length ? viaOf(pays[0]) : null,
     timeline: jparse(r.timeline, []), canReturn: ['ready', 'collected', 'on_the_way', 'checked', 'bought', 'paid'].includes(r.status)
   };
 }
+const viaOf = p => p.link_id === 'paychangu' ? 'mobile' : 'card';
 const pushTl = (r, status) => JSON.stringify([...jparse(r.timeline, []), [status, now()]]);
 
 async function newOrderId(env) {
@@ -47,7 +50,28 @@ async function issueLink(env, { kind, ref, cur, display, usd, name, email }) {
     return l.url;
   } catch (e) { await log(env, 'system', 'paytr.link_failed', ref, { msg: String(e.message).slice(0, 200) }); await team(env, `⚠️ Couldn't create a PayTR link for ${ref}. Make one by hand in the team dashboard.`); return null; }
 }
-async function paysFor(env, ref) { return all(env, 'SELECT * FROM payments WHERE ref = ? ORDER BY created DESC', ref); }
+// kwacha by mobile money on PayChangu: exactly the shop price, no conversion. Its checkout pages are short-lived,
+// so a stored link counts as open for 40 minutes and "Pay now" after that makes a fresh one.
+async function issueMobile(env, { kind, ref, display, usd, name, email, title }) {
+  if (!pcReady(env)) return null;
+  try {
+    const l = await pcCreate(env, { amount: display, ref, kind, email, name, title: 'Nyasa202', desc: title });
+    await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, link_id, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)', l.txRef, kind, ref, Math.round(display), 'MWK', usd, 'paychangu', l.url, 'open', now(), now() + 40 * 60e3);
+    return l.url;
+  } catch (e) { await log(env, 'system', 'paychangu.failed', ref, { msg: String(e.message).slice(0, 200) }); await team(env, `⚠️ Couldn't start a mobile money payment for ${ref}: ${String(e.message).slice(0, 120)}`); return null; }
+}
+// card (PayTR, charged abroad so the bank converts at the official rate) or kwacha (PayChangu, the shop price)
+export function payMethod(env, cur, want) {
+  const mobileOk = cur === 'MWK' && pcReady(env);
+  if (want === 'mobile' && mobileOk) return 'mobile';
+  if (!paytrReady(env) && mobileOk) return 'mobile';
+  return 'card';
+}
+export async function issuePay(env, method, a) {
+  if (method === 'mobile') return issueMobile(env, { ...a, title: a.name, name: a.payer || '' });
+  return issueLink(env, a);
+}
+async function paysFor(env, ref) { return all(env, 'SELECT * FROM payments WHERE ref = ? ORDER BY created DESC, rowid DESC', ref); }
 
 /* ---------- create an order ---------- */
 export async function createOrder(env, req, b) {
@@ -90,9 +114,10 @@ export async function createOrder(env, req, b) {
   await log(env, cust ? cust.id : 'bag:' + (bag ? bag.id : ''), 'order.created', id, { total: q.total, cur, gift: giftDisp });
 
   let payUrl = null;
-  if (due > 0) payUrl = await issueLink(env, { kind: 'order', ref: id, cur, display: parts ? parts.today : due, usd: parts ? parts.todayUsd : dueUsd, name: `Nyasa202 order ${id}`, email: buyer.email });
+  const method = payMethod(env, cur, b.pay);
+  if (due > 0) payUrl = await issuePay(env, method, { kind: 'order', ref: id, cur, display: parts ? parts.today : due, usd: parts ? parts.todayUsd : dueUsd, name: `Nyasa202 order ${id}`, email: buyer.email, payer: buyer.name });
   const row = await one(env, 'SELECT * FROM orders WHERE id = ?', id), out = orderOut(row, await paysFor(env, id));
-  await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? 'PayTR link sent' : 'No PayTR link yet: make one in the dashboard'}`);
+  await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? (method === 'mobile' ? 'Paying by mobile money (PayChangu)' : 'PayTR card link sent') : 'No payment link yet: make one in the dashboard'}`);
   if (payUrl) await whatsapp(env, buyer.phone, 'pay', [firstName(buyer.name), id, totals.dueText || totals.totalText, payUrl]).catch(() => {});
   if (buyer.email) { const m = orderMail(env, { ...q, id, totals, delivery: { where } }, 'placed', { payUrl }); await sendMail(env, { to: buyer.email, ...m }).catch(() => {}); }
   if (hold && bag) await notifySender(env, bag, row, 'ask');
@@ -102,27 +127,27 @@ export async function createOrder(env, req, b) {
 export async function myOrders(env, req) {
   const c = await requireCustomer(env, req);
   const rows = await all(env, 'SELECT * FROM orders WHERE customer_id = ? ORDER BY created DESC LIMIT 100', c.id);
-  const pays = rows.length ? await all(env, `SELECT * FROM payments WHERE ref IN (${rows.map(() => '?').join(',')})`, ...rows.map(r => r.id)) : [];
+  const pays = rows.length ? await all(env, `SELECT * FROM payments WHERE ref IN (${rows.map(() => '?').join(',')}) ORDER BY created DESC, rowid DESC`, ...rows.map(r => r.id)) : [];
   return rows.map(r => orderOut(r, pays.filter(p => p.ref === r.id)));
 }
 async function ownOrder(env, req, no) {
   const c = await requireCustomer(env, req), r = await one(env, 'SELECT * FROM orders WHERE id = ? AND customer_id = ?', str(no, 20), c.id);
   if (!r) fail(404, 'order_not_found'); return { c, r };
 }
-export async function payOrder(env, req, no, rest) {
-  const { r } = await ownOrder(env, req, no), parts = jparse(r.parts, null), { fmt } = money(r.cur);
-  const pays = await paysFor(env, r.id), open = pays.find(p => p.status === 'open' && p.expires > now() && p.kind === (rest ? 'order_rest' : 'order'));
-  if (open) return { url: open.url };
-  if (!paytrReady(env)) fail(503, 'payments_not_ready');
+export async function payOrder(env, req, no, rest, b = {}) {
+  const { r } = await ownOrder(env, req, no), parts = jparse(r.parts, null), by = jparse(r.buyer, {});
+  const pays = await paysFor(env, r.id), method = payMethod(env, r.cur, b.method || (pays[0] && viaOf(pays[0])));
+  const open = pays.find(p => p.status === 'open' && p.expires > now() && p.kind === (rest ? 'order_rest' : 'order') && viaOf(p) === method);
+  if (open) return { url: open.url, via: method };
+  if (method === 'card' ? !paytrReady(env) : !pcReady(env)) fail(503, 'payments_not_ready');
+  const go = async a => { const url = await issuePay(env, method, { ...a, ref: r.id, cur: r.cur, email: by.email, payer: by.name }); if (!url) fail(502, 'payment_link_failed'); return { url, via: method }; };
   if (rest) {
     if (!parts || parts.paidRest || !parts.paidToday) fail(400, 'nothing_to_pay');
-    const usd = Math.max(0, r.usd - r.gift_usd - parts.todayUsd);
-    return { url: await issueLink(env, { kind: 'order_rest', ref: r.id, cur: r.cur, display: parts.later, usd, name: `Nyasa202 order ${r.id} rest` }) };
+    return go({ kind: 'order_rest', display: parts.later, usd: Math.max(0, r.usd - r.gift_usd - parts.todayUsd), name: `Nyasa202 order ${r.id} rest` });
   }
   if (r.status !== 'awaiting_payment') fail(400, 'nothing_to_pay');
   const tt = jparse(r.totals, {}), due = parts ? parts.today : (tt.due != null ? tt.due : r.total);
-  const usd = parts ? parts.todayUsd : Math.max(0, r.usd - r.gift_usd);
-  return { url: await issueLink(env, { kind: 'order', ref: r.id, cur: r.cur, display: due, usd, name: `Nyasa202 order ${r.id}` }) };
+  return go({ kind: 'order', display: due, usd: parts ? parts.todayUsd : Math.max(0, r.usd - r.gift_usd), name: `Nyasa202 order ${r.id}` });
 }
 export async function cancelOrder(env, req, no) {
   const { c, r } = await ownOrder(env, req, no);
@@ -181,28 +206,59 @@ export async function myRequests(env, req) {
   return all(env, 'SELECT id, kind, descr, link, size, color, qty, status, quote, created, updated FROM requests WHERE customer_id = ? ORDER BY created DESC LIMIT 50', c.id);
 }
 
-/* ---------- PayTR callback ---------- */
+/* ---------- payment confirmations ---------- */
 export async function paytrCallback(env, post) {
   if (!paytrReady(env)) return 'OK';
   if (!(await checkCallback(env, post))) return null;
   const p = await one(env, 'SELECT * FROM payments WHERE id = ?', String(post.callback_id || ''));
   if (!p) { await log(env, 'paytr', 'callback.unknown', String(post.callback_id || '').slice(0, 64)); return 'OK'; }
   if (post.status !== 'success' || p.status === 'paid') return 'OK';
-  await run(env, "UPDATE payments SET status = 'paid', paytr_oid = ?, paid_amount = ?, paid_at = ? WHERE id = ? AND status != 'paid'", String(post.merchant_oid || '').slice(0, 64), String(post.total_amount || '').slice(0, 20), now(), p.id);
-  await log(env, 'paytr', 'payment.paid', p.ref, { kind: p.kind, amount: post.total_amount, cur: post.currency, test: post.test_mode });
-  if (p.kind === 'bag_topup') return bagPaid(env, p).then(() => 'OK');
-  const r = await one(env, 'SELECT * FROM orders WHERE id = ?', p.ref); if (!r) return 'OK';
-  const parts = jparse(r.parts, null);
-  if (p.kind === 'order_rest' && parts) { parts.paidRest = true; await run(env, 'UPDATE orders SET parts = ?, updated = ? WHERE id = ?', JSON.stringify(parts), now(), r.id); await team(env, `💳 ${r.id}: lay-by paid in full. It can ship.`); return 'OK'; }
-  if (r.status === 'cancelled') { await team(env, `⚠️ ${r.id} was paid after it was cancelled. Refund it or reopen it in PayTR.`); return 'OK'; }
+  await paymentPaid(env, p, { oid: post.merchant_oid, amount: post.total_amount, cur: post.currency, test: post.test_mode, via: 'paytr' });
+  return 'OK';
+}
+// PayChangu: the browser coming back, the webhook and the hourly check all end here, and all ask PayChangu first
+async function pcCheck(env, txRef) {
+  const p = await one(env, "SELECT * FROM payments WHERE id = ? AND link_id = 'paychangu'", String(txRef || '').slice(0, 40));
+  if (!p) return { p: null, paid: false };
+  if (p.status === 'paid') return { p, paid: true };
+  const v = await pcVerify(env, p.id);
+  if (!v.ok) return { p, paid: false, failed: ['failed', 'cancelled', 'expired'].includes(v.status) };
+  if (v.currency !== 'MWK' || v.amount + 0.5 < p.amount) { await log(env, 'paychangu', 'payment.short', p.ref, { want: p.amount, got: v.amount, cur: v.currency }); await team(env, `⚠️ ${p.ref}: PayChangu shows MWK ${v.amount} paid, but ${p.amount} was due. Check it before buying.`); return { p, paid: false }; }
+  await paymentPaid(env, p, { oid: v.reference, amount: v.amount, cur: 'MWK', test: v.mode !== 'live', via: 'paychangu' });
+  return { p, paid: true };
+}
+export async function pcReturn(env, url) {
+  if (!pcReady(env)) return { ref: '', state: 'wait' };
+  const tx = url.searchParams.get('tx_ref') || '';
+  const r = await pcCheck(env, tx).catch(() => ({ p: null, paid: false }));
+  return { ref: r.p ? r.p.ref : '', state: r.paid ? 'ok' : (url.searchParams.get('failed') || r.failed) ? 'fail' : 'wait' };
+}
+export async function pcWebhook(env, raw, sig) {
+  if (!pcReady(env)) return true;
+  if (!(await pcSignatureOk(env, raw, sig))) { await log(env, 'paychangu', 'webhook.bad_signature', null); return false; }
+  const d = jparse(raw, {}) || {}, x = d.data && typeof d.data === 'object' ? d.data : d;
+  const tx = x.tx_ref || d.tx_ref || (x.meta && x.meta.tx_ref) || '';
+  if (tx) await pcCheck(env, tx);
+  return true;
+}
+async function paymentPaid(env, p, { oid, amount, cur, test, via }) {
+  const res = await run(env, "UPDATE payments SET status = 'paid', paytr_oid = ?, paid_amount = ?, paid_at = ? WHERE id = ? AND status != 'paid'", String(oid || '').slice(0, 64), String(amount || '').slice(0, 20), now(), p.id);
+  if (res && res.meta && res.meta.changes === 0) return;
+  await log(env, via, 'payment.paid', p.ref, { kind: p.kind, amount, cur, test });
+  if (p.kind === 'bag_topup') return bagPaid(env, p);
+  const r = await one(env, 'SELECT * FROM orders WHERE id = ?', p.ref); if (!r) return;
+  const parts = jparse(r.parts, null), how = via === 'paychangu' ? 'mobile money' : 'card';
+  if (p.kind === 'order_rest' && parts) { parts.paidRest = true; await run(env, 'UPDATE orders SET parts = ?, updated = ? WHERE id = ?', JSON.stringify(parts), now(), r.id); await team(env, `💳 ${r.id}: lay-by paid in full (${how}). It can ship.`); return; }
+  if (r.status === 'cancelled') { await team(env, `⚠️ ${r.id} was paid (${how}) after it was cancelled. Refund it, or reopen the order.`); return; }
+  if (r.status !== 'awaiting_payment') { await team(env, `⚠️ ${r.id} was paid twice: ${p.currency} ${p.amount} by ${how}. Refund one of them.`); return; }
   if (parts) parts.paidToday = true;
   const st = r.hold === 'ask' ? 'awaiting_ok' : 'paid';
   await run(env, 'UPDATE orders SET status = ?, parts = ?, timeline = ?, updated = ? WHERE id = ?', st, parts ? JSON.stringify(parts) : null, pushTl(r, st), now(), r.id);
-  await team(env, `💳 Paid: ${r.id} · ${p.currency} ${p.amount}${parts ? ' (first part of a lay-by)' : ''}. Time to buy it.`);
+  await run(env, "UPDATE payments SET status = 'replaced' WHERE ref = ? AND status = 'open' AND kind = ?", r.id, p.kind);
+  await team(env, `💳 Paid by ${how}: ${r.id} · ${p.currency} ${p.amount}${parts ? ' (first part of a lay-by)' : ''}. Time to buy it.`);
   { const by = jparse(r.buyer, {}); await whatsapp(env, by.phone, 'update', [firstName(by.name), r.id, st === 'paid' ? 'payment received. We are buying your things now and will send a photo before they fly.' : 'payment received. It is waiting for the gift bag owner to OK it.']).catch(() => {}); }
   const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
   if (c && c.email) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'paid'); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
-  return 'OK';
 }
 
 /* ---------- gift bags ---------- */
@@ -296,6 +352,8 @@ async function notifySender(env, bag, order, kind) {
 /* ---------- hourly housekeeping ---------- */
 export async function hourly(env) {
   const t = now();
+  // a missed PayChangu webhook still gets picked up within the hour
+  if (pcReady(env)) for (const p of await all(env, "SELECT id FROM payments WHERE link_id = 'paychangu' AND status IN ('open', 'replaced') AND created > ? ORDER BY created DESC LIMIT 25", t - 49 * 3600e3)) await pcCheck(env, p.id).catch(() => {});
   for (const r of await all(env, "SELECT * FROM orders WHERE status = 'awaiting_payment' AND created < ? LIMIT 50", t - 48 * 3600e3)) {
     const paid = await one(env, "SELECT id FROM payments WHERE ref = ? AND status = 'paid'", r.id); if (!paid) await cancel(env, r, 'system', 'unpaid_48h');
   }

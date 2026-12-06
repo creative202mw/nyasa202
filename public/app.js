@@ -5874,13 +5874,18 @@ if (LIVE && window.NY_API) {
   /* ---------- orders: cards driven by the server ---------- */
   const _oc17 = ocard;
   const dueOf = s => s.parts && !s.parts.paidToday ? s.parts.todayText : (s.totals.due || s.totalText);
+  // kwacha orders can pay by mobile money (PayChangu, the shop price) or by card (PayTR, the bank converts at the official rate)
+  const canMobile = cur => !!CFG.mobile && cur === 'MWK', canCard = () => !!CFG.payments || !CFG.mobile;
+  const viaOf = s => (s.pay && s.pay.via) || s.payVia || (canMobile(s.cur) && !CFG.payments ? 'mobile' : 'card');
+  const MM = 'Airtel Money or TNM Mpamba';
   ocard = function (o, ex) {
     if (!o.srv) return _oc17(o, ex);
     const s = o.srv, nm = { ...o, parts: null, gift: null, await: null, hold: null };
     let h = _oc17(nm, ex).replace('Now: undefined', `Now: ${esc(s.label)}`).replace(/<button class="btn sec sm" data-a="sim"[\s\S]*?<\/button>/, '');
     if (s.step < 0) h = h.replace(timeline(nm), '');
     let add = '';
-    if (s.status === 'awaiting_payment') add += `<div class="pay-due"><span class="pay-ic">${I('lock')}</span><span><b>Waiting for payment</b><small>${s.pay ? 'Your secure PayTR link is ready. Anyone can pay it for you.' : 'Get your secure PayTR link to pay by card.'}</small></span><span class="pay-b"><button class="btn pri sm press" data-a="opay" data-no="${s.no}">Pay ${esc(dueOf(s))}</button>${s.pay ? `<button class="linkbtn" data-a="ocopy" data-no="${s.no}">${I('copy')}Copy link</button>` : ''}</span></div>`;
+    if (s.status === 'awaiting_payment') { const v = viaOf(s), both = canMobile(s.cur) && CFG.payments;
+      add += `<div class="pay-due"><span class="pay-ic">${I(v === 'mobile' ? 'phone' : 'lock')}</span><span><b>Waiting for payment</b><small>${v === 'mobile' ? `Pay with ${MM}. You pay the kwacha price you see.` : s.pay ? 'Your secure card link is ready. Anyone can pay it for you.' : 'Get your secure link to pay by card.'}</small>${both ? `<button class="linkbtn pm-sw" data-a="opay" data-no="${s.no}" data-via="${v === 'mobile' ? 'card' : 'mobile'}">${v === 'mobile' ? 'Pay by card instead' : `Pay with ${MM} instead`}</button>` : ''}</span><span class="pay-b"><button class="btn pri sm press" data-a="opay" data-no="${s.no}">Pay ${esc(dueOf(s))}</button>${s.pay && v === 'card' ? `<button class="linkbtn" data-a="ocopy" data-no="${s.no}">${I('copy')}Copy link</button>` : ''}</span></div>`; }
     if (s.status === 'awaiting_ok') add += `<div class="note gift-line">${I('bell')}<span>Waiting for ${esc((s.gift && s.gift.from) || 'the sender')} to OK it</span></div>`;
     if (s.status === 'cancelled') add += `<div class="note">${I('x')}<span>Cancelled. Nothing was charged${s.gift ? ' and the gift went back to the bag' : ''}.</span></div>`;
     if (s.gift) add += `<div class="note gift-line">${I('gift')}<span>${esc(s.gift.amtText)} paid from ${esc(s.gift.from)}’s gift</span></div>`;
@@ -5892,14 +5897,18 @@ if (LIVE && window.NY_API) {
     if (acts.length) add += `<div class="o-acts">${acts.join('')}</div>`;
     const i = h.lastIndexOf('<div class="co-foot">'); return i < 0 ? h + add : h.slice(0, i) + add + h.slice(i);
   };
-  const openPay = async (path, fallbackNo) => {
+  const openPay = async (path, fallbackNo, data) => {
     const w = window.open('', '_blank'); // open now so the browser doesn't block it
-    try { const r = await API.post(path); if (r.url) { if (w) w.location = r.url; else location.href = r.url; pollOrder(fallbackNo); } else { if (w) w.close(); toast('Nothing to pay right now', 'info'); } }
+    try { const r = await API.post(path, data); if (r.url) { if (w) w.location = r.url; else location.href = r.url; pollOrder(fallbackNo); } else { if (w) w.close(); toast('Nothing to pay right now', 'info'); } }
     catch (e) { if (w) w.close(); if (e.code === 'payments_not_ready') { const d = waDigits(); if (d) window.open(`https://wa.me/${d}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me the payment link for order ${fallbackNo}.`)}`, '_blank', 'noopener'); } say(e); }
   };
   Object.assign(H, {
-    opay: el => { const o = S.orders.find(x => x.no === el.dataset.no); if (o && o.srv && o.srv.pay && o.srv.pay.url) { window.open(o.srv.pay.url, '_blank', 'noopener'); pollOrder(o.no); return; } openPay(`/orders/${el.dataset.no}/pay`, el.dataset.no); },
-    orest: el => openPay(`/orders/${el.dataset.no}/pay-rest`, el.dataset.no),
+    opay: el => {
+      const o = S.orders.find(x => x.no === el.dataset.no), want = el.dataset.via || (o && o.srv ? viaOf(o.srv) : 'card');
+      if (o && o.srv && o.srv.pay && o.srv.pay.url && o.srv.pay.via === want) { window.open(o.srv.pay.url, '_blank', 'noopener'); pollOrder(o.no); return; }
+      openPay(`/orders/${el.dataset.no}/pay`, el.dataset.no, { method: want }).then(() => loadOrders().then(rerender).catch(() => {}));
+    },
+    orest: el => { const o = S.orders.find(x => x.no === el.dataset.no); openPay(`/orders/${el.dataset.no}/pay-rest`, el.dataset.no, { method: o && o.srv ? viaOf(o.srv) : 'card' }); },
     ocopy: async el => { const o = S.orders.find(x => x.no === el.dataset.no), u = o && o.srv.pay && o.srv.pay.url; if (!u) return; try { await navigator.clipboard.writeText(u); toast('Payment link copied. Send it to whoever is paying', 'check'); } catch (e) { prompt('Copy this payment link', u); } },
     ocancel: async el => {
       if (!el.dataset.sure) { el.dataset.sure = '1'; el.innerHTML = `${I('x')}Tap again to cancel`; setTimeout(() => { if (el.isConnected) { delete el.dataset.sure; el.innerHTML = `${I('x')}Cancel order`; } }, 4000); return; }
@@ -5963,6 +5972,16 @@ if (LIVE && window.NY_API) {
     if (co.step === 1) {
       const mm = box.querySelector('#co-mm'); if (mm) mm.closest('.fld').remove();
       const st = box.querySelector('.ptr-s'); if (st && CFG.payments) st.innerHTML = `<li><b>Place your order.</b> Nothing is charged yet.</li><li><b>Pay on PayTR’s secure page.</b> We take you straight there.</li><li><b>Someone abroad can pay instead.</b> Send them the link from your orders.</li>`;
+      if (canMobile(payCur())) {
+        if (!co.pm) co.pm = 'mobile';
+        const ptr = box.querySelector('.ptr'), opt = (v, ic, t, d) => `<button type="button" class="pm-o${co.pm === v ? ' on' : ''}" role="radio" aria-checked="${co.pm === v}" data-a="copm" data-v="${v}"><span class="pm-ic">${I(ic)}</span><span><b>${t}</b><small>${d}</small></span><span class="pm-dot"></span></button>`;
+        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged in Turkish lira on PayTR’s secure page. Your bank converts it at the official rate, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
+        if (ptr) ptr.outerHTML = html; else { const f = box.querySelector('.co-foot'); if (f) f.insertAdjacentHTML('beforebegin', html); }
+        if (co.pm === 'mobile') box.querySelectorAll('.note').forEach(n => { if (/Card payments run/.test(n.textContent)) n.remove(); });
+      } else co.pm = 'card';
+    }
+    if (co.step === 2 && co.pm && canMobile(payCur())) {
+      const f = box.querySelector('.co-foot'); if (f && !box.querySelector('.pm-sum')) f.insertAdjacentHTML('beforebegin', `<div class="note pm-sum">${I(co.pm === 'mobile' ? 'phone' : 'card')}<span>${co.pm === 'mobile' ? `Paying by mobile money: ${MM}` : 'Paying by Visa or Mastercard'}. <button class="linkbtn" data-a="coback">Change</button></span></div>`);
     }
     if (co.step === 2 && S.homeAs && S.homeAs.preview) { const p = box.querySelector('[data-a="copay"]'); if (p) { p.disabled = true; p.innerHTML = 'Preview only'; } }
     if (co.step === 4 && co.order && co.order.srv) {
@@ -5970,12 +5989,13 @@ if (LIVE && window.NY_API) {
       const due = dueOf(o), changed = co.priceNote ? `<div class="note">${I('info')}<span>${esc(co.priceNote)}</span></div>` : '';
       $('#sheet').innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co lv-done"><div class="wait">${paid ? `<svg class="okmark" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M26 43l11 11 22-24"/></svg>` : `<span class="pay-ic">${I('lock')}</span>`}
         <h2 style="padding:0">${paid ? (o.status === 'awaiting_ok' ? 'Sent for approval' : 'Paid. Thank you!') : 'Order placed'}</h2><span class="ordno">${o.no}</span>
-        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">${paid ? (o.status === 'awaiting_ok' ? `We asked ${esc((o.gift && o.gift.from) || 'the sender')} to OK it. We’ll let you know.` : 'We’re buying your things now and will send you a photo before they ship.') : `Pay ${esc(due)} by card on PayTR’s secure page to confirm it. We hold it for 48 hours.`}</p></div>${changed}
-        ${paid ? '' : `<div class="lv-acts">${co.payUrl ? `<a class="btn pri full press" href="${esc(co.payUrl)}" target="_blank" rel="noopener" data-a="paywatch" data-no="${o.no}">${I('lock')}Pay ${esc(due)} securely</a>` : (() => { const wa = waDigits(); return wa ? `<a class="btn pri full press" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me the payment link for order ${o.no} (${due}).`)}" target="_blank" rel="noopener">${I('wa')}Get my payment link on WhatsApp</a>` : ''; })()}${payMarks()}</div>
-        <ol class="ptr-s"><li>Pay with Visa, Mastercard or Troy. Your bank may ask you to confirm (3D Secure).</li><li>This page updates by itself when the payment goes through.</li><li>Someone else paying? Copy the link from your orders and send it to them.</li></ol>`}
+        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">${paid ? (o.status === 'awaiting_ok' ? `We asked ${esc((o.gift && o.gift.from) || 'the sender')} to OK it. We’ll let you know.` : 'We’re buying your things now and will send you a photo before they ship.') : co.pm === 'mobile' ? `Pay ${esc(due)} with ${MM} to confirm it. We hold it for 48 hours.` : `Pay ${esc(due)} by card on PayTR’s secure page to confirm it. We hold it for 48 hours.`}</p></div>${changed}
+        ${paid ? '' : `<div class="lv-acts">${co.payUrl ? `<a class="btn pri full press" href="${esc(co.payUrl)}" target="_blank" rel="noopener" data-a="paywatch" data-no="${o.no}">${I('lock')}Pay ${esc(due)} securely</a>` : (() => { const wa = waDigits(); return wa ? `<a class="btn pri full press" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me the payment link for order ${o.no} (${due}).`)}" target="_blank" rel="noopener">${I('wa')}Get my payment link on WhatsApp</a>` : ''; })()}${co.pm === 'mobile' ? '' : payMarks()}</div>
+        ${co.pm === 'mobile' ? `<ol class="ptr-s"><li>On PayChangu’s page choose Airtel Money or TNM Mpamba and enter your number.</li><li>Approve the payment on your phone with your PIN.</li><li>This page updates by itself when the payment goes through.</li></ol>` : `<ol class="ptr-s"><li>Pay with Visa, Mastercard or Troy. Your bank may ask you to confirm (3D Secure).</li><li>This page updates by itself when the payment goes through.</li><li>Someone else paying? Copy the link from your orders and send it to them.</li></ol>`}`}
         <div class="co-foot" style="justify-content:center"><button class="btn sec" data-a="close">Keep shopping</button><button class="btn sec" data-a="track">${I('truck')}See my order</button></div></div>`;
     }
   };
+  H.copm = el => { const co = S.co; if (!co) return; co.pm = el.dataset.v; renderCO(); };
   H.paywatch = el => { window.open(el.getAttribute('href'), '_blank', 'noopener'); pollOrder(el.dataset.no); };
   H.copay = (f => async el => {
     const co = S.co; if (!co || co.step !== 2 || co.dir !== 'tr') return f(el);
@@ -5985,7 +6005,7 @@ if (LIVE && window.NY_API) {
     coDocSave();
     const pc = payCur(), t = cartTotals('tr', pc, coOpts(co));
     if (!co.key) co.key = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    const payload = { key: co.key, agree: true, region: S.region, cur: pc, del: co.del, pickup: co.pickup, area: co.area, city: co.city, name: co.name, phone: co.phone, collector: co.collector || '', parts: !!co.parts, bag: S.homeAs && !S.homeAs.preview ? S.homeAs.token : undefined, lines: S.cart.tr.map(l => ({ id: l.id, qty: l.qty, size: l.size || null, ci: l.ci || 0 })) };
+    const payload = { key: co.key, agree: true, region: S.region, cur: pc, del: co.del, pickup: co.pickup, area: co.area, city: co.city, name: co.name, phone: co.phone, collector: co.collector || '', parts: !!co.parts, pay: co.pm || undefined, bag: S.homeAs && !S.homeAs.preview ? S.homeAs.token : undefined, lines: S.cart.tr.map(l => ({ id: l.id, qty: l.qty, size: l.size || null, ci: l.ci || 0 })) };
     try {
       const r = await API.post('/orders', payload), o = mapOrder(r.order);
       if (Math.abs(r.order.total - (t.total + (t.gift || 0))) > CUR[pc].step / 2 + 1e-9) co.priceNote = `Your total is ${r.order.totalText}. Prices are checked when you order.`;
