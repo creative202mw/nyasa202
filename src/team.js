@@ -40,7 +40,8 @@ export async function orderDetail(env, no) {
   const c = r.customer_id ? await one(env, 'SELECT id, email, name, phone, created FROM customers WHERE id = ?', r.customer_id) : null;
   const items = jparse(r.items, []).map(i => ({ ...i, source: SOURCES[i.id] || null }));
   const tt = jparse(r.totals, {}), fx = tt.fx || (r.usd > 0 && r.cur !== 'USD' ? Math.round(r.total / r.usd) : null);
-  return { order: { ...orderOut(r, pays), fx, fxExact: !!tt.fx }, buyer: jparse(r.buyer, {}), customer: c, items, payments: pays, events, parts: jparse(r.parts, null), bag: r.bag_id, note: r.note || '' };
+  const cost = await one(env, 'SELECT try, usd, rate, at, by FROM order_costs WHERE order_id = ?', r.id);
+  return { order: { ...orderOut(r, pays), fx, fxExact: !!tt.fx }, buyer: jparse(r.buyer, {}), customer: c, items, payments: pays, events, parts: jparse(r.parts, null), bag: r.bag_id, note: r.note || '', cost: cost || null, tryNow: rateOf('TRY') };
 }
 export async function updateOrder(env, who, no, b) {
   const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
@@ -55,9 +56,18 @@ export async function updateOrder(env, who, no, b) {
     await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?)', 'M' + now(), 'order', r.id, 0, 'TL', 0, u, 'open', now(), now() + 47.5 * 3600e3);
   }
   if (b.markPaid === true && r.status === 'awaiting_payment') { sets.push('status = ?'); args.push(r.hold === 'ask' ? 'awaiting_ok' : 'paid'); tl.push(['paid', now()]); statusChanged = 'paid'; await run(env, "UPDATE payments SET status = 'cancelled' WHERE ref = ? AND status = 'open'", r.id); }
+  // what the team paid the supplier, in lira; turned into dollars at today's lira rate so profit can be tracked
+  if (b.cost !== undefined) {
+    if (b.cost === null || b.cost === '' || +b.cost === 0) await run(env, 'DELETE FROM order_costs WHERE order_id = ?', r.id);
+    else {
+      const tl = Math.round(+String(b.cost).replace(',', '.') * 100) / 100; if (!(tl > 0 && tl < 1e7)) fail(400, 'bad_cost', 'Type the lira you paid, e.g. 2450');
+      const rate = rateOf('TRY'), u = Math.round(tl / rate * 100) / 100;
+      await run(env, 'INSERT INTO order_costs (order_id, try, usd, rate, at, by) VALUES (?,?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET try = excluded.try, usd = excluded.usd, rate = excluded.rate, at = excluded.at, by = excluded.by', r.id, tl, u, rate, now(), who);
+    }
+  }
   if (b.restPaid === true && r.parts) { const p = jparse(r.parts, {}); p.paidRest = true; sets.push('parts = ?'); args.push(JSON.stringify(p)); }
   if (sets.length) { sets.push('timeline = ?', 'updated = ?'); args.push(JSON.stringify(tl), now()); await run(env, `UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, r.id); }
-  await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null });
+  await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null, cost: b.cost !== undefined ? b.cost : undefined });
   if (statusChanged && statusChanged !== 'awaiting_payment') {
     const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null, by = jparse(r.buyer, {}), texts = { bought: 'We bought your items. Next we check and photograph them.', checked: 'Your items are checked and photographed. They go on the next flight.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
     if (texts[statusChanged]) await notify(env, r.customer_id, 'order', `${r.id}: ${LABEL[statusChanged]}`, texts[statusChanged], r.id);

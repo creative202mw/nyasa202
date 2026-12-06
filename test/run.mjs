@@ -418,6 +418,28 @@ await step('smart inventory: anonymous counts in, keep/swap/bring-in out, hide i
   assert.equal(r3.over, r3.live - 10); assert.ok(r3.swapOrder.length >= 1 && !r3.swapOrder.includes(A) || r3.rows.find(x => x.id === A).verdict !== 'star');
   ok(await call('POST', '/api/team/products/cap', { cap: 0 }, T), 'no cap');
 });
+await step('hub tools: purchase cost and profit, many orders at once, quick replies, morning digest', async () => {
+  const T = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
+  const mk = async k => { const o = ok(await call('POST', '/api/orders', { ...base, key: 'hx-' + k }), 'order ' + k).order; ok(await call('POST', '/api/team/orders/' + o.no, { markPaid: true }, T), 'paid ' + k); return o; };
+  const o1 = await mk(1), o2 = await mk(2);
+  err(await call('POST', '/api/team/orders/' + o1.no, { cost: 'lots' }, T), 400, 'bad_cost', 'cost must be a number');
+  const d = ok(await call('POST', '/api/team/orders/' + o1.no, { cost: '2450,50' }, S2), 'cost'); assert.equal(d.cost.try, 2450.5); assert.equal(d.cost.usd, Math.round(2450.5 / CAT.cur.TRY.rate * 100) / 100); assert.equal(d.cost.by, 'helper@example.com');
+  const ins = ok(await call('GET', '/api/team/insights?days=30', undefined, T), 'insights'); assert.ok(ins.profit.n >= 1); assert.ok(Math.abs(ins.profit.profit - (ins.profit.sales - ins.profit.cost)) < 1e-6);
+  const mails = sent.mail.length;
+  err(await call('POST', '/api/team/orders/bulk', { ids: [o1.no, o2.no], status: 'cancelled' }, T), 400, 'bad_status', 'bulk never cancels');
+  const bk = ok(await call('POST', '/api/team/orders/bulk', { ids: [o1.no, o2.no, 'NY-0000001'], status: 'bought' }, S2), 'bulk'); assert.deepEqual(bk.done.sort(), [o1.no, o2.no].sort()); assert.equal(bk.failed.length, 1);
+  assert.ok(sent.mail.length >= mails + 2, 'each customer is told'); assert.equal(ok(await call('GET', '/api/team/orders/' + o2.no, undefined, T), 'o2').order.status, 'bought');
+  const rp = ok(await call('POST', '/api/team/replies', { title: 'Parcel week', text: 'Hello {name}, parcels leave on Friday for {city}.' }, S2), 'reply'); assert.equal(rp.mine[0].title, 'Parcel week'); assert.ok(rp.builtin.length >= 5);
+  assert.equal(ok(await call('POST', '/api/team/replies', { remove: rp.mine[0].id }, T), 'rm').mine.length, 0);
+  const g = ok(await call('GET', '/api/team/digest', undefined, T), 'digest'); assert.equal(g.on, true); assert.ok(g.preview.includes('To do:') && g.preview.includes('Rates:'), g.preview);
+  err(await call('POST', '/api/team/digest', { on: false }, S2), 403, 'not_allowed', 'staff cannot switch the digest off');
+  const keep = clock; clock = Date.parse(new Date(clock + 864e5).toISOString().slice(0, 10) + 'T05:17:00Z'); const n0 = sent.tg.length;
+  await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 30));
+  assert.ok(sent.tg.slice(n0).some(x => x.startsWith('☀️ Nyasa202')), 'digest sent at 8 Istanbul'); const n1 = sent.tg.length;
+  await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(r => setTimeout(r, 30)); assert.ok(!sent.tg.slice(n1).some(x => x.startsWith('☀️')), 'only once a day');
+  clock = keep; T.headers = team();
+  for (const o of [o1, o2]) ok(await call('POST', '/api/team/orders/' + o.no, { status: 'cancelled' }, T), 'tidy');
+});
 await step('team hub: profiles and roles, comments with @mentions, claims, attention, activity, insights', async () => {
   const O = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
   const w = ok(await call('GET', '/api/team/whoami?page=today', undefined, O), 'whoami'); assert.equal(w.me.role, 'owner'); assert.ok(w.team.length >= 2); assert.equal(w.me.online, true);

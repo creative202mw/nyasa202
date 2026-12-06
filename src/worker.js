@@ -21,6 +21,7 @@ async function liraAlert(env, r) {
 }
 import * as T2 from './team2.js';
 import * as INV from './inv.js';
+import * as HX from './hubx.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
 import { catalog, pickupName, openHubs } from './pricing.js';
@@ -169,6 +170,11 @@ async function api(req, env, url) {
       else await liraAlert(env, check);
       return json({ ...(await getFx(env)), check });
     }
+    if (q === 'replies' && m === 'GET') return json(await HX.replies(env));
+    if (q === 'replies' && m === 'POST') return json(await HX.saveReply(env, who, await body(req)));
+    if (q === 'orders/bulk' && m === 'POST') { const b = await body(req); const r = await HX.bulkStatus(env, who, b.ids, str(b.status, 30)); return json(r); }
+    if (q === 'digest' && m === 'GET') return json({ ...(await HX.digestState(env)), preview: await HX.digestText(env) });
+    if (q === 'digest' && m === 'POST') { await T2.requireRole(env, who, ['owner', 'manager']); const b = await body(req); if (b.send) return json(await HX.digestSend(env)); return json(await HX.digestSet(env, b.on)); }
     if (q === 'products' && m === 'GET') return json(await INV.report(env, url));
     if (q === 'products/hide' && m === 'POST') {
       await T2.requireRole(env, who, ['owner', 'manager']);
@@ -221,6 +227,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     await loadFx(env).catch(() => {});
-    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {})]));
+    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {}), HX.digestHourly(env).catch(e => console.error('digest', e && e.stack || e))]));
   }
 };

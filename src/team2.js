@@ -100,8 +100,13 @@ export async function attention(env) {
   const tg = await one(env, "SELECT v FROM meta WHERE k = 'telegram'"), tgv = tg ? jparse(tg.v, null) : null;
   if (tgv && !tgv.ok) add('high', 'telegram', 'Team alerts are failing', tgv.err || 'Telegram refused the last alert', tgv.at, 'today');
   const fx = await one(env, "SELECT v FROM meta WHERE k = 'fx'"), fxv = fx ? jparse(fx.v, null) : null;
-  if (!fxv || !fxv.at) add('low', 'fx', 'Kwacha rate not set yet', 'The shop uses the catalog rate. Set today’s rate in Rates.', 0, 'rates');
-  else if (t - fxv.at > 7 * DAY) add('low', 'fx', `Kwacha rate last set ${Math.round((t - fxv.at) / DAY)} days ago`, 'Check it still matches the market.', fxv.at, 'rates');
+  const mwkAt = fxv && fxv.rates && fxv.rates.MWK ? Math.max(0, ...(fxv.hist || []).filter(e => e.k === 'MWK').map(e => e.at)) || fxv.at : 0;
+  if (!mwkAt) add('low', 'fx', 'Kwacha rate not set yet', 'The shop uses the catalog rate. Set today’s rate in Rates.', 0, 'rates');
+  else if (t - mwkAt > 7 * DAY) add('low', 'fx', `Kwacha rate last set ${Math.round((t - mwkAt) / DAY)} days ago`, 'Check it still matches the market.', mwkAt, 'rates');
+  const la = fxv && fxv.auto && fxv.auto.last;
+  if (fxv && fxv.auto && fxv.auto.on && la && la.result === 'held') add('high', 'lira', 'Lira rate jump waiting for you', `Best buyer now ${la.best ? la.best.name : ''}. Check it and tap Apply.`, la.at, 'rates');
+  const nc = await one(env, "SELECT COUNT(*) AS n FROM orders o WHERE status IN ('bought','checked','on_the_way','ready','collected') AND updated > ? AND NOT EXISTS (SELECT 1 FROM order_costs c WHERE c.order_id = o.id)", t - 30 * DAY);
+  if (nc && nc.n >= 3) add('low', 'costs', `${nc.n} bought orders have no purchase cost`, 'Type what you paid in each order to see your real profit in Insights.', t, 'orders');
   const rank = { high: 0, mid: 1, low: 2 };
   return { items: items.sort((a, b) => rank[a.level] - rank[b.level] || a.at - b.at) };
 }
@@ -137,11 +142,15 @@ export async function insights(env, url) {
   const rq = await all(env, 'SELECT status FROM requests WHERE created > ?', since), cust = await one(env, 'SELECT COUNT(*) AS n FROM customers WHERE created > ? AND deleted IS NULL', since);
   const repeat = Object.values(cur.reduce((a, r) => { if (r.customer_id) a[r.customer_id] = (a[r.customer_id] || 0) + 1; return a; }, {})).filter(n => n > 1).length;
   const subs = await one(env, 'SELECT SUM(mail_opt) AS mail, SUM(wa_opt) AS wa FROM customer_prefs');
+  // profit on orders where the team typed what it paid
+  const costs = Object.fromEntries((await all(env, 'SELECT order_id, usd FROM order_costs WHERE order_id IN (SELECT id FROM orders WHERE created > ?)', prevSince)).map(c => [c.order_id, c.usd]));
+  const prof = rs => { const w = rs.filter(r => costs[r.id] != null), sales = usdOf(w), cost = w.reduce((a, r) => a + costs[r.id], 0); return { n: w.length, of: rs.length, sales, cost, profit: sales - cost, margin: sales ? (sales - cost) / sales : null }; };
+  const bought = cur.filter(r => !costs[r.id]).length;
   return { days, orders: cur.length, ordersPrev: prev.length, usd: usdOf(cur), usdPrev: usdOf(prev), aov: cur.length ? usdOf(cur) / cur.length : 0, daily,
     started: started.n, cancelled: cancelled.n, paidRate: started.n ? cur.length / started.n : 0, newCustomers: cust.n, repeatCustomers: repeat,
     top: Object.values(prod).sort((a, b) => b.qty - a.qty).slice(0, 8), cities: Object.entries(cities).sort((a, b) => b[1] - a[1]), currencies: fmtCur,
     requests: { total: rq.length, quoted: rq.filter(r => ['quoted', 'accepted', 'declined', 'done'].includes(r.status)).length, accepted: rq.filter(r => ['accepted', 'done'].includes(r.status)).length },
-    subscribers: { mail: (subs && subs.mail) || 0, wa: (subs && subs.wa) || 0 } };
+    subscribers: { mail: (subs && subs.mail) || 0, wa: (subs && subs.wa) || 0 }, profit: prof(cur), profitPrev: prof(prev), noCost: bought };
 }
 
 /* ---------- one customer ---------- */

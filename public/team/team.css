@@ -482,3 +482,23 @@ label.buy input { width: 22px; height: 22px; accent-color: var(--leaf); } label.
   .ptable td:last-child { order: 4; margin-top: 6px; } .ptable td:last-child::before { display: none; }
   .ptable td[data-l=""]::before { display: none; }
 }
+
+/* ---------- order tools ---------- */
+.profit { display: grid; gap: 2px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.pl b { font: 760 22px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .pl { font-weight: 600; color: var(--soft); }
+.pl.pos b { color: var(--leaf); } .pl.thin b { color: var(--amber); } .pl.neg b { color: var(--red); }
+.fxin.sm > span:first-child { font-size: 15px; }
+.qr { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); display: grid; gap: 8px; } .qr small { display: inline-flex; align-items: center; gap: 6px; } .qr small .i { width: 14px; height: 14px; color: #1FA855; }
+.qrc { display: flex; flex-wrap: wrap; gap: 6px; } .qrc .chip-f { text-decoration: none; color: var(--ink); font-size: 13px; padding: 7px 12px; }
+.qrc .chip-f:hover { border-color: #1FA855; color: #128C3F; }
+.list.picking .row { padding-left: 52px; position: relative; }
+.row .pk { position: absolute; left: 16px; top: 50%; translate: 0 -50%; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--line); display: grid; place-items: center; color: transparent; transition: all .15s; }
+.row .pk .i { width: 14px; height: 14px; } .row.picked { background: var(--acc-soft); } .row.picked .pk { background: var(--acc); border-color: var(--acc); color: #fff; }
+.bar-t { display: flex; gap: 10px; align-items: center; } .bar-t .search { flex: 1; }
+.dgp { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font: 500 12.5px/1.55 var(--mono); white-space: pre-wrap; color: var(--soft); max-height: 220px; overflow: auto; }
+.profitc .kpi b.neg { color: var(--red); }
+@media (max-width: 820px) { .profitc .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } #osel { flex-wrap: wrap; justify-content: center; border-radius: 20px; left: 12px; right: 12px; transform: none; } }
+/* tablets and small laptops: side-by-side cards stack instead of squeezing */
+@media (max-width: 1100px) { .cols, .cols.even { grid-template-columns: minmax(0, 1fr); } }
+.crow { grid-template-columns: minmax(84px, 120px) minmax(80px, 1fr) auto; }
+.legend { flex-wrap: wrap; }

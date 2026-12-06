@@ -34,7 +34,7 @@
   const MARK = (acc, ink) => { let r = ''; for (let a = 196; a <= 344; a += 21.14) { const x = a * Math.PI / 180; r += `<line x1="${(20 + Math.cos(x) * 11.5).toFixed(1)}" y1="${(21 + Math.sin(x) * 11.5).toFixed(1)}" x2="${(20 + Math.cos(x) * 16).toFixed(1)}" y2="${(21 + Math.sin(x) * 16).toFixed(1)}"/>`; } return `<svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="${acc}" stroke-width="2.3" stroke-linecap="round">${r}</g><path d="M11.5 21a8.5 8.5 0 0 1 17 0z" fill="${acc}"/><path d="M4 26.5c3-2.2 5.6-2.2 8.6 0s5.6 2.2 8.6 0 5.6-2.2 8.6 0 3.3 1.6 6.2 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M9 32c2.5-1.8 4.8-1.8 7.3 0s4.8 1.8 7.3 0 4.8-1.8 7.3 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/></svg>`; };
   $('#mark').innerHTML = MARK('#FFC978', '#FFFFFF');
 
-  let S = { tab: 'today', sum: null, me: null, team: [], notes: [], unread: 0, cache: {}, filter: '', q: '', open: null, drawerKind: null, att: null, fx: null };
+  let S = { tab: 'today', sum: null, me: null, team: [], notes: [], unread: 0, cache: {}, cacheAt: {}, filter: '', q: '', open: null, drawerKind: null, att: null, fx: null };
   try { const t = sessionStorage.getItem('nyteam:tab'); if (TAB[t]) S.tab = t; } catch (e) {}
   const nameOf = email => { const p = S.team.find(x => x.email === email); return (p && p.name) || String(email || '').split('@')[0]; };
   const person = email => S.team.find(x => x.email === email) || { email, name: '', accent: '#2350D8' };
@@ -127,10 +127,12 @@
     if (!same && main.firstElementChild && !reduce) { main.classList.add('leave'); await new Promise(r => setTimeout(r, 120)); main.classList.remove('leave'); }
     if (my !== seq) return;
     if (cached) paint(V.render(cached), true); else paint(SK[V.sk || 'list'](), false);
+    // fetched a moment ago (hover prefetch): show it as it is, no second trip
+    if (cached && !opts.force && Date.now() - (S.cacheAt[tab] || 0) < 6000) { V.after && V.after(cached); return; }
     try {
       const data = await V.load();
       if (my !== seq) return;
-      const was = JSON.stringify(cached); S.cache[tab] = data;
+      const was = JSON.stringify(cached); S.cache[tab] = data; S.cacheAt[tab] = Date.now();
       if (!cached || JSON.stringify(data) !== was) paint(V.render(data), !cached);
       V.after && V.after(data);
     } catch (e) { if (my === seq && e.code !== 'expired' && !main.querySelector('.gate')) paint(`<div class="empty">${I('alert')}<b>Couldn’t load this</b><span>${esc(e.code || 'Network error')}</span><button class="btn sm" data-act="tab" data-v="${tab}">Try again</button></div>`, true); }
@@ -141,6 +143,14 @@
     if (animate && !reduce) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 900); } else scrollTo(0, y);
   }
   const refresh = () => { delete S.cache[S.tab]; return go(S.tab, { force: true }); };
+  // pages load before the click lands: hovering, touching or tabbing to a page fetches it
+  const PF = {};
+  function prefetch(tab) {
+    const V = VIEWS[tab]; if (!V || tab === S.tab || PF[tab] || Date.now() - (S.cacheAt[tab] || 0) < 20000) return;
+    PF[tab] = V.load().then(d => { S.cache[tab] = d; S.cacheAt[tab] = Date.now(); }).catch(() => {}).finally(() => { delete PF[tab]; });
+  }
+  const pfFrom = e => { const b = e.target.closest && e.target.closest('[data-tab]'); if (b) prefetch(b.dataset.tab); };
+  ['pointerover', 'touchstart', 'focusin'].forEach(k => document.addEventListener(k, pfFrom, { passive: true }));
 
   /* ---------- Today ---------- */
   VIEWS.today = {
@@ -184,14 +194,15 @@
     render: ({ orders }) => {
       const c = (S.sum && S.sum.counts) || {};
       return `<div class="ph"><div><span class="eyebrow">Orders</span><h1>${S.q ? `Search: “${esc(S.q)}”` : S.filter ? esc(LBL[S.filter]) : 'Recent and open'}</h1></div></div>
-      <div class="bar-t"><label class="search">${I('search')}<input type="search" placeholder="Order number or customer name" value="${esc(S.q)}" data-in="q" enterkeyhint="search"></label></div>
+      <div class="bar-t"><label class="search">${I('search')}<input type="search" placeholder="Order number or customer name" value="${esc(S.q)}" data-in="q" enterkeyhint="search"></label><button class="btn sm ${S.pick ? 'dark' : ''}" data-act="pickmode">${I('check')}${S.pick ? 'Done' : 'Select'}</button></div>
       <div class="chips"><button class="chip-f" data-act="filter" data-v="" aria-pressed="${!S.filter && !S.q}">Recent</button>${ST.map(k => `<button class="chip-f" data-act="filter" data-v="${k}" aria-pressed="${S.filter === k}">${esc(LBL[k])}<span class="n">${c[k] || 0}</span></button>`).join('')}</div>
-      <div class="list stg">${orders.length ? orders.map(orow).join('') : `<div class="empty">${I('box')}<b>Nothing here</b><span>Orders appear the moment a customer places one.</span></div>`}</div>`;
+      <div class="list stg ${S.pick ? 'picking' : ''}">${orders.length ? orders.map(orow).join('') : `<div class="empty">${I('box')}<b>Nothing here</b><span>Orders appear the moment a customer places one.</span></div>`}</div>
+      <div class="selbar" id="osel" ${S.pick && S.picked.size ? '' : 'hidden'}><b>${S.picked.size} selected</b><span class="muted small" style="color:inherit;opacity:.7">Move to</span>${['bought', 'checked', 'on_the_way', 'ready', 'collected'].map(k => `<button class="btn sm" data-act="bulkst" data-v="${k}">${esc({ bought: 'Bought', checked: 'Checked', on_the_way: 'On the way', ready: 'Arrived', collected: 'Collected' }[k])}</button>`).join('')}<button class="btn sm ghost" data-act="pickclear">${I('x')}</button></div>`;
     }
   };
   function orow(o, i) {
     const late = o.status === 'awaiting_payment' && Date.now() - o.created > 40 * 36e5, n = o.items.reduce((a, x) => a + x.qty, 0);
-    return `<button class="row" data-act="open" data-v="${esc(o.no)}" style="--i:${i}">${thumbs(o.items.map(x => x.id))}
+    return `<button class="row ${S.pick && S.picked.has(o.no) ? 'picked' : ''}" data-act="${S.pick ? 'pick' : 'open'}" data-v="${esc(o.no)}" style="--i:${i}">${S.pick ? `<span class="pk">${I('check')}</span>` : ''}${thumbs(o.items.map(x => x.id))}
       <span><span class="t"><span class="mono">${esc(o.no)}</span>${pill(o.status)}${o.hold === 'ask' ? '<span class="tag">needs OK</span>' : ''}${o.parts ? '<span class="tag">lay-by</span>' : ''}${o.gift ? '<span class="tag">gift</span>' : ''}</span>
       <span class="m" style="display:block">${esc(o.buyer && o.buyer.name)} · ${esc(o.delivery && o.delivery.where)} · ${n} item${n === 1 ? '' : 's'}</span></span>
       <span class="r"><b>${esc(o.totalText)}</b><span class="line" style="gap:8px">${o.comments ? `<span class="meta">${I('msg')}${o.comments}</span>` : ''}${o.claim ? av(o.claim, 'sm') : ''}<span class="age ${late ? 'late' : ''}">${late ? 'Unpaid ' : ''}${ago(o.created)}</span></span></span></button>`;
@@ -207,7 +218,23 @@
     try { const [D, C] = await Promise.all([api('GET', 'orders/' + encodeURIComponent(no)), api('GET', 'comments/' + encodeURIComponent(no))]); if (S.open === no) renderOrder(D, C); }
     catch (e) { if (e.code !== 'expired') { const d = $('#dbody .dsec'); if (d) d.innerHTML = `<div class="empty">${I('alert')}<b>Couldn’t load this order</b></div>`; } }
   }
+  function costCard(D) {
+    const o = D.order, k = D.cost, T = D.tryNow || 1, sale = o.usd;
+    const pr = k ? sale - k.usd : null;
+    return `<section class="card"><h2>${I('wallet')}What we paid ${k ? `<span class="tag">${esc(nameOf(k.by))} · ${ago(k.at)}</span>` : ''}</h2>
+      <div class="line"><span class="fxin sm" style="width:170px"><span>₺</span><input id="ocost" inputmode="decimal" placeholder="0" value="${k ? esc(k.try) : ''}" data-sale="${sale}" data-rate="${k ? k.rate : T}" aria-label="Lira paid to the supplier"></span><button class="btn sm" data-act="savecost" data-v="${esc(o.no)}">Save</button></div>
+      <div class="profit" id="oprof">${profitLine(k ? k.try : 0, sale, k ? k.rate : T)}</div>
+      <p class="muted small" style="margin:8px 0 0">Type the lira you paid the supplier for everything in this order. It turns into dollars at the lira rate of the day you save it, so Insights can show real profit.</p></section>`;
+  }
+  function profitLine(tl, sale, rate) {
+    if (!(tl > 0)) return `<span class="muted small">Sold for <b>${usd(sale, 2)}</b>. Add the cost to see the profit.</span>`;
+    const c = tl / rate, p = sale - c, m = sale ? p / sale : 0;
+    return `<span class="pl ${p < 0 ? 'neg' : m < 0.15 ? 'thin' : 'pos'}"><b>${p < 0 ? '−' : ''}${usd(Math.abs(p), 2)}</b> profit · ${Math.round(m * 100)}%</span><span class="muted small">Sold ${usd(sale, 2)} − cost ${usd(c, 2)} (₺${num(rate, 2)} per $1)</span>`;
+  }
+  function qrFill(text, D) { const o = D.order, b = D.buyer || {}; return text.replace(/\{name\}/g, first(b.name) || 'there').replace(/\{order\}/g, o.no).replace(/\{total\}/g, o.totals.due || o.totalText).replace(/\{city\}/g, (o.delivery && o.delivery.where) || 'your city'); }
+  function qrChips(D) { const R = S.replies; if (!R) return '<span class="muted small">…</span>'; return [...R.mine, ...R.builtin].map(r => { const u = wa((D.buyer || {}).phone, qrFill(r.text, D)); return u ? `<a class="chip-f" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(qrFill(r.text, D))}">${esc(r.title)}</a>` : ''; }).join(''); }
   function renderOrder(D, C) {
+    S.D = D; if (!S.replies) api('GET', 'replies').then(r => { S.replies = r; const q = $('#qrc'); if (q && S.D && q.dataset.no === S.D.order.no) q.innerHTML = qrChips(S.D); }).catch(() => {});
     const o = D.order, b = D.buyer || {}, c = D.customer, nx = NEXT[o.status], open = (D.payments || []).find(p => p.status === 'open' && (!p.expires || p.expires > Date.now()));
     const due = o.totals.due || o.totalText, at = FLOW.findIndex(f => f[0] === o.status);
     const isMob = open && open.link_id === 'paychangu', canMob = S.sum && S.sum.setup && S.sum.setup.paychangu && o.cur === 'MWK';
@@ -230,8 +257,10 @@
       <section class="card"><h2>${I('bag')}Items</h2>${D.items.map(i => { const u = safeUrl(i.source); return `<div class="item">${thumbs([i.id], 1)}<span><b>${esc(i.name)}</b><br><small class="muted">${esc(i.opt || 'One size')} · × ${i.qty}</small></span><b>${esc(i.amtText || '')}</b>${u ? `<span class="src"><a class="btn sm dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${I('link')}Buy on ${esc(host(u))}</a><button class="btn sm" data-act="copy" data-v="${esc(u)}">${I('copy')}Copy link</button></span>` : ''}</div>`; }).join('')}
         <div class="kv" style="margin-top:14px"><span>Items</span><b>${esc(o.totals.sub || '')}</b><span>Delivery to city</span><b>${esc(o.totals.del || 'Included')}</b>${o.totals.gift ? `<span>Gift</span><b>−${esc(o.totals.gift)}${o.gift && o.gift.from ? ' from ' + esc(o.gift.from) : ''}</b>` : ''}<span>Total</span><b>${esc(o.totalText)}</b>${o.totals.gift ? `<span>Customer pays</span><b>${esc(o.totals.due || '')}</b>` : ''}${o.parts ? `<span>Lay-by</span><b>${esc(o.parts.todayText)} now${o.parts.paidToday ? ' ✓' : ''}, ${esc(o.parts.laterText)} later${o.parts.paidRest ? ' ✓' : ''}</b>` : ''}
         <span>Dollar value</span><b>${usd(o.usd, 2)}</b>${o.fx && o.cur !== 'USD' ? `<span>Priced at</span><b>${o.cur === 'MWK' ? 'MK ' : o.cur + ' '}${num(o.fx, 2)} per $1${o.fxExact ? '' : ' (approx.)'}</b>` : ''}</div></section>
+      ${o.status !== 'awaiting_payment' && o.status !== 'cancelled' ? costCard(D) : ''}
       <section class="card"><h2>${I('msg')}Team notes <span class="tag">${C.comments.length}</span></h2>${thread(C, o.no)}</section>
-      <section class="card"><h2>${I('user')}Customer</h2><div class="kv"><span>Name</span><b>${esc(b.name)}</b><span>Phone</span><b>${esc(b.phone || '')} ${waHi ? `<a href="${esc(waHi)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</b>${b.collector ? `<span>Collects</span><b>${esc(b.collector)}</b>` : ''}<span>City</span><b>${esc(o.delivery.where)}</b>${c ? `<span>Email</span><b>${esc(c.email || '')}</b><span>Customer since</span><b>${dt(c.created)}</b>` : `<span>Account</span><b>${D.bag ? 'Gift bag guest' : 'none'}</b>`}</div>${c ? `<button class="btn sm" style="margin-top:12px" data-act="cust" data-v="${esc(c.id)}">${I('user')}Open customer</button>` : ''}</section>
+      <section class="card"><h2>${I('user')}Customer</h2><div class="kv"><span>Name</span><b>${esc(b.name)}</b><span>Phone</span><b>${esc(b.phone || '')} ${waHi ? `<a href="${esc(waHi)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</b>${b.collector ? `<span>Collects</span><b>${esc(b.collector)}</b>` : ''}<span>City</span><b>${esc(o.delivery.where)}</b>${c ? `<span>Email</span><b>${esc(c.email || '')}</b><span>Customer since</span><b>${dt(c.created)}</b>` : `<span>Account</span><b>${D.bag ? 'Gift bag guest' : 'none'}</b>`}</div>${c ? `<button class="btn sm" style="margin-top:12px" data-act="cust" data-v="${esc(c.id)}">${I('user')}Open customer</button>` : ''}
+        ${b.phone ? `<div class="qr"><small class="muted">${I('wa')}Quick WhatsApp</small><div class="qrc" id="qrc" data-no="${esc(o.no)}">${qrChips(D)}</div></div>` : ''}</section>
       <section class="card"><h2>${I('card')}Payments</h2>${(D.payments || []).length ? D.payments.map(p => `<div class="item" style="grid-template-columns:1fr auto"><span><b class="mono">${esc(p.currency)} ${esc(p.amount)}</b> <span class="tag">${p.link_id === 'paychangu' ? 'mobile money' : 'card'}</span> ${pill(p.status === 'paid' ? 'ready' : p.status === 'open' ? 'awaiting_payment' : 'collected', p.status)}<br><small class="muted">${esc(String(p.kind).replace('_', ' '))} · made ${dt(p.created)}${p.paid_at ? ' · paid ' + dt(p.paid_at) : ''}</small></span>${safeUrl(p.url) && p.status === 'open' ? `<button class="btn sm" data-act="copy" data-v="${esc(p.url)}">${I('copy')}Copy</button>` : '<span></span>'}</div>`).join('') : '<p class="muted small" style="margin:0">None yet.</p>'}</section>
       <section class="card"><h2>${I('pen')}Corrections</h2><div class="fld"><label for="onote">Private note on the order</label><textarea id="onote" rows="2" maxlength="1000">${esc(D.note)}</textarea></div><div class="line" style="margin:-2px 0 14px"><button class="btn sm" data-act="savenote">Save note</button></div>
         <div class="fld"><label for="ost">Set the status by hand</label><div class="line"><select id="ost" class="in" style="flex:1;min-width:180px">${ST.map(k => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${LBL[k]}</option>`).join('')}</select><button class="btn sm" data-act="setstatus">Save</button></div></div>
@@ -325,6 +354,7 @@
       return `<div class="ph"><div><span class="eyebrow">Insights</span><h1>How the shop is doing</h1><p class="sub">Paid orders only. Dollar values are what each order is worth at its own rate, so kwacha and card sales add up together.</p></div>
         <div class="seg">${[7, 30, 90].map(n => `<button data-act="days" data-v="${n}" aria-pressed="${(S.days || 30) === n}">${n} days</button>`).join('')}</div></div>
       <div class="kpis stg"><div class="kpi" style="--i:0"><small>Paid orders</small><b>${d.orders}</b>${deltaTag(d.orders, d.ordersPrev)}</div><div class="kpi" style="--i:1"><small>Dollars in</small><b>${usd(d.usd)}</b>${deltaTag(d.usd, d.usdPrev)}</div><div class="kpi" style="--i:2"><small>Average order</small><b>${usd(d.aov, 2)}</b><span class="delta">per paid order</span></div><div class="kpi" style="--i:3"><small>Orders that got paid</small><b>${Math.round(d.paidRate * 100)}%</b><span class="delta">${d.cancelled} cancelled unpaid</span></div></div>
+      ${d.profit ? `<section class="card profitc" style="margin-bottom:18px"><h2>${I('wallet')}Profit <span class="tag">orders with a cost</span></h2>${d.profit.n ? `<div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0"><div class="kpi"><small>Profit</small><b class="${d.profit.profit < 0 ? 'neg' : ''}">${usd(d.profit.profit)}</b>${deltaTag(d.profit.profit, d.profitPrev && d.profitPrev.profit)}</div><div class="kpi"><small>Margin</small><b>${Math.round((d.profit.margin || 0) * 100)}%</b><span class="delta">of what customers paid</span></div><div class="kpi"><small>Sales counted</small><b>${usd(d.profit.sales)}</b><span class="delta">${d.profit.n} of ${d.profit.of} orders</span></div><div class="kpi"><small>Paid to suppliers</small><b>${usd(d.profit.cost)}</b><span class="delta">at the lira rate of the day</span></div></div>` : `<p class="muted small" style="margin:0">Open a bought order and type what you paid (₺). Profit and margin show here from then on.</p>`}${d.noCost && d.profit.n ? `<p class="muted small" style="margin:10px 0 0">${d.noCost} paid order${d.noCost === 1 ? '' : 's'} in this period ${d.noCost === 1 ? 'has' : 'have'} no cost yet, so ${d.noCost === 1 ? 'it isn’t' : 'they aren’t'} counted.</p>` : ''}</section>` : ''}
       <section class="card" style="margin-bottom:18px"><h2>${I('chart')}Dollars in per day</h2><div class="chart" id="chart"><svg viewBox="-34 -6 ${W + 40} ${H + 26}" role="img" aria-label="Dollars collected per day for the last ${d.days} days">
         ${ticksY.map(v => `<line class="gl-l" x1="0" x2="${W}" y1="${(H - v / max * (H - 24)).toFixed(1)}" y2="${(H - v / max * (H - 24)).toFixed(1)}"/><text class="ax" x="-6" y="${(H - v / max * (H - 24) + 4).toFixed(1)}" text-anchor="end">${v ? '$' + num(v) : '0'}</text>`).join('')}
         ${bars}${hits}<text class="ax" x="0" y="${H + 18}">${esc(d.daily[0].d.slice(5))}</text><text class="ax" x="${W}" y="${H + 18}" text-anchor="end">${esc(d.daily[d.daily.length - 1].d.slice(5))}</text></svg></div>
@@ -427,6 +457,7 @@
   const pc = (v, d = 0) => v == null ? '—' : (v * 100).toFixed(d) + '%';
   const trendTag = (a, b) => { if (!a && !b) return '<span class="muted">—</span>'; if (!b) return '<span class="delta up">new</span>'; const p = Math.round((a - b) / b * 100); return `<span class="delta ${p > 0 ? 'up' : p < 0 ? 'down' : ''}">${p > 0 ? '+' : ''}${p}%</span>`; };
   const PN = () => matchMedia('(max-width: 820px)').matches ? 15 : 40;
+  S.pick = false; S.picked = new Set();
   S.pv = { f: 'all', sort: 'score', q: '', n: PN(), sel: new Set() };
   function prodRows(d) {
     const v = S.pv, q = v.q.trim().toLowerCase();
@@ -467,7 +498,7 @@
         <div class="kpi" style="--i:1"><small>Items opened</small><b>${num(t.views)}</b>${deltaTag(t.views, t.prevViews)}</div>
         <div class="kpi" style="--i:2"><small>Bag adds</small><b>${num(t.adds)}</b><span class="delta">${pc(t.views ? t.adds / t.views : null, 1)} of opens</span></div>
         <div class="kpi" style="--i:3"><small>Searches with no result</small><b>${num(t.zero)}</b><span class="delta">${pc(t.searches ? t.zero / t.searches : null)} of ${num(t.searches)}</span></div></div>
-      <div class="cols" style="margin-bottom:18px"><section class="card"><h2>${I('grid')}Room in the shop ${d.cap ? `<span class="tag">limit ${num(d.cap)}</span>` : ''}</h2>
+      <div class="cols even" style="margin-bottom:18px"><section class="card"><h2>${I('grid')}Room in the shop ${d.cap ? `<span class="tag">limit ${num(d.cap)}</span>` : ''}</h2>
           <div class="capbar ${d.over ? 'over' : ''}"><i style="width:${(capP * 100).toFixed(1)}%"></i></div>
           <p class="muted small" style="margin:8px 0 12px">${d.cap ? (d.over ? `<b>${d.over} over your limit.</b> Hide the weakest first; they are listed below.` : `${num(d.live)} of ${num(d.cap)} places used. ${num(d.cap - d.live)} free for new items.`) : 'No limit set. If your plan caps how many items can run at once, set it and the hub keeps you under it.'}</p>
           ${can ? `<div class="line"><span class="fxin sm" style="width:130px"><input id="pcap" inputmode="numeric" value="${d.cap || ''}" placeholder="No limit"></span><button class="btn sm" data-act="pcap">Save limit</button></div>` : ''}
@@ -475,7 +506,7 @@
         <section class="card"><h2>${I('sparkle')}Bring in more</h2>
           ${d.cats.length ? `<div class="legend"><span><i class="lg a"></i>Share of interest</span><span><i class="lg b"></i>Share of items</span></div><div class="cdem">${d.cats.slice(0, 9).map(c => `<div class="crow"><span class="cn">${esc(CATN(c.cat))}<small>${c.products} items</small></span><span class="cb"><i class="a" style="width:${(c.demand / catMax * 100).toFixed(1)}%" title="${pc(c.demand)} of interest"></i><i class="b" style="width:${(c.range / catMax * 100).toFixed(1)}%" title="${pc(c.range)} of items"></i></span><span class="cg">${c.gap > 0.04 ? '<span class="vd good">Add more</span>' : c.gap < -0.06 ? '<span class="vd dim">Plenty</span>' : ''}</span></div>`).join('')}</div>` : '<p class="muted small">No data yet.</p>'}
           <p class="muted small" style="margin:10px 0 0">When a category’s interest is well ahead of its share of items, shoppers want more choice there.</p></section></div>
-      <div class="cols" style="margin-bottom:18px"><section class="card"><h2>${I('search')}Searched, not found <span class="tag">${zero.length}</span></h2>${zero.length ? `<div class="qlist">${zero.map(x => `<div class="qrow"><span>${esc(x.q)}${!x.prev ? ' <span class="tag on">new</span>' : ''}</span><i style="width:${(x.n / qMax * 100).toFixed(0)}%"></i><b>${x.n}</b></div>`).join('')}</div><p class="muted small" style="margin:10px 0 0">What people want and the shop doesn’t have. The best list of what to bring in next.</p>` : '<p class="muted small" style="margin:0">Nobody has come up empty yet.</p>'}</section>
+      <div class="cols even" style="margin-bottom:18px"><section class="card"><h2>${I('search')}Searched, not found <span class="tag">${zero.length}</span></h2>${zero.length ? `<div class="qlist">${zero.map(x => `<div class="qrow"><span>${esc(x.q)}${!x.prev ? ' <span class="tag on">new</span>' : ''}</span><i style="width:${(x.n / qMax * 100).toFixed(0)}%"></i><b>${x.n}</b></div>`).join('')}</div><p class="muted small" style="margin:10px 0 0">What people want and the shop doesn’t have. The best list of what to bring in next.</p>` : '<p class="muted small" style="margin:0">Nobody has come up empty yet.</p>'}</section>
         <section class="card"><h2>${I('trend')}Top searches</h2>${top.length ? `<div class="qlist">${top.map(x => `<div class="qrow"><span>${esc(x.q)}</span><i style="width:${(x.n / qMax * 100).toFixed(0)}%"></i><b>${x.n}</b>${trendTag(x.n, x.prev)}</div>`).join('')}</div>` : '<p class="muted small" style="margin:0">No searches yet.</p>'}
           ${d.requests.length ? `<h3 class="grp" style="margin:16px 0 8px">${I('sparkle')}Find-it requests <button class="hlink btn ghost sm" data-act="tab" data-v="requests">All →</button></h3>${d.requests.slice(0, 5).map(r => `<p class="rq small"><b>${esc(r.text || 'Photo request')}</b> <span class="muted">· ${esc(r.region || '')} · ${ago(r.at)}</span></p>`).join('')}` : ''}</section></div>
       <section class="card ptab"><h2>${I('tag')}Every item <span class="tag">${num(d.rows.filter(r => r.open || r.hidden).length)}</span></h2>
@@ -491,7 +522,7 @@
     if (r) { S.pv.sel.clear(); delete S.cache.products; go('products', { force: true }); }
   }
   function ptRepaint() { const d = S.cache.products; if (!d) return; const w = $('#ptbl'); if (w) w.innerHTML = prodTable(d); document.querySelectorAll('[data-act=pf]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.pv.f)); selBar(); }
-  document.addEventListener('input', e => { if (e.target.id === 'pq') { S.pv.q = e.target.value; S.pv.n = PN(); ptRepaint(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'ocost') { const t = e.target, n = +String(t.value).replace(',', '.'); const w = $('#oprof'); if (w) w.innerHTML = profitLine(n, +t.dataset.sale, +t.dataset.rate); } if (e.target.id === 'pq') { S.pv.q = e.target.value; S.pv.n = PN(); ptRepaint(); } });
   document.addEventListener('change', e => { if (e.target.id === 'psort') { S.pv.sort = e.target.value; ptRepaint(); } if (e.target.classList && e.target.classList.contains('psel')) { e.target.checked ? S.pv.sel.add(e.target.dataset.v) : S.pv.sel.delete(e.target.dataset.v); selBar(); } });
 
   /* ---------- Store updates ---------- */
@@ -555,8 +586,8 @@
 
   /* ---------- Team & setup ---------- */
   VIEWS.team = {
-    load: async () => { const [s, p] = await Promise.all([loadSummary(), api('GET', 'people')]); S.me = p.me; S.team = p.team; return { s, p }; },
-    render: ({ s, p }) => {
+    load: async () => { const [s, p, dg, rp] = await Promise.all([loadSummary(), api('GET', 'people'), api('GET', 'digest').catch(() => null), api('GET', 'replies').catch(() => null)]); S.me = p.me; S.team = p.team; if (rp) S.replies = rp; return { s, p, dg, rp }; },
+    render: ({ s, p, dg, rp }) => {
       const tg = s.telegramLast, wl = s.whatsappLast, isOwner = p.me.role === 'owner';
       const note = k => k === 'telegram' && tg ? (tg.ok ? `Last alert delivered ${ago(tg.at)}` : `${tg.err} · ${ago(tg.at)}`) : k === 'whatsapp' && wl ? (wl.ok ? `Last message delivered ${ago(wl.at)}` : `${wl.err} · ${ago(wl.at)}`) : null;
       const okOf = k => s.setup[k] && !(k === 'telegram' && tg && !tg.ok) && !(k === 'whatsapp' && wl && !wl.ok);
@@ -566,7 +597,13 @@
         <div class="note" style="margin-top:12px">${I('info')}<span><b>Owner</b> can do everything. <b>Managers</b> can also change rates and send store updates. <b>Staff</b> handle orders, buying, requests and returns. Add people in Cloudflare: <span class="mono">TEAM_EMAILS</span> and the Access policy.</span></div></section>
         <section class="card"><h2>${I('cmd')}Shortcuts</h2><div class="kv"><span><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd></span><b>Search and commands</b>${TABS.map(t => `<span><kbd>g</kbd> <kbd>${t[3]}</kbd></span><b>${t[1]}</b>`).join('')}<span><kbd>Esc</kbd></span><b>Close</b></div></section></div>
       <div class="stack"><section class="card"><h2>${I('shield')}Setup</h2>${Object.entries(SETUP).map(([k, [n, d]]) => { const ok = okOf(k), opt = OPTIONAL.includes(k) && !s.setup[k], nt = note(k); return `<div class="check ${ok ? 'ok' : opt ? 'opt' : 'no'}"><i>${I(ok ? 'check' : opt ? 'plus' : 'x')}</i><span><b>${n}</b><small>${esc(nt || (ok ? 'Ready' : d))}</small></span></div>`; }).join('')}
-        <button class="btn sm" style="margin-top:12px" data-act="testalert">${I('bell')}Send a test alert</button></section></div></div>`;
+        <button class="btn sm" style="margin-top:12px" data-act="testalert">${I('bell')}Send a test alert</button></section>
+        ${dg ? `<section class="card"><h2>${I('sun')}Morning digest <span class="tag ${dg.on ? 'on' : ''}">${dg.on ? 'On · 08:00 Istanbul' : 'Off'}</span></h2><p class="muted small" style="margin:0 0 10px">Every morning on Telegram: yesterday’s sales, what to do today, anything urgent, both rates and what shoppers searched for.</p><pre class="dgp">${esc(dg.preview)}</pre>
+          <div class="line" style="margin-top:12px">${['owner', 'manager'].includes(p.me.role) ? `<button class="btn sm" data-act="dgon" data-v="${dg.on ? 0 : 1}">${dg.on ? 'Turn off' : 'Turn on'}</button><button class="btn sm" data-act="dgsend">${I('send')}Send it now</button>` : ''}</div></section>` : ''}
+        ${rp ? `<section class="card"><h2>${I('wa')}Quick WhatsApp replies <span class="tag">${rp.mine.length + rp.builtin.length}</span></h2><p class="muted small" style="margin:0 0 10px">One tap in any order opens WhatsApp with the message ready. Use {name}, {order}, {total} and {city}.</p>
+          ${rp.mine.map(r => `<div class="item" style="grid-template-columns:1fr auto"><span><b>${esc(r.title)}</b><br><small class="muted">${esc(r.text)}</small></span><button class="btn sm ghost ic" data-act="rpdel" data-v="${esc(r.id)}" aria-label="Delete">${I('trash')}</button></div>`).join('')}
+          <details class="srcmore"><summary>${I('right')}${rp.builtin.length} built in</summary>${rp.builtin.map(r => `<p class="small" style="margin:6px 0"><b>${esc(r.title)}:</b> <span class="muted">${esc(r.text)}</span></p>`).join('')}</details>
+          <div class="fld" style="margin-top:10px"><input class="in" id="rpt" maxlength="40" placeholder="Name, e.g. Parcel day"><textarea class="in" id="rpx" rows="2" maxlength="600" placeholder="Hello {name}, parcels leave on Friday for {city}." style="margin-top:6px"></textarea></div><button class="btn sm" data-act="rpadd">${I('plus')}Add reply</button></section>` : ''}</div></div>`;
     }
   };
 
@@ -654,6 +691,15 @@
     if (a === 'fxsave') { const n = +String($('#fxmwk').value).replace(/[^\d.]/g, ''); if (!(n > 0)) { toast('Type the kwacha per dollar', true); return; } await fxSave({ MWK: n }, el, !!el.dataset.sure); }
     if (a === 'fxreset') { if (!sure(el, 'Tap again to go back to the catalog rate')) return; await fxSave({ MWK: null }, el, true); }
     if (a === 'fxone') await fxSave({ [v]: null }, el, true);
+    if (a === 'savecost') { const raw = String($('#ocost').value).trim(); const r = await act(() => api('POST', 'orders/' + v, { cost: raw === '' ? null : raw }), raw ? 'Cost saved' : 'Cost cleared'); if (r) { const C = await api('GET', 'comments/' + encodeURIComponent(v)).catch(() => ({ comments: [], claim: null })); if (S.open === v) renderOrder(r, C); delete S.cache.insights; } }
+    if (a === 'pickmode') { S.pick = !S.pick; S.picked.clear(); paint(VIEWS.orders.render(S.cache.orders), false); }
+    if (a === 'pick') { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); el.classList.toggle('picked'); const bar = $('#osel'); if (bar) { bar.hidden = !S.picked.size; bar.querySelector('b').textContent = `${S.picked.size} selected`; } }
+    if (a === 'pickclear') { S.picked.clear(); paint(VIEWS.orders.render(S.cache.orders), false); }
+    if (a === 'bulkst') { const ids = [...S.picked]; if (!sure(el, `${ids.length} → ${el.textContent}? Tap again`)) return; el.disabled = true; const r = await act(() => api('POST', 'orders/bulk', { ids, status: v })); if (r) { toast(`${r.done.length} order${r.done.length === 1 ? '' : 's'} moved. Customers told${r.failed.length ? ` · ${r.failed.length} skipped` : ''}`); S.picked.clear(); S.pick = false; S.sum = null; delete S.cache.today; refresh(); } }
+    if (a === 'dgon') { const r = await act(() => api('POST', 'digest', { on: v === '1' }), v === '1' ? 'Morning digest on' : 'Morning digest off'); if (r) refresh(); }
+    if (a === 'dgsend') { el.disabled = true; const r = await act(() => api('POST', 'digest', { send: true })); el.disabled = false; if (r) toast(r.sent ? 'Sent to Telegram' : (r.error || 'Telegram is not set up'), !r.sent); }
+    if (a === 'rpadd') { const t = $('#rpt').value.trim(), x = $('#rpx').value.trim(); if (!t || !x) { toast('Give it a name and a message', true); return; } const r = await act(() => api('POST', 'replies', { title: t, text: x }), 'Saved for everyone'); if (r) { S.replies = r; refresh(); } }
+    if (a === 'rpdel') { if (!sure(el, 'Delete?')) return; const r = await act(() => api('POST', 'replies', { remove: v }), 'Deleted'); if (r) { S.replies = r; refresh(); } }
     if (a === 'pdays') { S.pdays = +v; delete S.cache.products; go('products', { force: true }); }
     if (a === 'preg') { S.preg = v; delete S.cache.products; go('products', { force: true }); }
     if (a === 'pf') { S.pv.f = v; S.pv.n = PN(); ptRepaint(); }
