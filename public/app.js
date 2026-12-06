@@ -6316,6 +6316,52 @@ function fxApply(F) {
 async function fxRefresh() { try { const r = await fetch('/api/fx', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) fxApply(await r.json()); } catch (e) {} }
 if (typeof LIVE !== 'undefined' && LIVE) { fxBase(); fxApply(window.NY_FX || {}); }
 
+/* ===================== v18: smart inventory ===================== */
+// 1) Items the team hides (Team Hub → Products) leave the shop at once: /boot.js lists them in NY_HIDDEN.
+// 2) Anonymous counts for the team: items seen in a list, opened, saved, tried on, bagged, and what was searched.
+//    No names, account ids or cookies; nothing is sent when the browser asks not to be tracked, or when the shopper
+//    turned personalisation off.
+const NY_HID = new Set(Array.isArray(window.NY_HIDDEN) ? window.NY_HIDDEN : []);
+function invHide() { if (!NY_HID.size) return; P.forEach(p => { if (NY_HID.has(p.id)) p.oos = true; }); }
+if (typeof LIVE !== 'undefined' && LIVE && NY_HID.size) {
+  const _applyFlagsInv = applyFlags; applyFlags = function () { _applyFlagsInv(); invHide(); };
+  invHide();
+  // a hidden item still in someone's bag or saved list is quietly dropped, so checkout never trips on it
+  const n = S.cart.tr.length; S.cart.tr = S.cart.tr.filter(l => !NY_HID.has(l.id)); if (S.cart.tr.length !== n) save();
+}
+const NYT = { p: {}, s: [], seen: new Set(), t: null, io: null };
+const nytOn = () => typeof LIVE !== 'undefined' && LIVE && window.NY_API && S.p13nOn !== false && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1';
+function nytAdd(id, k) { if (!id || !nytOn()) return; const r = NYT.p[id] || (NYT.p[id] = [0, 0, 0, 0, 0]); r[k]++; if (!NYT.t) NYT.t = setTimeout(nytFlush, 20000); }
+function nytFlush() {
+  clearTimeout(NYT.t); NYT.t = null;
+  if (!Object.keys(NYT.p).length && !NYT.s.length) return;
+  const body = JSON.stringify({ p: NYT.p, s: NYT.s, reg: S.region || '' }); NYT.p = {}; NYT.s = [];
+  try { if (navigator.sendBeacon && navigator.sendBeacon('/api/t', new Blob([body], { type: 'text/plain' }))) return; } catch (e) {}
+  try { fetch('/api/t', { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true, credentials: 'same-origin' }).catch(() => {}); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') nytFlush(); });
+addEventListener('pagehide', nytFlush);
+const _trackInv = track;
+track = function (type, x) {
+  _trackInv(type, x);
+  if (!x) return;
+  const k = { view: 1, add: 2, save: 3, try: 4 }[type];
+  if (k && x.id && !x.custom) nytAdd(x.id, k);
+  if (type === 'search' && typeof x === 'string' && nytOn()) {
+    const zero = !P.some(p => !p.oos && !p.custom && matches(p, x));
+    NYT.s.push([x.slice(0, 60), zero ? 1 : 0]); if (NYT.s.length > 8) NYT.s.shift(); if (!NYT.t) NYT.t = setTimeout(nytFlush, 20000);
+  }
+};
+// "seen in a list": a card at least half on screen, counted once per item per visit
+if ('IntersectionObserver' in window) {
+  NYT.io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; const id = e.target.dataset.id; NYT.io.unobserve(e.target);
+    if (id && !NYT.seen.has(id)) { NYT.seen.add(id); nytAdd(id, 0); }
+  }), { threshold: 0.5 });
+  const scan = () => { if (nytOn()) document.querySelectorAll('article.card[data-id]:not([data-nyt])').forEach(el => { el.dataset.nyt = 1; if (!NYT.seen.has(el.dataset.id)) NYT.io.observe(el); }); };
+  setInterval(() => (window.requestIdleCallback || setTimeout)(scan), 1500);
+}
+
 /* ===================== v18: members. A first-visit tour, the sign-in moment, perks for members, updates they opt into ===================== */
 (function () {
   if (typeof LIVE === 'undefined' || !LIVE) return;

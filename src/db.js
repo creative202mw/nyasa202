@@ -32,7 +32,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS comments_ref ON comments(ref, at)`,
   `CREATE TABLE IF NOT EXISTS claims (ref TEXT PRIMARY KEY, email TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS team_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, kind TEXT, ref TEXT, text TEXT, by TEXT, at INTEGER NOT NULL, read INTEGER DEFAULT 0)`,
-  `CREATE INDEX IF NOT EXISTS team_notes_e ON team_notes(email, at)`
+  `CREATE INDEX IF NOT EXISTS team_notes_e ON team_notes(email, at)`,
+  `CREATE TABLE IF NOT EXISTS product_stats (day TEXT NOT NULL, id TEXT NOT NULL, reg TEXT NOT NULL DEFAULT '', imp INTEGER DEFAULT 0, views INTEGER DEFAULT 0, adds INTEGER DEFAULT 0, saves INTEGER DEFAULT 0, tries INTEGER DEFAULT 0, PRIMARY KEY (day, id, reg))`,
+  `CREATE TABLE IF NOT EXISTS search_stats (day TEXT NOT NULL, q TEXT NOT NULL, reg TEXT NOT NULL DEFAULT '', n INTEGER DEFAULT 0, zero INTEGER DEFAULT 0, PRIMARY KEY (day, q, reg))`
 ];
 let ready = null;
 export function db(env) {

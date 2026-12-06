@@ -3,6 +3,7 @@
 import CATALOG from './catalog.json';
 import { fail, str } from './util.js';
 import { rateOf, fxOverride } from './fx.js';
+import { isHidden } from './inv.js';
 
 export const catalog = () => CATALOG;
 export function money(cur) {
@@ -44,7 +45,7 @@ export function quote({ region, cur, lines, door = false, bus = false, open = ['
   let sub = 0, usd = 0, kg = 0, n = 0; const items = [];
   for (const l of lines) {
     const id = str(l && l.id, 60, { req: true, name: 'item' }), p = CATALOG.products[id];
-    if (!p || !p.r.includes(region) || !open.includes(p.hub)) fail(400, 'item_unavailable', id);
+    if (!p || !p.r.includes(region) || !open.includes(p.hub) || isHidden(id)) fail(400, 'item_unavailable', id);
     const qty = Math.floor(+l.qty); if (!(qty >= 1 && qty <= 99)) fail(400, 'bad_qty');
     let size = l.size == null || l.size === '' ? null : str(l.size, 20);
     if (p.sizes) { if (!p.sizes.includes(size)) fail(400, 'pick_a_size', id); } else size = null;

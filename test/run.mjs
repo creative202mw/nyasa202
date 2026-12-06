@@ -395,6 +395,29 @@ await step('lira rate: set by hand or kept at the best USD buying rate; Turkey p
   const back = ok(await call('POST', '/api/team/fx', { rates: { TRY: null }, confirm: true }, T), 'reset'); assert.equal(back.rates.TRY.set, false); assert.equal(qMW().usd, m0.usd, 'back to catalog prices');
   delete env.ALLRATES_API_KEY;
 });
+await step('smart inventory: anonymous counts in, keep/swap/bring-in out, hide items without a rebuild', async () => {
+  const T = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
+  const ids = Object.entries(CAT.products).filter(([, p]) => p.hub === 'TR' && p.r.includes('MW') && !p.sizes).map(([id]) => id), [A, B, Cc] = ids;
+  const beacon = (data, origin = SITE) => worker.fetch(new Request(SITE + '/api/t', { method: 'POST', headers: { origin, 'content-type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': '9.9.9.9' }, body: JSON.stringify(data) }), env, { waitUntil() {} });
+  assert.equal((await beacon({ p: { [A]: [1, 1] } }, 'https://evil.example')).status, 403, 'other sites cannot post counts');
+  for (let i = 0; i < 4; i++) assert.equal((await beacon({ reg: 'MW', p: { [A]: [1, 50, 1, 1, 0], [B]: [1, 1, 5, 0, 0], 'tr-made-up': [1, 1, 1, 1, 1] }, s: [['Red  Dress!', 0], ['call 0991 234 567', 1], ['abaya', 1], ['me@mail.com', 1]] })).status, 200);
+  const r = ok(await call('GET', '/api/team/products?days=30', undefined, T), 'report'), ra = r.rows.find(x => x.id === A), rb = r.rows.find(x => x.id === B);
+  assert.equal(ra.views, 20, 'views are capped per visit'); assert.equal(ra.imp, 4); assert.equal(rb.adds, 20); assert.equal(rb.verdict, 'bagged', 'bagged but never bought');
+  assert.ok(!r.rows.find(x => x.id === 'tr-made-up'), 'unknown items ignored');
+  assert.deepEqual(r.searches.map(x => x.q).sort(), ['abaya', 'red dress'], 'phone numbers and emails never stored'); assert.equal(r.searches.find(x => x.q === 'abaya').zero, true, 'searches with no results are flagged');
+  assert.ok(r.cats.length && r.cats.every(c => typeof c.gap === 'number')); assert.ok(r.live > 50);
+  // hide one: gone from the shop list, refused at checkout, back when shown again
+  err(await call('POST', '/api/team/products/hide', { ids: [Cc] }, S2), 403, 'not_allowed', 'staff cannot hide items');
+  ok(await call('POST', '/api/team/products/hide', { ids: [Cc] }, T), 'hide');
+  assert.ok((await (await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil() {} })).text()).includes(`"${Cc}"`), 'shop told which items are hidden');
+  err(await call('POST', '/api/orders', { ...base, lines: [{ id: Cc, qty: 1 }], key: 'inv-hidden-1' }), 400, 'item_unavailable', 'hidden items cannot be ordered');
+  const r2 = ok(await call('GET', '/api/team/products', undefined, T), 'r2'); assert.equal(r2.rows.find(x => x.id === Cc).verdict, 'hidden'); assert.equal(r2.live, r.live - 1);
+  ok(await call('POST', '/api/team/products/hide', { ids: [Cc], hide: false }, T), 'show');
+  // a cap on how many items run at once: the report says how many are over and which to rotate out first
+  ok(await call('POST', '/api/team/products/cap', { cap: 10 }, T), 'cap'); const r3 = ok(await call('GET', '/api/team/products', undefined, T), 'r3');
+  assert.equal(r3.over, r3.live - 10); assert.ok(r3.swapOrder.length >= 1 && !r3.swapOrder.includes(A) || r3.rows.find(x => x.id === A).verdict !== 'star');
+  ok(await call('POST', '/api/team/products/cap', { cap: 0 }, T), 'no cap');
+});
 await step('team hub: profiles and roles, comments with @mentions, claims, attention, activity, insights', async () => {
   const O = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
   const w = ok(await call('GET', '/api/team/whoami?page=today', undefined, O), 'whoami'); assert.equal(w.me.role, 'owner'); assert.ok(w.team.length >= 2); assert.equal(w.me.online, true);

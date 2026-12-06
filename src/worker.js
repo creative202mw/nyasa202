@@ -20,6 +20,7 @@ async function liraAlert(env, r) {
   }
 }
 import * as T2 from './team2.js';
+import * as INV from './inv.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
 import { catalog, pickupName, openHubs } from './pricing.js';
@@ -37,6 +38,8 @@ async function api(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''), m = req.method;
   if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && p !== '/api/unsub' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
+  // anonymous shopper signals for smart inventory (sent with sendBeacon as text)
+  if (p === '/api/t' && m === 'POST') { if (!env.DB) return json({ ok: true }); return json(await INV.ingest(env, req, await req.text())); }
   if (p === '/api/fx' && m === 'GET') return json(publicFx(), 200, { 'cache-control': 'no-store' });
   if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICES_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
@@ -166,6 +169,14 @@ async function api(req, env, url) {
       else await liraAlert(env, check);
       return json({ ...(await getFx(env)), check });
     }
+    if (q === 'products' && m === 'GET') return json(await INV.report(env, url));
+    if (q === 'products/hide' && m === 'POST') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const b = await body(req), r = await INV.setHidden(env, who, b.ids, b.hide !== false);
+      await log(env, who, b.hide !== false ? 'inv.hide' : 'inv.show', r.changed.length === 1 ? r.changed[0] : null, { ids: r.changed });
+      return json(r);
+    }
+    if (q === 'products/cap' && m === 'POST') { await T2.requireRole(env, who, ['owner', 'manager']); const r = await INV.setCap(env, who, (await body(req)).cap); await log(env, who, 'inv.cap', null, r); return json(r); }
     if (q === 'whoami' && m === 'GET') return json({ email: who, ...(await T2.heartbeat(env, who, url.searchParams.get('page'))) });
     if (q === 'people' && m === 'GET') return json(await T2.heartbeat(env, who, url.searchParams.get('page')));
     if (q === 'me' && m === 'POST') return json(await T2.saveProfile(env, who, await body(req)));
@@ -195,7 +206,7 @@ export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(en
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') await loadFx(env).catch(() => {});
+    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }
       catch (e) {
@@ -205,11 +216,11 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {
     await loadFx(env).catch(() => {});
-    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e))]));
+    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {})]));
   }
 };

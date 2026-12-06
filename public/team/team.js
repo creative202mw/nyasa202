@@ -16,7 +16,7 @@
   const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'PayTR merchant ID, key and salt'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Charge in GBP/EUR/USD', 'Optional: PAYTR_FX=1'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytrFx'];
   const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['requests', 'Requests', 'sparkle', 'r'], ['customers', 'Customers', 'user', 'c']]],
-    ['Grow', [['insights', 'Insights', 'trend', 'i'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
+    ['Grow', [['insights', 'Insights', 'trend', 'i'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
     ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['team', 'Team & setup', 'gear', 's']]]];
   const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
   const TAB = Object.fromEntries(TABS.map(t => [t[0], t]));
@@ -421,6 +421,79 @@
     catch (e) { if (e.code === 'big_change' && !confirm) { el.dataset.sure = 1; el.innerHTML = 'That’s a big jump. Tap again to save'; setTimeout(() => { if (el.isConnected) { el.innerHTML = `${I('check')}Save and update the shop`; delete el.dataset.sure; } }, 4000); return; } toast(ERRS[e.code] || 'Couldn’t save: ' + (e.detail || e.code), true); }
   }
 
+  /* ---------- Products: keep, swap, bring in ---------- */
+  const VD = { star: ['star', 'Star', 'good'], rising: ['trend', 'Rising', 'good'], price: ['tag', 'Check price', 'warn'], bagged: ['bag', 'Bagged, not bought', 'warn'], swap: ['refresh', 'Swap out', 'bad'], keep: ['check', 'Keep', ''], learning: ['clock', 'Learning', 'dim'], hidden: ['eye', 'Hidden', 'dim'] };
+  const CATN = c => ({ women: 'Women', men: 'Men', kids: 'Kids', shoes: 'Shoes & bags', home: 'Home', beauty: 'Beauty', acc: 'Accessories', modest: 'Modest', sport: 'Sport' }[c] || (c ? c[0].toUpperCase() + c.slice(1) : 'Other'));
+  const pc = (v, d = 0) => v == null ? '—' : (v * 100).toFixed(d) + '%';
+  const trendTag = (a, b) => { if (!a && !b) return '<span class="muted">—</span>'; if (!b) return '<span class="delta up">new</span>'; const p = Math.round((a - b) / b * 100); return `<span class="delta ${p > 0 ? 'up' : p < 0 ? 'down' : ''}">${p > 0 ? '+' : ''}${p}%</span>`; };
+  const PN = () => matchMedia('(max-width: 820px)').matches ? 15 : 40;
+  S.pv = { f: 'all', sort: 'score', q: '', n: PN(), sel: new Set() };
+  function prodRows(d) {
+    const v = S.pv, q = v.q.trim().toLowerCase();
+    let rows = d.rows.filter(r => r.open || r.hidden);
+    if (v.f !== 'all') rows = rows.filter(r => r.verdict === v.f);
+    if (q) rows = rows.filter(r => (r.n + ' ' + r.id + ' ' + r.cat).toLowerCase().includes(q));
+    const k = { score: (a, b) => b.score - a.score, views: (a, b) => b.views - a.views, adds: (a, b) => b.adds - a.adds, units: (a, b) => b.units - a.units || b.usd - a.usd, least: (a, b) => (b.enough - a.enough) || a.score - b.score, seen: (a, b) => b.imp - a.imp }[v.sort];
+    return rows.sort(k);
+  }
+  function prodTable(d) {
+    const v = S.pv, can = S.me && ['owner', 'manager'].includes(S.me.role), rows = prodRows(d), shown = rows.slice(0, v.n);
+    const body = shown.map((r, i) => { const [ic, lb, tone] = VD[r.verdict]; return `<tr class="${r.hidden ? 'hid' : ''}" style="--i:${Math.min(i, 14)}">
+      ${can ? `<td data-l=""><input type="checkbox" class="psel" data-v="${esc(r.id)}" ${v.sel.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.n)}"></td>` : ''}
+      <td data-l="Item"><span class="pitem">${thumbs([r.id], 1)}<span><b>${esc(r.n)}</b><small>${esc(CATN(r.cat))} · ${esc(r.hub)}${r.regions && r.regions.length === 1 ? ' · ' + esc(r.regions[0]) + ' only' : ''}</small></span></span></td>
+      <td data-l="Seen" class="num">${num(r.imp)}</td><td data-l="Opened" class="num">${num(r.views)}<small>${pc(r.ctr)}</small></td><td data-l="Saved" class="num">${num(r.saves + r.tries)}</td>
+      <td data-l="Bagged" class="num">${num(r.adds)}<small>${pc(r.atc)}</small></td><td data-l="Sold" class="num">${r.units ? `<b>${r.units}</b><small>${usd(r.usd)}</small>` : '<span class="muted">0</span>'}</td>
+      <td data-l="Trend">${trendTag(r.views, r.prevViews)}</td>
+      <td data-l="Verdict"><span class="vd ${tone}" title="${esc(d.verdicts[r.verdict])}">${I(ic)}${lb}</span></td>
+      <td data-l="">${can ? `<button class="btn sm ghost" data-act="phide" data-v="${esc(r.id)}" data-hide="${r.hidden ? 0 : 1}">${r.hidden ? 'Show' : 'Hide'}</button>` : ''}<a class="btn sm ghost ic" href="/#p-${encodeURIComponent(r.id)}" target="_blank" rel="noopener" aria-label="Open in the shop">${I('eye')}</a></td></tr>`; }).join('');
+    return `<div class="tw"><table class="t ptable"><thead><tr>${can ? '<th></th>' : ''}<th>Item</th><th class="num">Seen</th><th class="num">Opened</th><th class="num">Saved</th><th class="num">Bagged</th><th class="num">Sold</th><th>Trend</th><th>Verdict</th><th></th></tr></thead><tbody class="stg">${body || `<tr><td colspan="10"><div class="empty" style="border:0">${I('search')}<b>Nothing here</b><span>Try another filter.</span></div></td></tr>`}</tbody></table></div>
+      ${rows.length > shown.length ? `<div class="line" style="justify-content:center;margin-top:12px"><button class="btn sm" data-act="pmore">Show ${Math.min(PN(), rows.length - shown.length)} more of ${rows.length - shown.length}</button></div>` : ''}`;
+  }
+  function selBar() { const n = S.pv.sel.size; const b = $('#psel'); if (!b) return; b.hidden = !n; b.querySelector('b').textContent = `${n} selected`; }
+  VIEWS.products = {
+    sk: 'cards',
+    load: async () => api('GET', `products?days=${S.pdays || 30}&reg=${S.preg || ''}`),
+    render: d => {
+      const can = S.me && ['owner', 'manager'].includes(S.me.role), t = d.totals, cnt = {}; d.rows.filter(r => r.open || r.hidden).forEach(r => { cnt[r.verdict] = (cnt[r.verdict] || 0) + 1; });
+      const capP = d.cap ? Math.min(1, d.live / d.cap) : 0, byId = Object.fromEntries(d.rows.map(r => [r.id, r]));
+      const rot = d.swapOrder.slice(0, Math.max(d.over, 6)).map(id => byId[id]).filter(Boolean);
+      const catMax = Math.max(0.01, ...d.cats.map(c => Math.max(c.demand, c.range)));
+      const zero = d.searches.filter(x => x.zero).slice(0, 12), top = d.searches.slice(0, 12), qMax = Math.max(1, ...d.searches.map(x => x.n));
+      const nodata = !t.imp && !t.views && !t.units;
+      return `<div class="ph"><div><span class="eyebrow">Products</span><h1>Keep, swap, bring in</h1><p class="sub">From anonymous shopper signals: seen in a list, opened, saved or tried on, bagged and bought. Hiding an item takes it out of the shop at once, no rebuild.</p></div>
+        <div class="line"><div class="seg">${[['', 'All'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']].map(([k, l]) => `<button data-act="preg" data-v="${k}" aria-pressed="${(S.preg || '') === k}">${l}</button>`).join('')}</div><div class="seg">${[7, 30, 90].map(n => `<button data-act="pdays" data-v="${n}" aria-pressed="${(S.pdays || 30) === n}">${n}d</button>`).join('')}</div></div></div>
+      ${nodata ? `<div class="note" style="margin-bottom:16px">${I('info')}<span><b>Collecting signals.</b> Counts start the moment this version is live. Give it a week of visits before acting on Swap out.</span></div>` : ''}
+      <div class="kpis stg"><div class="kpi" style="--i:0"><small>Items live</small><b>${num(d.live)}${d.cap ? `<span class="of"> / ${num(d.cap)}</span>` : ''}</b>${d.over ? `<span class="delta down">${d.over} over limit</span>` : d.cap ? `<span class="delta">${num(d.cap - d.live)} free</span>` : `<span class="delta">${d.hidden.length} hidden</span>`}</div>
+        <div class="kpi" style="--i:1"><small>Items opened</small><b>${num(t.views)}</b>${deltaTag(t.views, t.prevViews)}</div>
+        <div class="kpi" style="--i:2"><small>Bag adds</small><b>${num(t.adds)}</b><span class="delta">${pc(t.views ? t.adds / t.views : null, 1)} of opens</span></div>
+        <div class="kpi" style="--i:3"><small>Searches with no result</small><b>${num(t.zero)}</b><span class="delta">${pc(t.searches ? t.zero / t.searches : null)} of ${num(t.searches)}</span></div></div>
+      <div class="cols" style="margin-bottom:18px"><section class="card"><h2>${I('grid')}Room in the shop ${d.cap ? `<span class="tag">limit ${num(d.cap)}</span>` : ''}</h2>
+          <div class="capbar ${d.over ? 'over' : ''}"><i style="width:${(capP * 100).toFixed(1)}%"></i></div>
+          <p class="muted small" style="margin:8px 0 12px">${d.cap ? (d.over ? `<b>${d.over} over your limit.</b> Hide the weakest first; they are listed below.` : `${num(d.live)} of ${num(d.cap)} places used. ${num(d.cap - d.live)} free for new items.`) : 'No limit set. If your plan caps how many items can run at once, set it and the hub keeps you under it.'}</p>
+          ${can ? `<div class="line"><span class="fxin sm" style="width:130px"><input id="pcap" inputmode="numeric" value="${d.cap || ''}" placeholder="No limit"></span><button class="btn sm" data-act="pcap">Save limit</button></div>` : ''}
+          ${rot.length ? `<h3 class="grp" style="margin:16px 0 8px">${I('refresh')}First to rotate out</h3><div class="rot">${rot.map(r => `<span class="rotc" title="${esc(d.verdicts[r.verdict])}">${thumbs([r.id], 1)}<small>${esc(r.n)}</small></span>`).join('')}</div>${can ? `<button class="btn sm" style="margin-top:12px" data-act="phideall" data-v="${esc(rot.slice(0, Math.max(d.over, 1)).map(r => r.id).join(','))}">${I('eye')}Hide ${d.over > 1 ? 'these ' + d.over : 'the first one'}</button>` : ''}` : ''}</section>
+        <section class="card"><h2>${I('sparkle')}Bring in more</h2>
+          ${d.cats.length ? `<div class="legend"><span><i class="lg a"></i>Share of interest</span><span><i class="lg b"></i>Share of items</span></div><div class="cdem">${d.cats.slice(0, 9).map(c => `<div class="crow"><span class="cn">${esc(CATN(c.cat))}<small>${c.products} items</small></span><span class="cb"><i class="a" style="width:${(c.demand / catMax * 100).toFixed(1)}%" title="${pc(c.demand)} of interest"></i><i class="b" style="width:${(c.range / catMax * 100).toFixed(1)}%" title="${pc(c.range)} of items"></i></span><span class="cg">${c.gap > 0.04 ? '<span class="vd good">Add more</span>' : c.gap < -0.06 ? '<span class="vd dim">Plenty</span>' : ''}</span></div>`).join('')}</div>` : '<p class="muted small">No data yet.</p>'}
+          <p class="muted small" style="margin:10px 0 0">When a category’s interest is well ahead of its share of items, shoppers want more choice there.</p></section></div>
+      <div class="cols" style="margin-bottom:18px"><section class="card"><h2>${I('search')}Searched, not found <span class="tag">${zero.length}</span></h2>${zero.length ? `<div class="qlist">${zero.map(x => `<div class="qrow"><span>${esc(x.q)}${!x.prev ? ' <span class="tag on">new</span>' : ''}</span><i style="width:${(x.n / qMax * 100).toFixed(0)}%"></i><b>${x.n}</b></div>`).join('')}</div><p class="muted small" style="margin:10px 0 0">What people want and the shop doesn’t have. The best list of what to bring in next.</p>` : '<p class="muted small" style="margin:0">Nobody has come up empty yet.</p>'}</section>
+        <section class="card"><h2>${I('trend')}Top searches</h2>${top.length ? `<div class="qlist">${top.map(x => `<div class="qrow"><span>${esc(x.q)}</span><i style="width:${(x.n / qMax * 100).toFixed(0)}%"></i><b>${x.n}</b>${trendTag(x.n, x.prev)}</div>`).join('')}</div>` : '<p class="muted small" style="margin:0">No searches yet.</p>'}
+          ${d.requests.length ? `<h3 class="grp" style="margin:16px 0 8px">${I('sparkle')}Find-it requests <button class="hlink btn ghost sm" data-act="tab" data-v="requests">All →</button></h3>${d.requests.slice(0, 5).map(r => `<p class="rq small"><b>${esc(r.text || 'Photo request')}</b> <span class="muted">· ${esc(r.region || '')} · ${ago(r.at)}</span></p>`).join('')}` : ''}</section></div>
+      <section class="card ptab"><h2>${I('tag')}Every item <span class="tag">${num(d.rows.filter(r => r.open || r.hidden).length)}</span></h2>
+        <div class="chips">${[['all', 'All'], ...Object.keys(VD).map(k => [k, VD[k][1]])].map(([k, l]) => `<button class="chip-f" data-act="pf" data-v="${k}" aria-pressed="${S.pv.f === k}">${l}${k !== 'all' ? ` <span>${cnt[k] || 0}</span>` : ''}</button>`).join('')}</div>
+        <div class="line pfil"><input class="in" id="pq" placeholder="Find an item" value="${esc(S.pv.q)}"><select class="in" id="psort" aria-label="Sort">${[['score', 'Most interest'], ['least', 'Least interest'], ['views', 'Most opened'], ['adds', 'Most bagged'], ['units', 'Best selling'], ['seen', 'Most seen']].map(([k, l]) => `<option value="${k}" ${S.pv.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div id="ptbl">${prodTable(d)}</div>
+        <p class="muted small" style="margin:12px 0 0">Seen: shown in a list. Opened: item page opened (% of seen). Saved: saved or tried on. Bagged: added to a bag (% of opened). Sold: paid orders. Trend: opens against the previous ${d.days} days.</p></section>
+      ${can ? `<div class="selbar" id="psel" hidden><b>0 selected</b><button class="btn sm" data-act="pbulk" data-v="1">${I('eye')}Hide</button><button class="btn sm" data-act="pbulk" data-v="0">Show</button><button class="btn sm ghost" data-act="pclear">Clear</button></div>` : ''}`;
+    }
+  };
+  async function prodSave(ids, hide, el) {
+    const r = await act(() => api('POST', 'products/hide', { ids, hide }), hide ? `${ids.length === 1 ? 'Hidden' : ids.length + ' items hidden'}. Gone from the shop now` : `${ids.length === 1 ? 'Back' : ids.length + ' items back'} in the shop`);
+    if (r) { S.pv.sel.clear(); delete S.cache.products; go('products', { force: true }); }
+  }
+  function ptRepaint() { const d = S.cache.products; if (!d) return; const w = $('#ptbl'); if (w) w.innerHTML = prodTable(d); document.querySelectorAll('[data-act=pf]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.pv.f)); selBar(); }
+  document.addEventListener('input', e => { if (e.target.id === 'pq') { S.pv.q = e.target.value; S.pv.n = PN(); ptRepaint(); } });
+  document.addEventListener('change', e => { if (e.target.id === 'psort') { S.pv.sort = e.target.value; ptRepaint(); } if (e.target.classList && e.target.classList.contains('psel')) { e.target.checked ? S.pv.sel.add(e.target.dataset.v) : S.pv.sel.delete(e.target.dataset.v); selBar(); } });
+
   /* ---------- Store updates ---------- */
   const INTL = { women: 'Women', men: 'Men', kids: 'Kids', shoes: 'Shoes', home: 'Home', beauty: 'Beauty', bags: 'Bags', deals: 'Deals', events: 'Events' };
   VIEWS.updates = {
@@ -468,7 +541,7 @@
   };
 
   /* ---------- Activity ---------- */
-  const EVT = { 'order.created': ['box', '', 'placed an order'], 'payment.paid': ['card', 'pay', 'payment received'], 'team.order_update': ['pen', 'team', 'updated the order'], 'team.request': ['sparkle', 'team', 'updated a request'], 'team.new_link': ['link', 'team', 'made a payment link'], 'fx.set': ['swap', 'team', 'changed the rates'], 'fx.auto': ['refresh', 'team', 'moved the lira rate to the best buyer'], 'fx.lira': ['swap', 'team', 'changed lira auto settings'], 'comment.added': ['msg', 'team', 'wrote a note'], 'claim.on': ['flag', 'team', 'picked this up'], 'claim.off': ['flag', 'team', 'let this go'], 'campaign.sent': ['mega', 'team', 'sent a store update'], 'team.role': ['users', 'team', 'changed a role'], 'customer.created': ['user', '', 'joined'], 'consent.updates': ['mail', '', 'changed their update settings'], 'consent.unsubscribed': ['mail', 'warn', 'unsubscribed'], 'paychangu.failed': ['alert', 'warn', 'mobile money link failed'], 'order.cancelled': ['x', 'warn', 'order cancelled'], 'return.requested': ['refresh', '', 'asked for a return'], 'request.created': ['sparkle', '', 'asked us to find something'] };
+  const EVT = { 'order.created': ['box', '', 'placed an order'], 'payment.paid': ['card', 'pay', 'payment received'], 'team.order_update': ['pen', 'team', 'updated the order'], 'team.request': ['sparkle', 'team', 'updated a request'], 'team.new_link': ['link', 'team', 'made a payment link'], 'fx.set': ['swap', 'team', 'changed the rates'], 'inv.hide': ['eye', 'team', 'hid items from the shop'], 'inv.show': ['eye', 'team', 'put items back in the shop'], 'inv.cap': ['grid', 'team', 'changed the item limit'], 'fx.auto': ['refresh', 'team', 'moved the lira rate to the best buyer'], 'fx.lira': ['swap', 'team', 'changed lira auto settings'], 'comment.added': ['msg', 'team', 'wrote a note'], 'claim.on': ['flag', 'team', 'picked this up'], 'claim.off': ['flag', 'team', 'let this go'], 'campaign.sent': ['mega', 'team', 'sent a store update'], 'team.role': ['users', 'team', 'changed a role'], 'customer.created': ['user', '', 'joined'], 'consent.updates': ['mail', '', 'changed their update settings'], 'consent.unsubscribed': ['mail', 'warn', 'unsubscribed'], 'paychangu.failed': ['alert', 'warn', 'mobile money link failed'], 'order.cancelled': ['x', 'warn', 'order cancelled'], 'return.requested': ['refresh', '', 'asked for a return'], 'request.created': ['sparkle', '', 'asked us to find something'] };
   VIEWS.activity = {
     load: async () => api('GET', 'activity' + (S.aw ? '?who=' + encodeURIComponent(S.aw) : '')),
     render: ({ events }) => {
@@ -516,7 +589,7 @@
   /* ---------- command palette ---------- */
   let PAL = [], palSel = 0, palT;
   const CMDS = () => [...TABS.map(t => ({ g: 'Go to', ic: t[2], t: t[1], k: 'g ' + t[3], run: () => go(t[0]) })),
-    { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'refresh', t: 'Check the best lira rate now', run: () => go('rates').then(() => liraPost(null, null, 'fx/lira/check')) }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
+    { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'refresh', t: 'Check the best lira rate now', run: () => go('rates').then(() => liraPost(null, null, 'fx/lira/check')) }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'tag', t: 'What to keep, swap or bring in', run: () => go('products') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
     { g: 'Do', ic: 'user', t: 'Edit my profile', run: openProfile }, { g: 'Do', ic: 'moon', t: 'Switch light / dark', run: toggleTheme }, { g: 'Do', ic: 'box', t: 'Orders waiting for payment', run: () => { S.filter = 'awaiting_payment'; S.q = ''; go('orders', { force: true }); } }];
   function openPal() { $('#pal').hidden = false; const q = $('#palq'); q.value = ''; drawPal(''); setTimeout(() => q.focus(), 10); }
   function closePal() { $('#pal').hidden = true; $('#palq').blur(); main.focus({ preventScroll: true }); }
@@ -581,6 +654,15 @@
     if (a === 'fxsave') { const n = +String($('#fxmwk').value).replace(/[^\d.]/g, ''); if (!(n > 0)) { toast('Type the kwacha per dollar', true); return; } await fxSave({ MWK: n }, el, !!el.dataset.sure); }
     if (a === 'fxreset') { if (!sure(el, 'Tap again to go back to the catalog rate')) return; await fxSave({ MWK: null }, el, true); }
     if (a === 'fxone') await fxSave({ [v]: null }, el, true);
+    if (a === 'pdays') { S.pdays = +v; delete S.cache.products; go('products', { force: true }); }
+    if (a === 'preg') { S.preg = v; delete S.cache.products; go('products', { force: true }); }
+    if (a === 'pf') { S.pv.f = v; S.pv.n = PN(); ptRepaint(); }
+    if (a === 'pmore') { S.pv.n += PN(); ptRepaint(); }
+    if (a === 'pclear') { S.pv.sel.clear(); ptRepaint(); }
+    if (a === 'phide') { el.disabled = true; await prodSave([v], el.dataset.hide === '1', el); }
+    if (a === 'phideall') { if (!sure(el, 'Tap again to hide them')) return; await prodSave(v.split(','), true, el); }
+    if (a === 'pbulk') { const ids = [...S.pv.sel]; if (!ids.length) return; if (v === '1' && !sure(el, `Hide ${ids.length}? Tap again`)) return; await prodSave(ids, v === '1', el); }
+    if (a === 'pcap') { const n = Math.floor(+String($('#pcap').value).replace(/[^\d]/g, '') || 0); const r = await act(() => api('POST', 'products/cap', { cap: n }), n ? `Limit set to ${num(n)} items` : 'No limit'); if (r) { delete S.cache.products; go('products', { force: true }); } }
     if (a === 'lmode') { const on = v === 'auto'; if (on === !!(S.fx.lira && S.fx.lira.on)) return; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); await liraPost(on ? { on } : { on }, on ? 'Auto is on' : 'Auto is off. The rate stays where it is until you change it'); }
     if (a === 'lmargin') { const n = +String($('#lmargin').value).replace(',', '.'); if (!(n >= -3 && n <= 10)) { toast('Margin between 0 and 10%', true); return; } await liraPost({ margin: n, check: true }, 'Margin saved'); }
     if (a === 'lcheck') { el.disabled = true; el.classList.add('busy'); await liraPost(null, null, 'fx/lira/check'); if (el.isConnected) { el.disabled = false; el.classList.remove('busy'); } }
