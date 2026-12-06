@@ -1,31 +1,45 @@
-/* Nyasa202 team dashboard. Every call goes to /api/team, which checks the Cloudflare Access login again on the server. */
+/* Nyasa202 Team Hub. Every call goes to /api/team, which checks the Cloudflare Access login on the server. */
 (function () {
   'use strict';
   const $ = s => document.querySelector(s), main = $('#main');
-  const IC = {"home":"M4 11l8-7 8 7v9h-5v-6H9v6H4z","bag":"M6 7h12l1 13H5zM9 7V6a3 3 0 0 1 6 0v1","box":"M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9","gift":"M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.2-2.6-4.6-3.6-5.2-1.6C6.2 7.4 9.4 7 12 7zM12 7c1.2-2.6 4.6-3.6 5.2-1.6.6 2-2.6 1.6-5.2 1.6z","refresh":"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7","user":"M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c1-4 4.5-6 8-6s7 2 8 6","bell":"M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0","check":"M5 12.5l4.5 4.5L19 7.5","x":"M6 6l12 12M18 6L6 18","copy":"M9 9h10v10H9zM5 15V5h10","wa":"M4 20l1.2-3.6A8 8 0 1 1 8.4 19zM9 9.2c0 3 2.6 5.6 5.8 5.8l1.2-1.4-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z","phone":"M7 2.5h10a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V4A1.5 1.5 0 0 1 7 2.5zM11 18h2","link":"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7","card":"M3 6h18v12H3zM3 10h18M7 15h4","truck":"M2 6h12v10H2zM14 9.5h4.5L22 13v3h-8M5 17.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0M15.5 17.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0","plane":"M2 13l8-1 5-8h3l-3 8 5 .5 2-2.5h2l-1 4 1 4h-2l-2-2.5-5 .5 3 8h-3l-5-8-8-1z","sparkle":"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z","chart":"M4 20V11M10 20V5M16 20v-7M3 20h18","clock":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2","search":"M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.5 16.5L21 21","pin":"M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0","info":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h.01","lock":"M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3","right":"M9 6l6 6-6 6","left":"M15 6l-6 6 6 6","trash":"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13","eye":"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0","tag":"M3 12V4h8l10 10-8 8zM7 8h.01","wallet":"M3 7h16v12H3zM3 7l12-3v3M15 13h4","globe":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c3 3.4 3 14.6 0 18M12 3c-3 3.4-3 14.6 0 18","star":"M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z","shield":"M12 3l8 3v6c0 4.6-3.4 8.1-8 9-4.6-.9-8-4.4-8-9V6zM8.5 12l2.5 2.5 4.5-5","send":"M3 11l18-8-8 18-2-8zM11 13l10-10","grid":"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z","camera":"M4 8h3l2-3h6l2 3h3v11H4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0"};
+  const IC = {"home":"M4 11l8-7 8 7v9h-5v-6H9v6H4z","bag":"M6 7h12l1 13H5zM9 7V6a3 3 0 0 1 6 0v1","box":"M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9","gift":"M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.2-2.6-4.6-3.6-5.2-1.6C6.2 7.4 9.4 7 12 7zM12 7c1.2-2.6 4.6-3.6 5.2-1.6.6 2-2.6 1.6-5.2 1.6z","refresh":"M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7","user":"M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c1-4 4.5-6 8-6s7 2 8 6","bell":"M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0","check":"M5 12.5l4.5 4.5L19 7.5","x":"M6 6l12 12M18 6L6 18","copy":"M9 9h10v10H9zM5 15V5h10","wa":"M4 20l1.2-3.6A8 8 0 1 1 8.4 19zM9 9.2c0 3 2.6 5.6 5.8 5.8l1.2-1.4-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z","phone":"M7 2.5h10a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V4A1.5 1.5 0 0 1 7 2.5zM11 18h2","link":"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7","card":"M3 6h18v12H3zM3 10h18M7 15h4","truck":"M2 6h12v10H2zM14 9.5h4.5L22 13v3h-8M5 17.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0M15.5 17.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0","plane":"M2 13l8-1 5-8h3l-3 8 5 .5 2-2.5h2l-1 4 1 4h-2l-2-2.5-5 .5 3 8h-3l-5-8-8-1z","sparkle":"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z","chart":"M4 20V11M10 20V5M16 20v-7M3 20h18","clock":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2","search":"M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16.5 16.5L21 21","pin":"M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0","info":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h.01","lock":"M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3","right":"M9 6l6 6-6 6","left":"M15 6l-6 6 6 6","trash":"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13","eye":"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0","tag":"M3 12V4h8l10 10-8 8zM7 8h.01","wallet":"M3 7h16v12H3zM3 7l12-3v3M15 13h4","globe":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c3 3.4 3 14.6 0 18M12 3c-3 3.4-3 14.6 0 18","star":"M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z","shield":"M12 3l8 3v6c0 4.6-3.4 8.1-8 9-4.6-.9-8-4.4-8-9V6zM8.5 12l2.5 2.5 4.5-5","send":"M3 11l18-8-8 18-2-8zM11 13l10-10","grid":"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z","camera":"M4 8h3l2-3h6l2 3h3v11H4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0","users":"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75","pulse":"M3 12h4l3-8 4 16 3-8h4","mega":"M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a3 3 0 0 1 0 6M18 6a7 7 0 0 1 0 12","gear":"M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z","msg":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z","moon":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z","sun":"M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4","trend":"M23 6l-9.5 9.5-5-5L1 18M17 6h6v6","swap":"M7 16V4M3 8l4-4 4 4M17 8v12M21 16l-4 4-4-4","pen":"M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z","plus":"M12 5v14M5 12h14","cmd":"M18 3a3 3 0 0 0-3 3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 0 0 0-6z","logout":"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9","upload":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12","flag":"M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7","alert":"M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01","mail":"M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6","heart":"M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"};
   const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n] || IC.info}"/></svg>`;
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeUrl = u => /^https:\/\//.test(String(u || '')) ? String(u) : '';
+  const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? String(u) : '';
   const PHOTOS = new Set(window.NY_PHOTOS || []);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ST = ['awaiting_payment', 'awaiting_ok', 'paid', 'bought', 'checked', 'on_the_way', 'ready', 'collected', 'cancelled'];
   const FLOW = [['paid', 'Paid'], ['bought', 'Bought'], ['checked', 'Checked'], ['on_the_way', 'On the way'], ['ready', 'Arrived'], ['collected', 'With them']];
   const LBL = { awaiting_payment: 'Waiting for payment', awaiting_ok: 'Waiting for sender', paid: 'Paid · to buy', bought: 'Bought', checked: 'Checked', on_the_way: 'On the way', ready: 'Arrived in city', collected: 'With the customer', cancelled: 'Cancelled' };
   const NEXT = { paid: ['bought', 'Mark bought'], bought: ['checked', 'Mark checked and photographed'], checked: ['on_the_way', 'Mark on the way'], on_the_way: ['ready', 'Mark arrived in the city'], ready: ['collected', 'Mark collected or delivered'] };
-  const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['PayTR card links', 'PAYTR_MERCHANT_ID, _KEY and _SALT'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and 3 templates'], paychangu: ['Kwacha payments', 'Optional: PAYCHANGU_SECRET_KEY'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Charge in GBP/EUR/USD', 'Optional: PAYTR_FX=1 once PayTR allows it'] };
+  const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'PayTR merchant ID, key and salt'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Charge in GBP/EUR/USD', 'Optional: PAYTR_FX=1'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytrFx'];
-  const TABS = [['today', 'Today', 'home'], ['orders', 'Orders', 'box'], ['buy', 'Buy list', 'bag'], ['requests', 'Requests', 'sparkle'], ['bags', 'Gift bags', 'gift'], ['returns', 'Returns', 'refresh'], ['customers', 'Customers', 'user']];
+  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['requests', 'Requests', 'sparkle', 'r'], ['customers', 'Customers', 'user', 'c']]],
+    ['Grow', [['insights', 'Insights', 'trend', 'i'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
+    ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['team', 'Team & setup', 'gear', 's']]]];
+  const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
+  const TAB = Object.fromEntries(TABS.map(t => [t[0], t]));
   const tz = { timeZone: 'Europe/Istanbul' };
   const dt = t => t ? new Date(t).toLocaleString('en-GB', { ...tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  const ago = t => { const m = (Date.now() - t) / 6e4; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+  const day = t => new Date(t).toLocaleDateString('en-GB', { ...tz, weekday: 'long', day: 'numeric', month: 'long' });
+  const ago = t => { if (!t) return ''; const m = (Date.now() - t) / 6e4; return m < 1 ? 'just now' : m < 60 ? Math.round(m) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   const wa = (phone, text) => { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 8 ? `https://wa.me/${d}?text=${encodeURIComponent(text)}` : ''; };
   const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const usd = (v, d = 0) => '$' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const num = (v, d = 0) => Number(v || 0).toLocaleString('en-GB', { maximumFractionDigits: d });
   const thumbs = (ids, n = 3) => `<span class="ths">${(ids.length ? ids : ['']).slice(0, n).map(id => `<span>${PHOTOS.has(id) ? `<img src="/img/p/${esc(id)}-1.webp" alt="" loading="lazy">` : I('bag')}</span>`).join('')}</span>`;
   const pill = (s, txt) => `<span class="st ${esc(s)}">${esc(txt || LBL[s] || s)}</span>`;
   const MARK = (acc, ink) => { let r = ''; for (let a = 196; a <= 344; a += 21.14) { const x = a * Math.PI / 180; r += `<line x1="${(20 + Math.cos(x) * 11.5).toFixed(1)}" y1="${(21 + Math.sin(x) * 11.5).toFixed(1)}" x2="${(20 + Math.cos(x) * 16).toFixed(1)}" y2="${(21 + Math.sin(x) * 16).toFixed(1)}"/>`; } return `<svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="${acc}" stroke-width="2.3" stroke-linecap="round">${r}</g><path d="M11.5 21a8.5 8.5 0 0 1 17 0z" fill="${acc}"/><path d="M4 26.5c3-2.2 5.6-2.2 8.6 0s5.6 2.2 8.6 0 5.6-2.2 8.6 0 3.3 1.6 6.2 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M9 32c2.5-1.8 4.8-1.8 7.3 0s4.8 1.8 7.3 0 4.8-1.8 7.3 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/></svg>`; };
-  $('#mark').innerHTML = $('#mark2').innerHTML = MARK('#FFC978', '#FFFFFF');
-  let S = { tab: 'today', sum: null, orders: null, filter: '', q: '', who: '', open: null };
-  try { const t = sessionStorage.getItem('nyteam:tab'); if (TABS.some(x => x[0] === t)) S.tab = t; } catch (e) {}
+  $('#mark').innerHTML = MARK('#FFC978', '#FFFFFF');
+
+  let S = { tab: 'today', sum: null, me: null, team: [], notes: [], unread: 0, cache: {}, filter: '', q: '', open: null, drawerKind: null, att: null, fx: null };
+  try { const t = sessionStorage.getItem('nyteam:tab'); if (TAB[t]) S.tab = t; } catch (e) {}
+  const nameOf = email => { const p = S.team.find(x => x.email === email); return (p && p.name) || String(email || '').split('@')[0]; };
+  const person = email => S.team.find(x => x.email === email) || { email, name: '', accent: '#2350D8' };
+  const av = (p, cls = '', dot) => { p = typeof p === 'string' ? person(p) : (p || {}); const img = safeImg(p.photo), ini = esc((p.name || p.email || '?').trim()[0] || '?').toUpperCase(); return `<span class="av ${cls}${dot === false ? ' off' : ''}" style="--c:${esc(p.accent || '#2350D8')}" title="${esc(p.name || p.email || '')}">${img ? `<img src="${img}" alt="">` : ini}${dot != null ? '<i class="dot"></i>' : ''}</span>`; };
+  const custAv = (c, cls = '') => `<span class="av ${cls}" style="--c:#0E7C86">${esc(((c && (c.name || c.email)) || '?').trim()[0] || '?').toUpperCase()}</span>`;
 
   function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast on' + (bad ? ' bad' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = 'toast'; }, 2800); }
   async function api(method, path, data) {
@@ -41,177 +55,452 @@
     }
     return j;
   }
+  const ERRS = { payments_not_ready: 'That payment method isn’t set up yet', payment_link_failed: 'The payment company refused the link. Try again in a minute', paytr_links_only: 'Only paytr.com links', telegram_not_set_up: 'Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID first', not_allowed: 'Only the owner or a manager can do that', rate_out_of_range: 'That rate looks wrong', bad_photo: 'Use a JPG, PNG or WebP photo', bad_link: 'Links must start with https://', already_sent: 'That update was already sent', mail_failed: 'Email service refused it. Check RESEND_API_KEY' };
+  async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { if (e.code !== 'expired') toast(ERRS[e.code] || ('That didn’t work: ' + (e.detail || e.code || 'error')), true); } }
   function gate(code) {
+    bootDone();
     const msg = { not_on_team: 'Your email isn’t on the team list. Ask the owner to add it to TEAM_EMAILS.', team_access_not_configured: 'Team login isn’t set up yet. Add ACCESS_TEAM_DOMAIN and ACCESS_AUD to the worker settings.', offline: 'Can’t reach the server. Check your connection.' }[code];
-    main.innerHTML = `<div class="gate card"><span class="seal">${MARK('#FFC978', '#FFFFFF')}</span><h1 style="margin:6px 0 0">Team only</h1><p class="sub">${msg ? esc(msg) : 'Sign in with your team email to continue.'}</p>${msg ? '<button class="btn pri" data-act="reload">Try again</button>' : `<a class="btn pri" href="/api/team/login">${I('lock')}Sign in</a>`}</div>`;
+    main.innerHTML = `<div class="gate card"><span class="seal">${MARK('#FFC978', '#0E2A2D')}</span><h1 style="margin:6px 0 0">Team only</h1><p class="sub">${msg ? esc(msg) : 'Sign in with your team email to continue.'}</p>${msg ? '<button class="btn pri" data-act="reload">Try again</button>' : `<a class="btn pri" href="/api/team/login">${I('lock')}Sign in</a>`}</div>`;
   }
+
+  /* ---------- theme, opening animation ---------- */
+  const darkQ = matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const me = S.me || {}, t = me.theme === 'dark' || (me.theme !== 'light' && darkQ.matches) ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    const acc = /^#[0-9a-f]{6}$/i.test(me.accent || '') ? me.accent : '#2350D8';
+    document.documentElement.style.setProperty('--acc', t === 'dark' && acc === '#2350D8' ? '#6B8CF5' : acc);
+    document.documentElement.style.setProperty('--acc-soft', `color-mix(in oklab, ${acc} ${t === 'dark' ? 22 : 11}%, transparent)`);
+  }
+  darkQ.addEventListener && darkQ.addEventListener('change', applyTheme);
+  const bootAt = Date.now();
+  let booted = false;
+  function bootDone() { if (booted) return; booted = true; const b = $('#boot'); if (!b) return; setTimeout(() => { b.classList.add('gone'); setTimeout(() => b.remove(), 700); }, Math.max(0, (reduce ? 0 : 1500) - (Date.now() - bootAt))); }
+  setTimeout(() => { const m = $('#bootmsg'); if (m && !booted) m.textContent = 'Checking your team login'; }, 2600);
 
   /* ---------- navigation ---------- */
-  function counts() { const c = (S.sum && S.sum.counts) || {}; return { orders: (c.paid || 0) + (c.awaiting_payment || 0) + (c.awaiting_ok || 0), buy: c.paid || 0, requests: (S.sum && S.sum.newRequests) || 0, returns: (S.sum && S.sum.openReturns) || 0 }; }
+  function counts() { const c = (S.sum && S.sum.counts) || {}; return { orders: (c.paid || 0) + (c.awaiting_payment || 0) + (c.awaiting_ok || 0), buy: c.paid || 0, requests: (S.sum && S.sum.newRequests) || 0, returns: (S.sum && S.sum.openReturns) || 0, today: S.att ? S.att.filter(a => a.level === 'high').length : 0 }; }
   function drawNav() {
     const n = counts(), badge = k => n[k] ? `<span class="n">${n[k]}</span>` : '';
-    $('#nav').innerHTML = TABS.map(([k, l, ic]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${I(ic)}${l}${badge(k)}</button>`).join('');
-    const main5 = TABS.slice(0, 4), inMore = !main5.some(t => t[0] === S.tab), moreN = n.returns;
-    $('#tabbar').innerHTML = main5.map(([k, l, ic]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${I(ic)}${l.split(' ')[0]}${badge(k)}</button>`).join('') + `<button data-act="more" ${inMore ? 'aria-current="page"' : ''}>${I('grid')}More${moreN ? `<span class="n">${moreN}</span>` : ''}</button>`;
+    $('#nav').innerHTML = '<span class="pill" id="pill"></span>' + GROUPS.map(([g, l]) => `<h6>${g}</h6>` + l.map(([k, lbl, ic, key]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''} title="${lbl} (g then ${key})">${I(ic)}${lbl}${badge(k)}</button>`).join('')).join('');
+    movePill(true);
+    const main4 = ['today', 'orders', 'buy', 'requests'], inMore = !main4.includes(S.tab);
+    $('#tabbar').innerHTML = main4.map(k => { const [, l, ic] = TAB[k]; return `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${I(ic)}${l.split(' ')[0]}${badge(k)}</button>`; }).join('') + `<button data-act="more" ${inMore ? 'aria-current="page"' : ''}>${I('grid')}More${n.returns ? `<span class="n">${n.returns}</span>` : ''}</button>`;
   }
+  function movePill(instant) {
+    const p = $('#pill'), b = $(`#nav [data-tab="${S.tab}"]`); if (!p || !b) return;
+    if (instant) p.style.transition = 'none';
+    p.style.transform = `translateY(${b.offsetTop}px)`; p.style.height = b.offsetHeight + 'px';
+    if (instant) requestAnimationFrame(() => { p.style.transition = ''; });
+  }
+  function drawTop() {
+    const t = TAB[S.tab], others = S.team.filter(p => p.online && p.email !== (S.me && S.me.email));
+    $('#top').innerHTML = `<a class="mbrand" href="./">${MARK('#FFC978', '#FFFFFF')}<span>Nyasa<b>202</b></span></a><span class="crumb">${esc(t[4])} <span>/</span> <b>${esc(t[1])}</b></span><span class="sp"></span>
+      ${others.length ? `<span class="stackav" title="Here now: ${esc(others.map(p => p.name || p.email).join(', '))}">${others.slice(0, 4).map(p => av(p, 'sm')).join('')}</span>` : ''}
+      <button class="ib" data-act="palette" aria-label="Search and commands (Ctrl K)">${I('search')}</button>
+      <span style="position:relative"><button class="ib" data-act="bell" aria-label="Mentions">${I('bell')}${S.unread ? `<span class="n">${S.unread}</span>` : ''}</button><span id="bellm"></span></span>
+      <button class="ib" data-act="theme" aria-label="Light or dark">${I(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>`;
+  }
+  function drawCrew() {
+    const me = S.me; if (!me) return;
+    $('#me').innerHTML = `${av(me, '', true)}<span><b>${esc(me.name || me.email.split('@')[0])}</b>${esc(me.role[0].toUpperCase() + me.role.slice(1))} · edit profile</span>`;
+    const list = S.team.filter(p => p.email !== me.email);
+    $('#crew').innerHTML = list.length ? `<h6><span>Team</span><span>${S.team.filter(p => p.online).length} here</span></h6><div class="crew-l">${list.map(p => `<div class="crew-p">${av(p, 'sm', p.online)}<span>${esc(p.name || p.email.split('@')[0])}<small>${p.online ? (p.page && TAB[p.page] ? 'On ' + TAB[p.page][1] : 'Online') : p.lastSeen ? 'Seen ' + ago(p.lastSeen) : 'Not signed in yet'}</small></span></div>`).join('')}</div>` : `<h6><span>Team</span></h6><div class="crew-p" style="font-size:12.5px">Add teammates to TEAM_EMAILS and they appear here.</div>`;
+  }
+  async function people() { try { const r = await api('GET', 'people?page=' + S.tab); S.me = r.me; S.team = r.team; S.notes = r.notes; S.unread = r.unread; drawCrew(); drawTop(); } catch (e) {} }
   async function loadSummary() { S.sum = await api('GET', 'summary'); drawNav(); return S.sum; }
 
-  /* ---------- today ---------- */
-  async function today() {
-    const s = await loadSummary(), c = s.counts || {};
-    const h = +new Date().toLocaleString('en-GB', { ...tz, hour: 'numeric', hour12: false }), hi = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-    const flowMax = Math.max(1, ...FLOW.map(([k]) => c[k] || 0));
-    const req = Object.keys(SETUP).filter(k => !OPTIONAL.includes(k)), ready = req.filter(k => s.setup[k]).length;
-    const tg = s.telegramLast, wl = s.whatsappLast;
-    const note = k => k === 'telegram' && tg ? (tg.ok ? `Last alert delivered ${ago(tg.at)}` : `${tg.err} · ${ago(tg.at)}`) : k === 'whatsapp' && wl ? (wl.ok ? `Last message delivered ${ago(wl.at)}` : `${wl.err} · ${ago(wl.at)}`) : null;
-    const okOf = k => s.setup[k] && !(k === 'telegram' && tg && !tg.ok) && !(k === 'whatsapp' && wl && !wl.ok);
-    main.innerHTML = `<section class="hero"><span class="eyebrow">${new Date().toLocaleDateString('en-GB', { ...tz, weekday: 'long', day: 'numeric', month: 'long' })} · Istanbul</span>
-      <h1>${hi}${S.who ? ', ' + esc(first(S.who.split('@')[0].replace(/[._-]+/g, ' '))) : ''}</h1><p class="sub">${(c.paid || 0) ? `${c.paid} paid order${c.paid > 1 ? 's' : ''} waiting to be bought.` : 'Nothing waiting to be bought right now.'}${ready < req.length ? ` ${req.length - ready} setup step${req.length - ready > 1 ? 's' : ''} left.` : ''}</p>
-      <div class="glass"><button class="gl ${(c.paid || 0) ? 'hot' : ''}" data-act="tab" data-v="buy">${I('bag')}<b>${c.paid || 0}</b><small>to buy</small></button>
-        <button class="gl" data-act="filter" data-v="awaiting_payment">${I('card')}<b>${c.awaiting_payment || 0}</b><small>waiting for payment</small></button>
-        <button class="gl ${s.newRequests ? 'hot' : ''}" data-act="tab" data-v="requests">${I('sparkle')}<b>${s.newRequests || 0}</b><small>requests to quote</small></button>
-        <button class="gl ${s.openReturns ? 'hot' : ''}" data-act="tab" data-v="returns">${I('refresh')}<b>${s.openReturns || 0}</b><small>returns to answer</small></button></div></section>
-      <div class="pipe">${FLOW.map(([k, l]) => `<button class="pst ${k === 'paid' && c[k] ? 'go' : ''}" data-act="filter" data-v="${k}"><small>${l}</small><b>${c[k] || 0}</b><span class="bar"><i style="width:${Math.round((c[k] || 0) / flowMax * 100)}%"></i></span></button>`).join('')}</div>
-      <div class="cols"><section class="card"><h2>${I('shield')}Setup <span class="ring" style="--p:${(ready / req.length).toFixed(2)}"><span>${ready}/${req.length}</span></span></h2>
-          ${Object.entries(SETUP).map(([k, [n, d]]) => { const ok = okOf(k), opt = OPTIONAL.includes(k) && !s.setup[k], nt = note(k); return `<div class="check ${ok ? 'ok' : opt ? 'opt' : 'no'}"><i>${I(ok ? 'check' : opt ? 'plus' in IC ? 'plus' : 'info' : 'x')}</i><span><b>${n}</b><small>${esc(nt || (ok ? 'Ready' : d))}</small></span></div>`; }).join('')}
-          <div class="line" style="margin-top:14px"><button class="btn sm" data-act="testalert">${I('bell')}Send a test alert</button></div></section>
-        <div class="stack"><section class="card"><h2>${I('chart')}Last 30 days</h2>${(s.revenue30 || []).length ? s.revenue30.map(r => `<div class="rev"><span><b>${esc(r.cur)} ${Number(r.t).toLocaleString('en-GB', { maximumFractionDigits: 0 })}</b></span><small>${r.n} paid order${r.n === 1 ? '' : 's'}</small></div>`).join('') : '<p class="sub" style="margin:0">No paid orders yet. They show up here as money comes in.</p>'}
-          <div class="rev"><span><b>${s.customers}</b></span><small>customers</small></div><div class="rev"><span><b>${s.activeBags}</b></span><small>live gift bags</small></div></section>
-          <section class="card"><h2>${I('globe')}Rates in the shop</h2><p class="sub" style="margin:-6px 0 12px;font-size:13px">Team only. Per 1 USD. Catalog ${esc(s.catalogVersion || '')}.</p><div class="rates">${Object.entries(s.rates || {}).map(([k, v]) => `<div><b>${esc(k === 'usdTry' ? 'USD → TRY' : k)}</b>${Number(v).toLocaleString('en-GB', { maximumFractionDigits: 4 })}</div>`).join('')}</div></section></div></div>`;
+  /* ---------- painting pages: cached view first, then fresh data; skeletons while waiting ---------- */
+  const SK = {
+    list: () => `<div class="skp"><div class="sk" style="height:54px;width:40%"></div>${'<div class="sk" style="height:76px"></div>'.repeat(6)}</div>`,
+    today: () => `<div class="skp"><div class="sk" style="height:250px;border-radius:26px"></div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">${'<div class="sk" style="height:84px"></div>'.repeat(6)}</div><div class="cols"><div class="sk" style="height:300px"></div><div class="sk" style="height:300px"></div></div></div>`,
+    cards: () => `<div class="skp"><div class="sk" style="height:54px;width:40%"></div><div class="kpis">${'<div class="sk" style="height:104px"></div>'.repeat(4)}</div><div class="sk" style="height:260px"></div><div class="cols even"><div class="sk" style="height:220px"></div><div class="sk" style="height:220px"></div></div></div>`
+  };
+  const VIEWS = {};
+  let seq = 0;
+  async function go(tab, opts = {}) {
+    if (!TAB[tab]) tab = 'today';
+    const same = S.tab === tab && !opts.force; S.tab = tab; const my = ++seq;
+    try { sessionStorage.setItem('nyteam:tab', tab); } catch (e) {}
+    drawNav(); drawTop(); if (!same) { scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' }); main.focus({ preventScroll: true }); }
+    const V = VIEWS[tab], cached = S.cache[tab];
+    if (!same && main.firstElementChild && !reduce) { main.classList.add('leave'); await new Promise(r => setTimeout(r, 120)); main.classList.remove('leave'); }
+    if (my !== seq) return;
+    if (cached) paint(V.render(cached), true); else paint(SK[V.sk || 'list'](), false);
+    try {
+      const data = await V.load();
+      if (my !== seq) return;
+      const was = JSON.stringify(cached); S.cache[tab] = data;
+      if (!cached || JSON.stringify(data) !== was) paint(V.render(data), !cached);
+      V.after && V.after(data);
+    } catch (e) { if (my === seq && e.code !== 'expired' && !main.querySelector('.gate')) paint(`<div class="empty">${I('alert')}<b>Couldn’t load this</b><span>${esc(e.code || 'Network error')}</span><button class="btn sm" data-act="tab" data-v="${tab}">Try again</button></div>`, true); }
+    api('GET', 'people?page=' + tab).then(r => { S.me = r.me; S.team = r.team; S.notes = r.notes; S.unread = r.unread; drawCrew(); drawTop(); }).catch(() => {});
   }
+  function paint(html, animate) {
+    const y = scrollY; main.innerHTML = html;
+    if (animate && !reduce) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); setTimeout(() => main.classList.remove('enter'), 900); } else scrollTo(0, y);
+  }
+  const refresh = () => { delete S.cache[S.tab]; return go(S.tab, { force: true }); };
 
-  /* ---------- orders ---------- */
-  async function orders() {
-    if (!S.sum) await loadSummary().catch(() => {});
-    const c = (S.sum && S.sum.counts) || {}, qs = S.q ? 'q=' + encodeURIComponent(S.q) : S.filter ? 'status=' + S.filter : '';
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Orders</span><h1>${S.q ? `Search: “${esc(S.q)}”` : S.filter ? esc(LBL[S.filter]) : 'Recent and open orders'}</h1></div></div>
-      <div class="bar"><label class="search">${I('search')}<input type="search" placeholder="Order number or customer name" value="${esc(S.q)}" data-in="q" enterkeyhint="search"></label></div>
+  /* ---------- Today ---------- */
+  VIEWS.today = {
+    sk: 'today',
+    load: async () => { const [s, a, fx, ins] = await Promise.all([loadSummary(), api('GET', 'attention'), api('GET', 'fx'), api('GET', 'insights?days=7').catch(() => null)]); S.att = a.items; S.fx = fx; drawNav(); return { s, a: a.items, fx, ins }; },
+    render: ({ s, a, fx, ins }) => {
+      const c = s.counts || {}, h = +new Date().toLocaleString('en-GB', { ...tz, hour: 'numeric', hour12: false }), hi = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+      const flowMax = Math.max(1, ...FLOW.map(([k]) => c[k] || 0)), req = Object.keys(SETUP).filter(k => !OPTIONAL.includes(k)), ready = req.filter(k => s.setup[k]).length, high = a.filter(x => x.level === 'high').length;
+      const line = [(c.paid || 0) ? `${c.paid} paid order${c.paid > 1 ? 's' : ''} to buy.` : 'Nothing waiting to be bought.', high ? `${high} thing${high > 1 ? 's' : ''} overdue.` : 'Nothing overdue.'].join(' ');
+      const here = S.team.filter(p => p.online);
+      const mwk = fx.rates && fx.rates.MWK;
+      return `<section class="hero"><span class="eyebrow">${day(Date.now())} · Istanbul</span>
+        <h1>${hi}, <em>Nyasa202-Team</em></h1><p class="sub">${esc(line)}</p>
+        <div class="glass"><button class="gl ${(c.paid || 0) ? 'hot' : ''}" data-act="tab" data-v="buy">${I('bag')}<b>${c.paid || 0}</b><small>to buy</small></button>
+          <button class="gl" data-act="filter" data-v="awaiting_payment">${I('card')}<b>${c.awaiting_payment || 0}</b><small>waiting for payment</small></button>
+          <button class="gl ${s.newRequests ? 'hot' : ''}" data-act="tab" data-v="requests">${I('sparkle')}<b>${s.newRequests || 0}</b><small>requests to quote</small></button>
+          <button class="gl ${s.openReturns ? 'hot' : ''}" data-act="tab" data-v="returns">${I('refresh')}<b>${s.openReturns || 0}</b><small>returns to answer</small></button></div></section>
+        <div class="pipe">${FLOW.map(([k, l]) => `<button class="pst ${k === 'paid' && c[k] ? 'go' : ''}" data-act="filter" data-v="${k}"><small>${l}</small><b>${c[k] || 0}</b><span class="bar"><i style="width:${Math.round((c[k] || 0) / flowMax * 100)}%"></i></span></button>`).join('')}</div>
+        <div class="cols"><div class="stack"><section class="card"><h2>${I('flag')}Needs you <span class="tag">${a.length}</span></h2>
+          ${a.length ? `<div class="att stg">${a.slice(0, 8).map((x, i) => `<button class="at ${x.level}" style="--i:${i}" data-act="atgo" data-v="${esc(x.ref)}" data-tab="${esc(x.tab)}"><span class="lv">${I(x.level === 'high' ? 'alert' : x.level === 'mid' ? 'clock' : 'info')}</span><span><b>${esc(x.title)}</b><small>${esc(x.why)}</small></span><span class="lvl">${x.level === 'high' ? 'Urgent' : x.level === 'mid' ? 'Soon' : 'FYI'}</span></button>`).join('')}</div>${a.length > 8 ? `<p class="muted small" style="margin:10px 0 0">And ${a.length - 8} more.</p>` : ''}`
+            : `<div class="allclear">${I('check')}<span><b>All clear</b>Nothing is late. New things appear here the moment they need someone.</span></div>`}</section>
+          ${ins ? `<section class="card"><h2>${I('trend')}This week <button class="hlink btn ghost sm" data-act="tab" data-v="insights">Insights →</button></h2><div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">
+            <div class="kpi"><small>Paid orders</small><b>${ins.orders}</b>${deltaTag(ins.orders, ins.ordersPrev)}</div>
+            <div class="kpi"><small>Dollars in</small><b>${usd(ins.usd)}</b>${deltaTag(ins.usd, ins.usdPrev)}</div>
+            <div class="kpi"><small>New customers</small><b>${ins.newCustomers}</b><span class="delta">${ins.repeatCustomers} came back</span></div></div></section>` : ''}</div>
+        <div class="stack"><section class="card"><h2>${I('users')}On the team now</h2>${here.length ? here.map(p => `<div class="who" style="margin-bottom:10px">${av(p, '', true)}<span><b>${esc(p.name || p.email.split('@')[0])}${p.email === S.me.email ? ' <span class="muted small">(you)</span>' : ''}</b><small>${p.page && TAB[p.page] ? 'On ' + esc(TAB[p.page][1]) : 'Online'}</small></span></div>`).join('') : '<p class="muted small">Just you.</p>'}</section>
+          <section class="card"><h2>${I('swap')}Kwacha rate <button class="hlink btn ghost sm" data-act="tab" data-v="rates">Change →</button></h2>
+            <div style="font:780 30px/1 var(--display);letter-spacing:-.03em">MK ${num(mwk && mwk.now)} <span class="muted" style="font-size:15px;font-weight:600">per $1</span></div>
+            <p class="muted small" style="margin:8px 0 0">${mwk && mwk.set ? `Set by ${esc(nameOf(fx.by))} ${ago(fx.at)}.` : 'Catalog rate. Not set by the team yet.'} Shop prices and mobile money use it. Cards don’t.</p></section>
+          <section class="card"><h2>${I('shield')}Setup <span class="ring" style="--p:${(ready / req.length).toFixed(2)}"><span>${ready}/${req.length}</span></span></h2>
+            ${req.filter(k => !s.setup[k]).map(k => `<div class="check no"><i>${I('x')}</i><span><b>${SETUP[k][0]}</b><small>${SETUP[k][1]}</small></span></div>`).join('') || '<p class="muted small" style="margin:0">Everything required is set up.</p>'}
+            <button class="btn sm" style="margin-top:12px" data-act="tab" data-v="team">Full setup and team →</button></section></div></div>`;
+    }
+  };
+  const deltaTag = (a, b) => { if (!b && !a) return '<span class="delta">—</span>'; if (!b) return '<span class="delta up">new</span>'; const p = Math.round((a - b) / b * 100); return `<span class="delta ${p > 0 ? 'up' : p < 0 ? 'down' : ''}">${p > 0 ? '▲' : p < 0 ? '▼' : ''} ${Math.abs(p)}% vs before</span>`; };
+
+  /* ---------- Orders ---------- */
+  VIEWS.orders = {
+    load: async () => { if (!S.sum) await loadSummary().catch(() => {}); const qs = S.q ? 'q=' + encodeURIComponent(S.q) : S.filter ? 'status=' + S.filter : ''; return { orders: (await api('GET', 'orders' + (qs ? '?' + qs : ''))).orders, key: qs }; },
+    render: ({ orders }) => {
+      const c = (S.sum && S.sum.counts) || {};
+      return `<div class="ph"><div><span class="eyebrow">Orders</span><h1>${S.q ? `Search: “${esc(S.q)}”` : S.filter ? esc(LBL[S.filter]) : 'Recent and open'}</h1></div></div>
+      <div class="bar-t"><label class="search">${I('search')}<input type="search" placeholder="Order number or customer name" value="${esc(S.q)}" data-in="q" enterkeyhint="search"></label></div>
       <div class="chips"><button class="chip-f" data-act="filter" data-v="" aria-pressed="${!S.filter && !S.q}">Recent</button>${ST.map(k => `<button class="chip-f" data-act="filter" data-v="${k}" aria-pressed="${S.filter === k}">${esc(LBL[k])}<span class="n">${c[k] || 0}</span></button>`).join('')}</div>
-      <div class="loading"><span class="spin"></span>Loading orders</div>`;
-    const r = await api('GET', 'orders' + (qs ? '?' + qs : '')); S.orders = r.orders;
-    const box = main.querySelector('.loading'); if (box) box.outerHTML = `<div class="list">${S.orders.length ? S.orders.map(orow).join('') : `<div class="empty">${I('box')}<b>Nothing here</b><span>Orders appear the moment a customer places one.</span></div>`}</div>`;
-  }
+      <div class="list stg">${orders.length ? orders.map(orow).join('') : `<div class="empty">${I('box')}<b>Nothing here</b><span>Orders appear the moment a customer places one.</span></div>`}</div>`;
+    }
+  };
   function orow(o, i) {
     const late = o.status === 'awaiting_payment' && Date.now() - o.created > 40 * 36e5, n = o.items.reduce((a, x) => a + x.qty, 0);
-    return `<button class="row" data-act="open" data-v="${esc(o.no)}" style="animation-delay:${Math.min(i, 12) * 25}ms">${thumbs(o.items.map(x => x.id))}
+    return `<button class="row" data-act="open" data-v="${esc(o.no)}" style="--i:${i}">${thumbs(o.items.map(x => x.id))}
       <span><span class="t"><span class="mono">${esc(o.no)}</span>${pill(o.status)}${o.hold === 'ask' ? '<span class="tag">needs OK</span>' : ''}${o.parts ? '<span class="tag">lay-by</span>' : ''}${o.gift ? '<span class="tag">gift</span>' : ''}</span>
       <span class="m" style="display:block">${esc(o.buyer && o.buyer.name)} · ${esc(o.delivery && o.delivery.where)} · ${n} item${n === 1 ? '' : 's'}</span></span>
-      <span class="r"><b>${esc(o.totalText)}</b><span class="age ${late ? 'late' : ''}">${late ? 'Unpaid ' : ''}${ago(o.created)}</span></span></button>`;
+      <span class="r"><b>${esc(o.totalText)}</b><span class="line" style="gap:8px">${o.comments ? `<span class="meta">${I('msg')}${o.comments}</span>` : ''}${o.claim ? av(o.claim, 'sm') : ''}<span class="age ${late ? 'late' : ''}">${late ? 'Unpaid ' : ''}${ago(o.created)}</span></span></span></button>`;
   }
 
-  /* ---------- one order ---------- */
+  /* ---------- the drawer ---------- */
+  function openDrawer(html, kind) { const d = $('#drawer'); d.classList.remove('out'); d.hidden = false; document.body.style.overflow = 'hidden'; $('#dbody').innerHTML = html; S.drawerKind = kind; }
+  function closeDrawer() { const d = $('#drawer'); if (d.hidden) return; if (reduce) { d.hidden = true; } else { d.classList.add('out'); setTimeout(() => { d.hidden = true; d.classList.remove('out'); }, 240); } S.open = null; S.drawerKind = null; document.body.style.overflow = ''; }
+  const dskel = (no, title) => `<div class="dh"><div class="top-l"><span class="no">${esc(no)}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>${esc(title || 'Loading…')}</h3></div><div class="dsec"><div class="sk" style="height:56px"></div><div class="sk" style="height:180px"></div><div class="sk" style="height:140px"></div></div>`;
+
   async function openOrder(no) {
-    S.open = no; $('#drawer').hidden = false; document.body.style.overflow = 'hidden';
-    $('#dbody').innerHTML = `<div class="dh"><div class="top"><span class="no">${esc(no)}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>Loading…</h3></div><div class="loading"><span class="spin"></span></div>`;
-    try { renderOrder(await api('GET', 'orders/' + encodeURIComponent(no))); } catch (e) { if (e.code !== 'expired') { const l = $('#dbody .loading'); if (l) l.textContent = 'Couldn’t load this order.'; } }
+    S.open = no; openDrawer(dskel(no), 'order');
+    try { const [D, C] = await Promise.all([api('GET', 'orders/' + encodeURIComponent(no)), api('GET', 'comments/' + encodeURIComponent(no))]); if (S.open === no) renderOrder(D, C); }
+    catch (e) { if (e.code !== 'expired') { const d = $('#dbody .dsec'); if (d) d.innerHTML = `<div class="empty">${I('alert')}<b>Couldn’t load this order</b></div>`; } }
   }
-  function renderOrder(D) {
+  function renderOrder(D, C) {
     const o = D.order, b = D.buyer || {}, c = D.customer, nx = NEXT[o.status], open = (D.payments || []).find(p => p.status === 'open' && (!p.expires || p.expires > Date.now()));
     const due = o.totals.due || o.totalText, at = FLOW.findIndex(f => f[0] === o.status);
     const isMob = open && open.link_id === 'paychangu', canMob = S.sum && S.sum.setup && S.sum.setup.paychangu && o.cur === 'MWK';
     const payMsg = open ? (isMob ? `Hello ${first(b.name)}, pay Nyasa202 order ${o.no} (${due}) with Airtel Money or TNM Mpamba here: ${open.url}` : `Hello ${first(b.name)}, here is your secure card payment link for Nyasa202 order ${o.no} (${due}): ${open.url} It works for 48 hours.`) : '';
     const waPay = open ? wa(b.phone, payMsg) : '', waHi = wa(b.phone, `Hello ${first(b.name)}, this is Nyasa202 about your order ${o.no}.`), waCity = wa(b.phone, `Hello ${first(b.name)}, your Nyasa202 order ${o.no} has arrived in ${o.delivery.where}. Would you like to collect it, or shall we deliver it to your door (small fee)?`);
-    const tl = [...(o.timeline || []).map(([s, t]) => [t, LBL[s] || s, '']), ...(D.events || []).filter(e => !/^order\.created$/.test(e.kind)).map(e => [e.at, e.kind.replace(/[._]/g, ' '), e.actor])].sort((a, z) => z[0] - a[0]);
-    $('#dbody').innerHTML = `<div class="dh"><div class="top"><span class="no">${esc(o.no)} · ${dt(o.created)}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div>
+    const tl = [...(o.timeline || []).map(([s, t]) => [t, LBL[s] || s, '']), ...(D.events || []).filter(e => !/^order\.created$|^comment\./.test(e.kind)).map(e => [e.at, e.kind.replace(/[._]/g, ' '), e.actor])].sort((a, z) => z[0] - a[0]);
+    $('#dbody').innerHTML = `<div class="dh"><div class="top-l"><span class="no">${esc(o.no)} · ${dt(o.created)}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div>
       <h3>${esc(b.name || 'Customer')} · ${esc(o.totalText)}</h3>
       ${o.status === 'cancelled' ? `<div style="margin-top:12px">${pill('cancelled')}</div>` : `<div class="prog">${FLOW.map(([k, l], i) => `<div class="${i <= at ? 'on' : ''} ${i === at ? 'now' : ''}"><i></i><small>${l}</small></div>`).join('')}</div>`}</div>
-    <div class="dsec">
+    <div class="dsec enter">
+      ${claimBar(o.no, C.claim)}
       ${o.status !== 'cancelled' && at < 0 ? `<div>${pill(o.status)}</div>` : ''}
       ${nx ? `<button class="btn go big" data-act="status" data-v="${nx[0]}">${I('check')}${esc(nx[1])}</button>` : ''}
       ${o.status === 'ready' ? `<div class="citycall">${I('phone')}<span><b>Arrived in ${esc(o.delivery.where)}.</b> Call or message ${esc(first(b.name))} to collect it, or to arrange door delivery for a small fee.${waCity ? ` <a href="${esc(waCity)}" target="_blank" rel="noopener">Message on WhatsApp</a>` : ''}</span></div>` : ''}
-      ${o.status === 'awaiting_payment' ? `<div class="paycard"><span class="eyebrow" style="color:#8A6100">Waiting for payment</span><b class="big">${esc(due)}</b>${open ? `<span class="sub" style="margin:0">${isMob ? 'Mobile money link (PayChangu). It works for about 40 minutes.' : 'Card link (PayTR). It works for 48 hours.'}</span><span class="link">${esc(open.url)}</span><div class="line"><button class="btn sm" data-act="copy" data-v="${esc(open.url)}">${I('copy')}Copy link</button>${waPay ? `<a class="btn sm go" href="${esc(waPay)}" target="_blank" rel="noopener">${I('wa')}Send on WhatsApp</a>` : ''}</div>` : `<span class="sub" style="margin:0">No working link yet.</span>`}
+      ${o.status === 'awaiting_payment' ? `<div class="paycard"><span class="eyebrow" style="color:#8A6100">Waiting for payment</span><b class="big">${esc(due)}</b>${open ? `<span class="muted small">${isMob ? 'Mobile money link (PayChangu). Works for about 40 minutes.' : 'Card link (PayTR). Works for 48 hours.'}</span><span class="link">${esc(open.url)}</span><div class="line"><button class="btn sm" data-act="copy" data-v="${esc(open.url)}">${I('copy')}Copy link</button>${waPay ? `<a class="btn sm go" href="${esc(waPay)}" target="_blank" rel="noopener">${I('wa')}Send on WhatsApp</a>` : ''}</div>` : '<span class="muted small">No working link yet.</span>'}
         <div class="line"><button class="btn sm ${open ? '' : 'pri'}" data-act="newlink" data-v="card">${I('card')}${open && !isMob ? 'New card link' : 'Card link'}</button>${canMob ? `<button class="btn sm ${open ? '' : 'pri'}" data-act="newlink" data-v="mobile">${I('phone')}${open && isMob ? 'New mobile money link' : 'Mobile money link'}</button>` : ''}</div>
-        <div class="fld"><label for="plink">Or paste a link you made in the PayTR panel</label><div class="line"><input id="plink" class="in" type="url" placeholder="https://www.paytr.com/link/…" style="flex:1;min-width:200px"><button class="btn sm" data-act="savelink">Save</button></div></div>
+        <div class="fld" style="margin:0"><label for="plink">Or paste a link you made in the PayTR panel</label><div class="line"><input id="plink" class="in" type="url" placeholder="https://www.paytr.com/link/…" style="flex:1;min-width:200px"><button class="btn sm" data-act="savelink">Save</button></div></div>
         <div class="line"><button class="btn sm" data-act="markpaid">${I('check')}Mark paid by hand</button></div></div>` : ''}
-      ${D.parts && D.parts.paidToday && !D.parts.paidRest ? `<div class="paycard"><span class="eyebrow" style="color:#8A6100">Lay-by</span><b class="big">${esc(o.parts.laterText)} left</b><span class="sub" style="margin:0">Due by ${dt(D.parts.due)}</span><div class="line"><button class="btn sm pri" data-act="newlink" data-v="card">${I('link')}Card link for the rest</button>${canMob ? `<button class="btn sm" data-act="newlink" data-v="mobile">${I('phone')}Mobile money link</button>` : ''}<button class="btn sm" data-act="restpaid">Rest paid by hand</button></div></div>` : ''}
-      <section class="card"><h2>${I('bag')}Items</h2>${D.items.map(i => { const u = safeUrl(i.source); return `<div class="item">${thumbs([i.id], 1)}<span><b>${esc(i.name)}</b><br><small>${esc(i.opt || 'One size')} · × ${i.qty}</small></span><b>${esc(i.amtText || '')}</b>${u ? `<span class="src"><a class="btn sm dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${I('link')}Buy on ${esc(host(u))}</a><button class="btn sm" data-act="copy" data-v="${esc(u)}">${I('copy')}Copy link</button></span>` : ''}</div>`; }).join('')}
-        <div class="kv" style="margin-top:14px"><span>Items</span><b>${esc(o.totals.sub || o.totals.subText || '')}</b><span>Delivery to city</span><b>${esc(o.totals.del || o.totals.delText || 'Included')}</b>${o.totals.gift ? `<span>Gift</span><b>−${esc(o.totals.gift)}${o.gift && o.gift.from ? ' from ' + esc(o.gift.from) : ''}</b>` : ''}<span>Total</span><b>${esc(o.totalText)}</b>${o.totals.gift ? `<span>Customer pays</span><b>${esc(o.totals.due || '')}</b>` : ''}${o.parts ? `<span>Lay-by</span><b>${esc(o.parts.todayText)} now${o.parts.paidToday ? ' ✓' : ''}, ${esc(o.parts.laterText)} later${o.parts.paidRest ? ' ✓' : ''}</b>` : ''}</div></section>
-      <section class="card"><h2>${I('user')}Customer</h2><div class="kv"><span>Name</span><b>${esc(b.name)}</b><span>Phone</span><b>${esc(b.phone || '')} ${waHi ? `<a href="${esc(waHi)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</b>${b.collector ? `<span>Collects</span><b>${esc(b.collector)}</b>` : ''}<span>City</span><b>${esc(o.delivery.where)}</b>${c ? `<span>Email</span><b>${esc(c.email || '')}</b><span>Customer since</span><b>${dt(c.created)}</b>` : `<span>Account</span><b>${D.bag ? 'Gift bag guest (' + esc(D.bag) + ')' : 'none'}</b>`}</div></section>
-      <section class="card"><h2>${I('card')}Payments</h2>${(D.payments || []).length ? D.payments.map(p => `<div class="item" style="grid-template-columns:1fr auto"><span><b class="mono">${esc(p.currency)} ${esc(p.amount)}</b> <span class="tag">${p.link_id === 'paychangu' ? 'mobile money' : 'card'}</span> ${pill(p.status === 'paid' ? 'ready' : p.status === 'open' ? 'awaiting_payment' : 'collected', p.status)}<br><small>${esc(String(p.kind).replace('_', ' '))} · made ${dt(p.created)}${p.paid_at ? ' · paid ' + dt(p.paid_at) : ''}</small></span>${safeUrl(p.url) && p.status === 'open' ? `<button class="btn sm" data-act="copy" data-v="${esc(p.url)}">${I('copy')}Copy</button>` : '<span></span>'}</div>`).join('') : '<p class="sub" style="margin:0">None yet.</p>'}</section>
-      <section class="card"><h2>${I('pen' in IC ? 'pen' : 'info')}Notes and corrections</h2><div class="fld"><label for="onote">Team note. Customers never see this.</label><textarea id="onote" rows="3" maxlength="1000">${esc(D.note)}</textarea></div><div class="line" style="margin:10px 0 16px"><button class="btn sm" data-act="savenote">Save note</button></div>
+      ${D.parts && D.parts.paidToday && !D.parts.paidRest ? `<div class="paycard"><span class="eyebrow" style="color:#8A6100">Lay-by</span><b class="big">${esc(o.parts.laterText)} left</b><span class="muted small">Due by ${dt(D.parts.due)}</span><div class="line"><button class="btn sm pri" data-act="newlink" data-v="card">${I('link')}Card link for the rest</button>${canMob ? `<button class="btn sm" data-act="newlink" data-v="mobile">${I('phone')}Mobile money link</button>` : ''}<button class="btn sm" data-act="restpaid">Rest paid by hand</button></div></div>` : ''}
+      <section class="card"><h2>${I('bag')}Items</h2>${D.items.map(i => { const u = safeUrl(i.source); return `<div class="item">${thumbs([i.id], 1)}<span><b>${esc(i.name)}</b><br><small class="muted">${esc(i.opt || 'One size')} · × ${i.qty}</small></span><b>${esc(i.amtText || '')}</b>${u ? `<span class="src"><a class="btn sm dark" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${I('link')}Buy on ${esc(host(u))}</a><button class="btn sm" data-act="copy" data-v="${esc(u)}">${I('copy')}Copy link</button></span>` : ''}</div>`; }).join('')}
+        <div class="kv" style="margin-top:14px"><span>Items</span><b>${esc(o.totals.sub || '')}</b><span>Delivery to city</span><b>${esc(o.totals.del || 'Included')}</b>${o.totals.gift ? `<span>Gift</span><b>−${esc(o.totals.gift)}${o.gift && o.gift.from ? ' from ' + esc(o.gift.from) : ''}</b>` : ''}<span>Total</span><b>${esc(o.totalText)}</b>${o.totals.gift ? `<span>Customer pays</span><b>${esc(o.totals.due || '')}</b>` : ''}${o.parts ? `<span>Lay-by</span><b>${esc(o.parts.todayText)} now${o.parts.paidToday ? ' ✓' : ''}, ${esc(o.parts.laterText)} later${o.parts.paidRest ? ' ✓' : ''}</b>` : ''}
+        <span>Dollar value</span><b>${usd(o.usd, 2)}</b>${o.fx && o.cur !== 'USD' ? `<span>Priced at</span><b>${o.cur === 'MWK' ? 'MK ' : o.cur + ' '}${num(o.fx, 2)} per $1${o.fxExact ? '' : ' (approx.)'}</b>` : ''}</div></section>
+      <section class="card"><h2>${I('msg')}Team notes <span class="tag">${C.comments.length}</span></h2>${thread(C, o.no)}</section>
+      <section class="card"><h2>${I('user')}Customer</h2><div class="kv"><span>Name</span><b>${esc(b.name)}</b><span>Phone</span><b>${esc(b.phone || '')} ${waHi ? `<a href="${esc(waHi)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</b>${b.collector ? `<span>Collects</span><b>${esc(b.collector)}</b>` : ''}<span>City</span><b>${esc(o.delivery.where)}</b>${c ? `<span>Email</span><b>${esc(c.email || '')}</b><span>Customer since</span><b>${dt(c.created)}</b>` : `<span>Account</span><b>${D.bag ? 'Gift bag guest' : 'none'}</b>`}</div>${c ? `<button class="btn sm" style="margin-top:12px" data-act="cust" data-v="${esc(c.id)}">${I('user')}Open customer</button>` : ''}</section>
+      <section class="card"><h2>${I('card')}Payments</h2>${(D.payments || []).length ? D.payments.map(p => `<div class="item" style="grid-template-columns:1fr auto"><span><b class="mono">${esc(p.currency)} ${esc(p.amount)}</b> <span class="tag">${p.link_id === 'paychangu' ? 'mobile money' : 'card'}</span> ${pill(p.status === 'paid' ? 'ready' : p.status === 'open' ? 'awaiting_payment' : 'collected', p.status)}<br><small class="muted">${esc(String(p.kind).replace('_', ' '))} · made ${dt(p.created)}${p.paid_at ? ' · paid ' + dt(p.paid_at) : ''}</small></span>${safeUrl(p.url) && p.status === 'open' ? `<button class="btn sm" data-act="copy" data-v="${esc(p.url)}">${I('copy')}Copy</button>` : '<span></span>'}</div>`).join('') : '<p class="muted small" style="margin:0">None yet.</p>'}</section>
+      <section class="card"><h2>${I('pen')}Corrections</h2><div class="fld"><label for="onote">Private note on the order</label><textarea id="onote" rows="2" maxlength="1000">${esc(D.note)}</textarea></div><div class="line" style="margin:-2px 0 14px"><button class="btn sm" data-act="savenote">Save note</button></div>
         <div class="fld"><label for="ost">Set the status by hand</label><div class="line"><select id="ost" class="in" style="flex:1;min-width:180px">${ST.map(k => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${LBL[k]}</option>`).join('')}</select><button class="btn sm" data-act="setstatus">Save</button></div></div>
-        <p class="sub" style="font-size:12.5px">The customer gets an email and a WhatsApp message at each step from Bought onwards.</p></section>
-      <section class="card"><h2>${I('clock')}History</h2><div class="tl">${tl.map(([t, w, a]) => `<div><span><b>${esc(w)}</b>${a && !/^C/.test(a) ? ` <small style="color:var(--faint)">· ${esc(a)}</small>` : ''}<time>${dt(t)}</time></span></div>`).join('')}</div></section>
+        <p class="muted small" style="margin:0">The customer gets an email, a WhatsApp message and a note in their account at each step from Bought onwards.</p></section>
+      <section class="card"><h2>${I('clock')}History</h2><div class="tl">${tl.map(([t, w, a]) => `<div><span><b>${esc(w)}</b>${a && a.includes('@') ? ` <small class="muted">· ${esc(nameOf(a))}</small>` : ''}<time>${dt(t)}</time></span></div>`).join('')}</div></section>
     </div>`;
   }
-  async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { if (e.code !== 'expired') toast(e.code === 'payments_not_ready' ? 'That payment method isn’t set up yet' : e.code === 'payment_link_failed' ? 'The payment company refused the link. Try again in a minute' : e.code === 'paytr_links_only' ? 'Only paytr.com links' : e.code === 'telegram_not_set_up' ? 'Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID first' : 'That didn’t work: ' + (e.detail || e.code || 'error'), true); } }
-  const updateOrder = async (body, ok) => { const D = await act(() => api('POST', 'orders/' + S.open, body), ok); if (D) { renderOrder(D); S.sum = null; refreshList(); } };
-  function refreshList() { if (S.tab === 'orders') orders().catch(() => {}); else if (S.tab === 'today') today().catch(() => {}); else if (S.tab === 'buy') buy().catch(() => {}); else loadSummary().catch(() => {}); }
+  const claimBar = (ref, cl) => cl ? `<div class="claimbar">${av(cl.email, 'sm')}<span><b>${esc(cl.email === S.me.email ? 'You’re' : nameOf(cl.email) + ' is')}</b> on this ${ago(cl.at)}</span>${cl.email === S.me.email ? `<button class="btn sm" data-act="claim" data-v="${esc(ref)}" data-on="0">Release</button>` : `<button class="btn sm" data-act="claim" data-v="${esc(ref)}" data-on="1">Take over</button>`}</div>`
+    : `<div class="claimbar">${I('flag')}<span>Nobody has picked this up yet.</span><button class="btn sm pri" data-act="claim" data-v="${esc(ref)}" data-on="1">I’m on it</button></div>`;
+  const hiMention = t => esc(t).replace(/@([\p{L}\d._-]{2,40})/gu, '<span class="men">@$1</span>');
+  const thread = (C, ref) => `<div class="thread" id="thread">${C.comments.length ? C.comments.map(cm => `<div class="cm ${cm.author === S.me.email ? 'mine' : ''}">${av(cm.author, 'sm')}<div><div class="by"><b>${esc(nameOf(cm.author))}</b>${ago(cm.at)}</div><div class="bub">${hiMention(cm.body)}</div></div></div>`).join('') : '<p class="muted small" style="margin:0">Only the team sees these. Type @ and a name to ping someone.</p>'}</div>
+    <div class="compose"><span id="ment"></span><textarea id="cmt" rows="2" maxlength="1500" placeholder="Write a note for the team. @ to mention"></textarea><div class="line" style="justify-content:flex-end"><button class="btn sm pri" data-act="comment" data-v="${esc(ref)}">${I('send')}Post</button></div></div>`;
+  async function postComment(ref) {
+    const t = $('#cmt'), v = t.value.trim(); if (!v) return;
+    const C = await act(() => api('POST', 'comments/' + encodeURIComponent(ref), { text: v }), 'Posted'); if (!C) return;
+    const box = t.closest('.card'); box.querySelector('h2 .tag').textContent = C.comments.length; box.querySelector('#thread').outerHTML = thread(C, ref).split('<div class="compose">')[0]; t.value = '';
+    delete S.cache.orders;
+  }
 
-  /* ---------- buy list ---------- */
+  /* ---------- Buy list ---------- */
   const ticks = (() => { try { return JSON.parse(localStorage.getItem('nyteam:ticks') || '{}'); } catch (e) { return {}; } })();
   const saveTicks = () => { try { localStorage.setItem('nyteam:ticks', JSON.stringify(ticks)); } catch (e) {} };
-  let BUY = [];
-  async function buy() {
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Buy list</span><h1>Everything paid, ready to buy</h1><p class="sub">Grouped by where to buy it. Tick items as you go, then mark the orders bought in one tap.</p></div></div><div class="loading"><span class="spin"></span></div>`;
-    BUY = (await api('GET', 'buylist')).items; drawBuy();
-  }
-  function drawBuy() {
-    const key = i => i.id + '|' + (i.opt || '') + '|' + i.orders.join(',');
-    const groups = {}; BUY.forEach(i => { const g = host(i.source) || 'No supplier link'; (groups[g] = groups[g] || []).push(i); });
-    const per = {}; BUY.forEach(i => i.orders.forEach(n => { (per[n] = per[n] || []).push(key(i)); }));
-    const ready = Object.entries(per).filter(([, ks]) => ks.every(k => ticks[k])).map(([n]) => n);
-    const box = main.querySelector('.loading') || main.querySelector('.blist');
-    const html = `<div class="blist">${BUY.length ? Object.entries(groups).map(([g, list]) => `<div class="grp">${I('link')}${esc(g)}<span class="tag">${list.reduce((a, i) => a + i.qty, 0)} to buy</span></div>${list.map(i => { const k = key(i), u = safeUrl(i.source); return `<label class="buy ${ticks[k] ? 'done' : ''}"><input type="checkbox" data-tick="${esc(k)}" ${ticks[k] ? 'checked' : ''}>${thumbs([i.id], 1)}<span><span class="bn">${esc(i.name)}</span><small>${esc(i.opt || 'One size')} · for ${i.orders.map(esc).join(', ')}</small>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:650">Open on ${esc(host(u))} →</a>` : ''}</span><span class="q">×${i.qty}</span></label>`; }).join('')}`).join('') : `<div class="empty">${I('check')}<b>All bought</b><span>Paid orders appear here, grouped by where to buy them.</span></div>`}
-      ${ready.length ? `<div class="dock"><button class="btn go big" style="width:auto" data-act="boughtall" data-v="${ready.join(',')}">${I('check')}Mark ${ready.length} order${ready.length > 1 ? 's' : ''} bought</button></div>` : ''}</div>`;
-    if (box) box.outerHTML = html;
-  }
+  const bkey = i => i.id + '|' + (i.opt || '') + '|' + i.orders.join(',');
+  VIEWS.buy = {
+    load: async () => ({ items: (await api('GET', 'buylist')).items }),
+    render: ({ items }) => {
+      const groups = {}; items.forEach(i => { const g = host(i.source) || 'No supplier link'; (groups[g] = groups[g] || []).push(i); });
+      const per = {}; items.forEach(i => i.orders.forEach(n => { (per[n] = per[n] || []).push(bkey(i)); }));
+      const ready = Object.entries(per).filter(([, ks]) => ks.every(k => ticks[k])).map(([n]) => n), done = items.filter(i => ticks[bkey(i)]).length;
+      return `<div class="ph"><div><span class="eyebrow">Buy list</span><h1>Everything paid, ready to buy</h1><p class="sub">Grouped by where to buy it. Tick as you go, then mark the orders bought in one tap.</p></div>${items.length ? `<span class="tag" style="font-size:13px">${done}/${items.length} ticked</span>` : ''}</div>
+        <div class="blist">${items.length ? Object.entries(groups).map(([g, list]) => `<div class="grp">${I('link')}${esc(g)}<span class="tag">${list.reduce((a, i) => a + i.qty, 0)} to buy</span></div><div class="stg">${list.map((i, n) => { const k = bkey(i), u = safeUrl(i.source); return `<label class="buy ${ticks[k] ? 'done' : ''}" style="--i:${n}"><input type="checkbox" data-tick="${esc(k)}" ${ticks[k] ? 'checked' : ''}>${thumbs([i.id], 1)}<span><span class="bn">${esc(i.name)}</span><small>${esc(i.opt || 'One size')} · for ${i.orders.map(esc).join(', ')}</small>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:650">Open on ${esc(host(u))} →</a>` : ''}</span><span class="q">×${i.qty}</span></label>`; }).join('')}</div>`).join('') : `<div class="empty">${I('check')}<b>All bought</b><span>Paid orders appear here, grouped by where to buy them.</span></div>`}
+        ${ready.length ? `<div class="dock"><button class="btn go big" style="width:auto;box-shadow:var(--lift)" data-act="boughtall" data-v="${ready.join(',')}">${I('check')}Mark ${ready.length} order${ready.length > 1 ? 's' : ''} bought</button></div>` : ''}</div>`;
+    }
+  };
 
-  /* ---------- requests ---------- */
+  /* ---------- Requests ---------- */
   const RQS = { new: 'New', looking: 'Looking', quoted: 'Quoted', accepted: 'Accepted', declined: 'Declined', not_found: 'Not found', done: 'Done' };
-  async function requests() {
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Find-it requests</span><h1>Things customers want</h1><p class="sub">Write one delivered price and save. The customer gets it by email and WhatsApp, and can accept in their account.</p></div></div><div class="loading"><span class="spin"></span></div>`;
-    const r = await api('GET', 'requests'), wOn = S.sum && S.sum.setup && S.sum.setup.whatsapp;
-    main.querySelector('.loading').outerHTML = r.requests.length ? `<div>${r.requests.map((x, i) => {
-      const u = safeUrl(x.link), spec = [x.size && 'Size ' + x.size, x.color, x.qty > 1 && x.qty + ' units', x.budget && 'Budget ' + x.budget, x.by_date && 'By ' + x.by_date, x.biz].filter(Boolean).map(esc).join(' · ');
-      const photo = /^data:image\/(jpeg|png|webp);base64,/.test(x.photo || '') ? x.photo : '';
-      const waq = wa(x.phone, `Hello ${first(x.name)}, your Nyasa202 quote for request ${x.id}: ${x.quote || ''}`);
-      return `<section class="card rq" data-rq="${esc(x.id)}" style="animation-delay:${Math.min(i, 10) * 30}ms"><div class="rqh"><a class="rqp" ${photo ? `href="${esc(photo)}" target="_blank" rel="noopener"` : ''}>${photo ? `<img src="${esc(photo)}" alt="Customer picture">` : I('camera')}</a>
-        <div><div class="line"><span class="mono">${esc(x.id)}</span>${pill(x.status === 'new' ? 'new' : x.status, RQS[x.status])}${x.kind === 'bulk' ? '<span class="tag">bulk</span>' : ''}<span class="age">${ago(x.created)}</span></div>
-        <p class="ask">${esc(x.descr || '(see the link or picture)')}</p>${spec ? `<div class="spec">${spec}</div>` : ''}${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all;font-size:13px">${esc(u)}</a>` : x.link ? `<span class="mono" style="font-size:12px">${esc(x.link)}</span>` : ''}
-        <div class="who">${I('user')}<b style="color:var(--ink)">${esc(x.name)}</b> · ${esc(x.phone)}${x.email ? ' · ' + esc(x.email) : ''} ${waq ? `<a href="${esc(waq)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div></div></div>
-        <div class="acts"><div class="fld"><label>Quote: one delivered price, exactly what the customer sees</label><textarea rows="2" maxlength="600" data-rqq placeholder="MK 85,000 delivered to Lilongwe. Flies Friday.">${esc(x.quote || '')}</textarea></div>
-        <div class="line"><select data-rqs class="in" style="width:auto">${Object.entries(RQS).map(([k, n]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm pri" data-act="rqsave" data-v="${esc(x.id)}" data-wa="${wOn ? '' : esc(x.phone)}" data-name="${esc(first(x.name))}">${I('send')}Save and send</button></div></div></section>`; }).join('')}</div>` : `<div class="empty">${I('sparkle')}<b>No requests yet</b><span>When a customer asks you to find something, it lands here.</span></div>`;
+  VIEWS.requests = {
+    load: async () => ({ requests: (await api('GET', 'requests')).requests }),
+    render: ({ requests }) => {
+      const wOn = S.sum && S.sum.setup && S.sum.setup.whatsapp;
+      return `<div class="ph"><div><span class="eyebrow">Find-it requests</span><h1>Things customers want</h1><p class="sub">Write one delivered price and send. The customer gets it by email, WhatsApp and in their account, and can accept there.</p></div></div>
+      <div class="stg">${requests.length ? requests.map((x, i) => {
+        const u = safeUrl(x.link), spec = [x.size && 'Size ' + x.size, x.color, x.qty > 1 && x.qty + ' units', x.budget && 'Budget ' + x.budget, x.by_date && 'By ' + x.by_date, x.biz].filter(Boolean).map(esc).join(' · ');
+        const photo = /^data:image\/(jpeg|png|webp);base64,/.test(x.photo || '') ? x.photo : '', waq = wa(x.phone, `Hello ${first(x.name)}, your Nyasa202 quote for request ${x.id}: ${x.quote || ''}`);
+        return `<section class="card rq" data-rq="${esc(x.id)}" style="--i:${i}"><div class="rqh"><a class="rqp" ${photo ? `href="${esc(photo)}" target="_blank" rel="noopener"` : ''}>${photo ? `<img src="${esc(photo)}" alt="Customer picture">` : I('camera')}</a>
+          <div><div class="line"><span class="mono">${esc(x.id)}</span>${pill(x.status, RQS[x.status])}${x.kind === 'bulk' ? '<span class="tag">bulk</span>' : ''}<span class="age">${ago(x.created)}</span></div>
+          <p class="ask">${esc(x.descr || '(see the link or picture)')}</p>${spec ? `<div class="spec">${spec}</div>` : ''}${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all;font-size:13px">${esc(u)}</a>` : ''}
+          <div class="who-l">${I('user')}<b style="color:var(--ink)">${esc(x.name)}</b> · ${esc(x.phone)}${x.email ? ' · ' + esc(x.email) : ''} ${waq ? `<a href="${esc(waq)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div></div></div>
+          <div class="acts"><div class="fld"><label>Quote: one delivered price, exactly what the customer sees</label><textarea rows="2" maxlength="600" data-rqq placeholder="MK 85,000 delivered to Lilongwe. Flies Friday.">${esc(x.quote || '')}</textarea></div>
+          <div class="line"><select data-rqs class="in" style="width:auto">${Object.entries(RQS).map(([k, n]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm pri" data-act="rqsave" data-v="${esc(x.id)}" data-wa="${wOn ? '' : esc(x.phone)}" data-name="${esc(first(x.name))}">${I('send')}Save and send</button><button class="btn sm ghost" data-act="rqnotes" data-v="${esc(x.id)}">${I('msg')}Team notes</button></div></div></section>`; }).join('') : `<div class="empty">${I('sparkle')}<b>No requests yet</b><span>When a customer asks you to find something, it lands here.</span></div>`}</div>`;
+    }
+  };
+
+  /* ---------- Customers ---------- */
+  VIEWS.customers = {
+    load: async () => ({ customers: (await api('GET', 'customers')).customers }),
+    render: ({ customers }) => {
+      const q = (S.cq || '').toLowerCase(), list = customers.filter(c => !q || [c.name, c.email, c.phone].join(' ').toLowerCase().includes(q));
+      const subs = customers.filter(c => c.mail || c.wa).length;
+      return `<div class="ph"><div><span class="eyebrow">Customers</span><h1>People with an account</h1><p class="sub">${customers.length} members · ${subs} want store updates. Gift-bag guests aren’t listed.</p></div></div>
+      <div class="bar-t"><label class="search">${I('search')}<input type="search" placeholder="Name, email or phone" value="${esc(S.cq || '')}" data-in="cq"></label></div>
+      ${list.length ? `<div class="tw"><table class="t"><thead><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Spent</th><th>Updates</th><th>Joined</th></tr></thead><tbody>${list.map(c => `<tr class="click" data-act="cust" data-v="${esc(c.id)}"><td data-l=""><span class="who">${custAv(c)}<span><b>${esc(c.name || '—')}</b><small>${esc(c.email || '')}</small></span></span></td><td data-l="Phone">${esc(c.phone || '')}</td><td data-l="Orders">${c.orders}</td><td data-l="Spent">${c.spent ? usd(c.spent) : '—'}</td><td data-l="Updates">${c.mail ? '<span class="tag">email</span> ' : ''}${c.wa ? '<span class="tag">WhatsApp</span>' : ''}${!c.mail && !c.wa ? '<span class="muted">—</span>' : ''}</td><td data-l="Joined">${dt(c.created)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('user')}<b>${customers.length ? 'No match' : 'No customers yet'}</b><span>People who sign in appear here.</span></div>`}`;
+    }
+  };
+  async function openCustomer(id) {
+    S.open = id; openDrawer(dskel('Customer'), 'customer');
+    try {
+      const D = await api('GET', 'customers/' + encodeURIComponent(id)); if (S.open !== id) return; const c = D.customer, p = D.prefs, img = safeImg(p.photo);
+      $('#dbody').innerHTML = `<div class="dh"><div class="top-l"><span class="no">Customer · since ${dt(c.created)}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div>
+        <div class="line" style="margin-top:12px;gap:14px">${img ? `<span class="av lg"><img src="${img}" alt=""></span>` : custAv(c, 'lg')}<span><h3 style="margin:0">${esc(c.name || 'No name yet')}</h3><span style="color:rgba(255,255,255,.7);font-size:14px">${esc(c.email || '')}</span></span></div></div>
+        <div class="dsec enter">${claimBar(c.id, D.claim)}
+          <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0"><div class="kpi"><small>Orders</small><b>${D.orders.length}</b></div><div class="kpi"><small>Spent</small><b>${usd(D.spentUsd)}</b></div><div class="kpi"><small>Saved items</small><b>${p.saved}</b></div></div>
+          <section class="card"><h2>${I('user')}Contact</h2><div class="kv"><span>Phone</span><b>${esc(c.phone || '—')} ${wa(c.phone, 'Hello ' + first(c.name) + ', this is Nyasa202.') ? `<a href="${esc(wa(c.phone, 'Hello ' + first(c.name) + ', this is Nyasa202.'))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</b><span>Region</span><b>${c.region === 'ZW' ? 'Zimbabwe' : 'Malawi'}</b><span>Last seen</span><b>${c.last_seen ? ago(c.last_seen) : '—'}</b><span>Store updates</span><b>${[p.mail && 'Email', p.wa && 'WhatsApp'].filter(Boolean).join(' and ') || 'No'}${p.optAt && (p.mail || p.wa) ? ` <small class="muted">since ${dt(p.optAt)}</small>` : ''}</b><span>Interested in</span><b>${p.interests.length ? p.interests.map(i => `<span class="tag">${esc(i)}</span>`).join(' ') : '—'}</b></div></section>
+          <section class="card"><h2>${I('box')}Orders</h2>${D.orders.length ? `<div class="list">${D.orders.map(orow).join('')}</div>` : '<p class="muted small" style="margin:0">No orders yet.</p>'}</section>
+          ${D.requests.length ? `<section class="card"><h2>${I('sparkle')}Requests</h2>${D.requests.map(r => `<div class="item" style="grid-template-columns:1fr auto"><span><span class="mono">${esc(r.id)}</span> ${pill(r.status, RQS[r.status])}<br><small class="muted">${esc((r.descr || '').slice(0, 90))}</small></span><span class="age">${ago(r.created)}</span></div>`).join('')}</section>` : ''}
+          <section class="card"><h2>${I('msg')}Team notes <span class="tag">${D.comments.length}</span></h2>${thread(D, c.id)}</section></div>`;
+    } catch (e) { if (e.code !== 'expired') toast('Couldn’t load the customer', true); }
   }
 
-  /* ---------- bags, returns, customers ---------- */
-  async function bags() {
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Send a bag home</span><h1>Gift bags</h1><p class="sub">Balances in USD. A payout records money you sent back to the sender by hand.</p></div></div><div class="loading"><span class="spin"></span></div>`;
-    const r = await api('GET', 'bags'), rates = (S.sum && S.sum.rates) || {};
-    main.querySelector('.loading').outerHTML = r.bags.length ? `<div class="tw"><table class="t"><thead><tr><th>Bag</th><th>From → to</th><th>Allowance</th><th>Balance</th><th>Status</th><th></th></tr></thead><tbody>${r.bags.map(b => `<tr><td data-l="Bag"><span class="mono">${esc(b.id)}</span><br><small>${dt(b.created)}</small></td><td data-l="From → to">${esc(b.from)} → <b>${esc(b.to.name)}</b><br><small>${esc(b.to.rel || '')} · ${esc(b.to.wa || '')}</small></td><td data-l="Allowance">${esc(b.cur)} ${esc(b.amt)} ${b.freq === 'month' ? 'monthly' : 'once'}${b.paused ? ' · paused' : ''}</td><td data-l="Balance"><b class="mono">$${b.balanceUsd.toFixed(2)}</b>${rates[b.cur] && b.cur !== 'USD' ? `<br><small>≈ ${esc(b.cur)} ${(b.balanceUsd * rates[b.cur]).toFixed(2)}</small>` : ''}</td><td data-l="Status">${pill(b.status, b.status.replace('_', ' '))}</td><td data-l="Payout">${b.balanceUsd > 0 ? `<span class="line"><input data-payout="${esc(b.id)}" class="in" type="number" min="0" step="0.01" placeholder="USD" style="width:92px"><button class="btn sm" data-act="payout" data-v="${esc(b.id)}">Pay out</button></span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('gift')}<b>No gift bags yet</b><span>When someone abroad sets up a bag for family, it shows here.</span></div>`;
+  /* ---------- Insights ---------- */
+  VIEWS.insights = {
+    sk: 'cards',
+    load: async () => api('GET', 'insights?days=' + (S.days || 30)),
+    render: d => {
+      const max = Math.max(1, ...d.daily.map(x => x.usd)), W = 720, H = 200, bw = W / d.daily.length, topMax = Math.max(1, ...d.top.map(t => t.qty)), cityMax = Math.max(1, ...d.cities.map(c => c[1]));
+      const ticksY = [0, .5, 1].map(f => Math.round(max * f));
+      const bars = d.daily.map((x, i) => { const h = x.usd / max * (H - 24); return `<rect class="b" style="--i:${i}" data-i="${i}" x="${(i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" rx="${Math.min(4, bw / 3).toFixed(1)}"/>`; }).join('');
+      const hits = d.daily.map((x, i) => `<rect class="hit" data-i="${i}" x="${(i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}"/>`).join('');
+      S.chart = d.daily;
+      return `<div class="ph"><div><span class="eyebrow">Insights</span><h1>How the shop is doing</h1><p class="sub">Paid orders only. Dollar values are what each order is worth at its own rate, so kwacha and card sales add up together.</p></div>
+        <div class="seg">${[7, 30, 90].map(n => `<button data-act="days" data-v="${n}" aria-pressed="${(S.days || 30) === n}">${n} days</button>`).join('')}</div></div>
+      <div class="kpis stg"><div class="kpi" style="--i:0"><small>Paid orders</small><b>${d.orders}</b>${deltaTag(d.orders, d.ordersPrev)}</div><div class="kpi" style="--i:1"><small>Dollars in</small><b>${usd(d.usd)}</b>${deltaTag(d.usd, d.usdPrev)}</div><div class="kpi" style="--i:2"><small>Average order</small><b>${usd(d.aov, 2)}</b><span class="delta">per paid order</span></div><div class="kpi" style="--i:3"><small>Orders that got paid</small><b>${Math.round(d.paidRate * 100)}%</b><span class="delta">${d.cancelled} cancelled unpaid</span></div></div>
+      <section class="card" style="margin-bottom:18px"><h2>${I('chart')}Dollars in per day</h2><div class="chart" id="chart"><svg viewBox="-34 -6 ${W + 40} ${H + 26}" role="img" aria-label="Dollars collected per day for the last ${d.days} days">
+        ${ticksY.map(v => `<line class="gl-l" x1="0" x2="${W}" y1="${(H - v / max * (H - 24)).toFixed(1)}" y2="${(H - v / max * (H - 24)).toFixed(1)}"/><text class="ax" x="-6" y="${(H - v / max * (H - 24) + 4).toFixed(1)}" text-anchor="end">${v ? '$' + num(v) : '0'}</text>`).join('')}
+        ${bars}${hits}<text class="ax" x="0" y="${H + 18}">${esc(d.daily[0].d.slice(5))}</text><text class="ax" x="${W}" y="${H + 18}" text-anchor="end">${esc(d.daily[d.daily.length - 1].d.slice(5))}</text></svg></div>
+        <details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">Show as a table</summary><div class="tw" style="margin-top:10px;max-height:260px;overflow:auto"><table class="t"><thead><tr><th>Day</th><th>Orders</th><th>Dollars</th></tr></thead><tbody>${d.daily.filter(x => x.n).map(x => `<tr><td data-l="Day">${esc(x.d)}</td><td data-l="Orders">${x.n}</td><td data-l="Dollars">${usd(x.usd, 2)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No paid orders yet.</td></tr>'}</tbody></table></div></details></section>
+      <div class="cols even"><section class="card"><h2>${I('star')}Best sellers</h2>${d.top.length ? d.top.map(t => `<div class="hbar"><span class="line" style="gap:10px;min-width:0">${thumbs([t.id], 1)}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.name)}</span></span><b>${t.qty} sold</b><span class="tr"><i style="width:${Math.round(t.qty / topMax * 100)}%"></i></span></div>`).join('') : '<p class="muted small">Nothing sold in this period.</p>'}</section>
+        <div class="stack"><section class="card"><h2>${I('pin')}Cities</h2>${d.cities.length ? d.cities.map(([c, n]) => `<div class="hbar"><span>${esc(c)}</span><b>${n}</b><span class="tr"><i style="width:${Math.round(n / cityMax * 100)}%"></i></span></div>`).join('') : '<p class="muted small">No deliveries yet.</p>'}</section>
+          <section class="card"><h2>${I('sparkle')}Find-it requests</h2><div class="funnel"><div><small>Asked</small><b>${d.requests.total}</b></div><div><small>Quoted</small><b>${d.requests.quoted}</b></div><div><small>Accepted</small><b>${d.requests.accepted}</b></div></div></section>
+          <section class="card"><h2>${I('mega')}Audience</h2><div class="kv"><span>New members</span><b>${d.newCustomers}</b><span>Came back to buy again</span><b>${d.repeatCustomers}</b><span>Want email updates</span><b>${d.subscribers.mail}</b><span>Want WhatsApp updates</span><b>${d.subscribers.wa}</b></div>${d.currencies.length ? `<div class="kv" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-2)">${d.currencies.map(c => `<span>Paid in ${esc(c.cur)}</span><b>${esc(c.totalText)} · ${c.n} order${c.n === 1 ? '' : 's'}</b>`).join('')}</div>` : ''}</section></div></div>`;
+    },
+    after: () => wireChart()
+  };
+  function wireChart() {
+    const ch = $('#chart'); if (!ch) return; const tip = $('#tip');
+    ch.addEventListener('pointermove', e => { const r = e.target.closest('rect.hit'); ch.querySelectorAll('rect.b.on').forEach(x => x.classList.remove('on')); if (!r) { ch.classList.remove('hov'); tip.hidden = true; return; } const i = +r.dataset.i, d = S.chart[i]; ch.classList.add('hov'); ch.querySelector(`rect.b[data-i="${i}"]`).classList.add('on'); tip.hidden = false; tip.innerHTML = `<b>${usd(d.usd, 2)}</b>${new Date(d.d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.n} order${d.n === 1 ? '' : 's'}`; tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; });
+    ch.addEventListener('pointerleave', () => { ch.classList.remove('hov'); tip.hidden = true; ch.querySelectorAll('rect.b.on').forEach(x => x.classList.remove('on')); });
   }
-  async function returns() {
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Returns</span><h1>Return requests</h1><p class="sub">Customers have 14 days after collecting. Approve, then mark received and refunded.</p></div></div><div class="loading"><span class="spin"></span></div>`;
-    const r = await api('GET', 'returns');
-    main.querySelector('.loading').outerHTML = r.returns.length ? `<div class="list">${r.returns.map((x, i) => `<div class="row" style="animation-delay:${Math.min(i, 10) * 25}ms">${thumbs(JSON.parse(x.items || '[]'))}<span><span class="t"><span class="mono">${esc(x.id)}</span>${pill(x.status)}<button class="btn sm" data-act="open" data-v="${esc(x.order_id)}">${esc(x.order_id)}</button></span><span class="m" style="display:block">${(x.names || []).map(esc).join(', ')}${x.reason ? ' · “' + esc(x.reason) + '”' : ''} · ${ago(x.created)}</span></span><span class="r"><select data-ret="${esc(x.id)}" class="in" style="width:auto">${['requested', 'approved', 'received', 'refunded', 'rejected'].map(s => `<option ${s === x.status ? 'selected' : ''}>${s}</option>`).join('')}</select></span></div>`).join('')}</div>` : `<div class="empty">${I('refresh')}<b>No return requests</b><span>Customers ask from their orders; you answer here.</span></div>`;
+
+  /* ---------- Rates ---------- */
+  const EX = () => [...PHOTOS].filter(id => id.startsWith('tr-')).slice(0, 40);
+  VIEWS.rates = {
+    sk: 'cards',
+    load: async () => { const [fx, act] = await Promise.all([api('GET', 'fx'), api('GET', 'activity?kind=fx.set')]); S.fx = fx; return { fx, hist: act.events }; },
+    render: ({ fx, hist }) => {
+      const m = fx.rates.MWK, can = S.me && ['owner', 'manager'].includes(S.me.role), ex = [5, 12, 25, 60];
+      return `<div class="ph"><div><span class="eyebrow">Rates</span><h1>Dollar to kwacha</h1><p class="sub">The rate the shop uses for kwacha prices, delivery and mobile money payments. Customers never see it. Card payments are charged from the dollar price, so they don’t change.</p></div></div>
+      <div class="fxhero"><section class="card"><h2>${I('swap')}Today’s rate</h2>
+        <div class="fxin"><span>$1 =</span><input id="fxmwk" inputmode="decimal" value="${esc(Math.round(m.now * 100) / 100)}" ${can ? '' : 'readonly'} aria-label="Kwacha per dollar"><span>MK</span></div>
+        <p class="muted small" style="margin:10px 0 14px">${m.set ? `Set by <b>${esc(nameOf(fx.by))}</b> ${ago(fx.at)}.` : 'Using the catalog rate. Set today’s rate to take control.'} Catalog rate: MK ${num(m.base)}.</p>
+        ${can ? `<div class="line"><button class="btn pri" data-act="fxsave">${I('check')}Save and update the shop</button>${m.set ? '<button class="btn ghost sm" data-act="fxreset">Back to catalog rate</button>' : ''}</div>` : `<div class="note">${I('lock')}<span>Only the owner or a manager can change rates.</span></div>`}
+        <div class="note good" style="margin-top:14px">${I('shield')}<span>Orders already placed keep the price they were placed at. Someone checking out while you change it sees the new total before paying.</span></div></section>
+      <section class="card"><h2>${I('eye')}What shoppers will see</h2><div class="fxex" id="fxex">${ex.map(v => `<div class="fxr"><span class="tag">$${v} item</span><span></span><span><s data-was="${v}" style="visibility:hidden">MK ${num(Math.ceil(v * m.now / 100) * 100)}</s><b data-v="${v}">MK ${num(Math.ceil(v * m.now / 100) * 100)}</b></span></div>`).join('')}</div>
+        <p class="muted small" style="margin:12px 0 0">Prices round up to the next MK 100, like in the shop.</p></section></div>
+      <div class="cols" style="margin-top:18px"><section class="card"><h2>${I('clock')}Changes</h2>${hist.length ? hist.map(e => `<div class="ev" style="grid-template-columns:auto 1fr">${av(e.actor, 'sm')}<span><b>${esc(nameOf(e.actor))}</b> ${((e.data && e.data.changes) || []).map(([k, a, b]) => `${esc(k)} ${a ? num(a, 2) : '—'} → <b>${b ? num(b, 2) : 'catalog'}</b>`).join(', ')}<small>${dt(e.at)}</small></span></div>`).join('') : '<p class="muted small" style="margin:0">No changes yet.</p>'}</section>
+        <section class="card"><h2>${I('globe')}Other currencies <span class="tag">per $1</span></h2>${['GBP', 'EUR', 'ZAR'].map(k => { const r = fx.rates[k]; return `<div class="fld"><label>${k === 'GBP' ? 'British pound' : k === 'EUR' ? 'Euro' : 'South African rand'} ${r.set ? '<span class="tag">set</span>' : ''}</label><div class="line"><input class="in" style="flex:1" inputmode="decimal" data-fx="${k}" value="${esc(Math.round(r.now * 10000) / 10000)}" ${can ? '' : 'readonly'}>${can && r.set ? `<button class="btn sm ghost" data-act="fxone" data-v="${k}" data-reset="1">Reset</button>` : ''}</div></div>`; }).join('')}
+          ${can ? `<button class="btn sm" data-act="fxother">Save other rates</button>` : ''}<p class="muted small" style="margin:12px 0 0">Lira to dollar stays at the catalog rate (₺${num(fx.usdTry, 2)} per $1), because card payments are charged in lira from the dollar price.</p></section></div>`;
+    }
+  };
+  function fxPreview() { const v = +String(($('#fxmwk') || {}).value || '').replace(/[^\d.]/g, ''); if (!(v > 0)) return; document.querySelectorAll('#fxex b[data-v]').forEach(b => { b.textContent = 'MK ' + num(Math.ceil(+b.dataset.v * v / 100) * 100); const s = b.previousElementSibling; s.style.visibility = s.textContent === b.textContent ? 'hidden' : 'visible'; }); }
+  async function fxSave(rates, el, confirm) {
+    try { const r = await api('POST', 'fx', { rates, confirm }); S.fx = r; toast(r.changed && r.changed.length ? 'Saved. The shop shows the new prices now' : 'No change'); delete S.cache.today; refresh(); }
+    catch (e) { if (e.code === 'big_change' && !confirm) { el.dataset.sure = 1; el.innerHTML = 'That’s a big jump. Tap again to save'; setTimeout(() => { if (el.isConnected) { el.innerHTML = `${I('check')}Save and update the shop`; delete el.dataset.sure; } }, 4000); return; } toast(ERRS[e.code] || 'Couldn’t save: ' + (e.detail || e.code), true); }
   }
-  async function customers() {
-    main.innerHTML = `<div class="ph"><div><span class="eyebrow">Customers</span><h1>People with an account</h1><p class="sub">Gift-bag guests aren’t listed.</p></div></div><div class="loading"><span class="spin"></span></div>`;
-    const r = await api('GET', 'customers');
-    main.querySelector('.loading').outerHTML = r.customers.length ? `<div class="tw"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Orders</th><th>Joined</th><th>Last seen</th></tr></thead><tbody>${r.customers.map(c => `<tr><td data-l="Name"><b>${esc(c.name || '—')}</b></td><td data-l="Email">${esc(c.email || '')}</td><td data-l="Phone">${esc(c.phone || '')}</td><td data-l="Orders">${c.orders}</td><td data-l="Joined">${dt(c.created)}</td><td data-l="Last seen">${c.last_seen ? ago(c.last_seen) : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('user')}<b>No customers yet</b><span>People who sign in appear here.</span></div>`;
+
+  /* ---------- Store updates ---------- */
+  const INTL = { women: 'Women', men: 'Men', kids: 'Kids', shoes: 'Shoes', home: 'Home', beauty: 'Beauty', bags: 'Bags', deals: 'Deals', events: 'Events' };
+  VIEWS.updates = {
+    load: async () => api('GET', 'campaigns'),
+    render: d => {
+      const can = S.me && ['owner', 'manager'].includes(S.me.role), D = S.draft || (S.draft = { title: '', body: '', cta: 'Shop now', url: location.origin + '/', audience: { region: 'all', interests: [], buyers: 'all' }, channels: ['email'] });
+      return `<div class="ph"><div><span class="eyebrow">Store updates</span><h1>Tell customers what’s new</h1><p class="sub">Only people who said yes get these, by email${d.whatsapp ? ' or WhatsApp' : ''}. Every email has a one-tap unsubscribe. Members also see it in their account.</p></div></div>
+      ${can ? `<div class="cpg"><section class="card"><h2>${I('pen')}New update${D.id ? ' <span class="tag">editing draft</span>' : ''}</h2>
+        <div class="fld"><label for="cp-t">Subject</label><input id="cp-t" class="in" maxlength="90" data-cp="title" value="${esc(D.title)}" placeholder="Christmas gifts are in"></div>
+        <div class="fld"><label for="cp-b">Message</label><textarea id="cp-b" rows="6" maxlength="1500" data-cp="body" placeholder="New dresses, gift sets and kids’ shoes just landed. Order by 15 December to have them for Christmas.">${esc(D.body)}</textarea></div>
+        <div class="line" style="align-items:flex-start"><div class="fld" style="flex:1;min-width:140px"><label for="cp-c">Button</label><input id="cp-c" class="in" maxlength="30" data-cp="cta" value="${esc(D.cta)}"></div><div class="fld" style="flex:2;min-width:200px"><label for="cp-u">Button opens</label><input id="cp-u" class="in" type="url" data-cp="url" value="${esc(D.url)}"></div></div>
+        <span class="lbl">Who gets it</span><div class="line" style="margin:8px 0 10px"><div class="seg">${[['all', 'Everyone'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']].map(([k, l]) => `<button data-act="cpreg" data-v="${k}" aria-pressed="${D.audience.region === k}">${l}</button>`).join('')}</div><div class="seg">${[['all', 'All'], ['yes', 'Bought before'], ['no', 'Not bought yet']].map(([k, l]) => `<button data-act="cpbuy" data-v="${k}" aria-pressed="${D.audience.buyers === k}">${l}</button>`).join('')}</div></div>
+        <div class="chips" style="flex-wrap:wrap">${d.interests.map(k => `<button class="chip-f" data-act="cpint" data-v="${k}" aria-pressed="${D.audience.interests.includes(k)}">${esc(INTL[k] || k)}</button>`).join('')}</div>
+        <span class="lbl">Send by</span><div class="line" style="margin:8px 0 14px"><label class="line" style="gap:6px"><input type="checkbox" data-cpch="email" ${D.channels.includes('email') ? 'checked' : ''}> Email</label><label class="line" style="gap:6px;${d.whatsapp ? '' : 'opacity:.5'}"><input type="checkbox" data-cpch="whatsapp" ${D.channels.includes('whatsapp') ? 'checked' : ''} ${d.whatsapp ? '' : 'disabled'}> WhatsApp${d.whatsapp ? '' : ' (set up first)'}</label></div>
+        <div class="aud" id="aud"><b>…</b><span class="small">people will get this</span></div>
+        <div class="line" style="margin-top:14px"><button class="btn" data-act="cpsave">Save draft</button><button class="btn" data-act="cptest">${I('mail')}Send me a test</button><button class="btn pri" data-act="cpsend">${I('send')}Send</button></div><div id="cpprog"></div></section>
+        <div class="preview" aria-label="Email preview"><div class="pv-h"><img src="/img/email/logo-dark.png" alt="Nyasa202"><span class="eb">Nyasa202 news</span><h4 id="pv-t">${esc(D.title || 'Your subject')}</h4></div><div class="pv-b"><b style="color:#0E2A2D">Hello Grace,</b>\n\n<span id="pv-b">${esc(D.body || 'Your message.')}</span>\n<span class="cta" id="pv-c">${esc(D.cta || 'Shop now')} →</span></div><div class="pv-f">You get these because you said yes to store updates. <u>Unsubscribe in one tap</u></div></div></div>` : `<div class="note">${I('lock')}<span>Only the owner or a manager can write and send updates.</span></div>`}
+      <section class="card" style="margin-top:18px"><h2>${I('clock')}Sent and drafts</h2>${d.campaigns.length ? d.campaigns.map(c => `<div class="item" style="grid-template-columns:1fr auto"><span><b>${esc(c.title)}</b> ${pill(c.status, c.status)}<br><small class="muted">${c.status === 'draft' ? 'Draft by ' + esc(nameOf(c.by)) + ' · ' + ago(c.created) : `Sent ${ago(c.sent_at)} by ${esc(nameOf(c.by))} · ${c.stats.email || 0} emails${c.stats.whatsapp ? ', ' + c.stats.whatsapp + ' WhatsApp' : ''}`}</small></span>${c.status === 'draft' && can ? `<span class="line"><button class="btn sm" data-act="cpedit" data-v="${c.id}">Edit</button><button class="btn sm ghost warn" data-act="cpdel" data-v="${c.id}">${I('trash')}</button></span>` : c.status === 'sending' && can ? `<button class="btn sm" data-act="cpresume" data-v="${c.id}">Finish sending</button>` : '<span></span>'}</div>`).join('') : '<p class="muted small" style="margin:0">Nothing sent yet.</p>'}</section>`;
+    },
+    after: () => audCount()
+  };
+  let audT;
+  function audCount() { clearTimeout(audT); audT = setTimeout(async () => { const D = S.draft, el = $('#aud'); if (!D || !el) return; try { const r = await api('POST', 'campaigns/audience', { audience: D.audience }); const n = (D.channels.includes('email') ? r.mail : 0) + (D.channels.includes('whatsapp') ? r.wa : 0); el.innerHTML = `<b>${n}</b><span class="small">${n === 1 ? 'person' : 'people'} will get this${D.channels.includes('email') && D.channels.includes('whatsapp') ? ` (${r.mail} by email, ${r.wa} on WhatsApp)` : ''}. ${r.members - r.mail} more members match but haven’t said yes to updates.</span>`; S.audN = n; } catch (e) {} }, 250); }
+  async function cpSave() { const D = S.draft; const r = await act(() => api('POST', 'campaigns' + (D.id ? '/' + D.id : ''), D), 'Draft saved'); if (r) { if (!D.id) D.id = r.campaigns[0].id; S.cache.updates = r; } return r; }
+  async function cpSend(id) {
+    const box = $('#cpprog'); let total = 0;
+    for (let k = 0; k < 40; k++) {
+      const r = await act(() => api('POST', `campaigns/${id}/send`, {})); if (!r) return;
+      total += r.sent.email + r.sent.whatsapp; const left = r.left.email + r.left.whatsapp;
+      if (box) box.innerHTML = `<div style="margin-top:14px"><div class="line" style="justify-content:space-between;margin-bottom:6px"><b>${r.done ? 'Sent' : 'Sending…'}</b><span class="muted small">${total} sent${left ? `, ${left} to go` : ''}</span></div><div class="progbar"><i style="width:${Math.round(total / Math.max(1, total + left) * 100)}%"></i></div></div>`;
+      if (r.done || (!r.sent.email && !r.sent.whatsapp)) { toast(`Sent to ${total} ${total === 1 ? 'person' : 'people'}`); S.draft = null; delete S.cache.updates; setTimeout(refresh, 900); return; }
+    }
   }
+
+  /* ---------- Bags, returns ---------- */
+  VIEWS.bags = {
+    load: async () => ({ bags: (await api('GET', 'bags')).bags, rates: (S.sum && S.sum.rates) || {} }),
+    render: ({ bags, rates }) => `<div class="ph"><div><span class="eyebrow">Send a bag home</span><h1>Gift bags</h1><p class="sub">Balances in dollars. A payout records money you sent back to the sender by hand.</p></div></div>
+      ${bags.length ? `<div class="tw"><table class="t"><thead><tr><th>Bag</th><th>From → to</th><th>Allowance</th><th>Balance</th><th>Status</th><th></th></tr></thead><tbody>${bags.map(b => `<tr><td data-l="Bag"><span class="mono">${esc(b.id)}</span><br><small class="muted">${dt(b.created)}</small></td><td data-l="From → to">${esc(b.from)} → <b>${esc(b.to.name)}</b><br><small class="muted">${esc(b.to.rel || '')} · ${esc(b.to.wa || '')}</small></td><td data-l="Allowance">${esc(b.cur)} ${esc(b.amt)} ${b.freq === 'month' ? 'monthly' : 'once'}${b.paused ? ' · paused' : ''}</td><td data-l="Balance"><b class="mono">$${b.balanceUsd.toFixed(2)}</b>${rates[b.cur] && b.cur !== 'USD' ? `<br><small class="muted">≈ ${esc(b.cur)} ${(b.balanceUsd * rates[b.cur]).toFixed(2)}</small>` : ''}</td><td data-l="Status">${pill(b.status, b.status.replace('_', ' '))}</td><td data-l="Payout">${b.balanceUsd > 0 ? `<span class="line"><input data-payout="${esc(b.id)}" class="in" type="number" min="0" step="0.01" placeholder="USD" style="width:92px"><button class="btn sm" data-act="payout" data-v="${esc(b.id)}">Pay out</button></span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('gift')}<b>No gift bags yet</b><span>When someone abroad sets up a bag for family, it shows here.</span></div>`}`
+  };
+  VIEWS.returns = {
+    load: async () => ({ returns: (await api('GET', 'returns')).returns }),
+    render: ({ returns }) => `<div class="ph"><div><span class="eyebrow">Returns</span><h1>Return requests</h1><p class="sub">Customers have 14 days after collecting. Approve, then mark received and refunded.</p></div></div>
+      ${returns.length ? `<div class="list stg">${returns.map((x, i) => `<div class="row" style="--i:${i}">${thumbs(JSON.parse(x.items || '[]'))}<span><span class="t"><span class="mono">${esc(x.id)}</span>${pill(x.status)}<button class="btn sm" data-act="open" data-v="${esc(x.order_id)}">${esc(x.order_id)}</button></span><span class="m" style="display:block">${(x.names || []).map(esc).join(', ')}${x.reason ? ' · “' + esc(x.reason) + '”' : ''} · ${ago(x.created)}</span></span><span class="r"><select data-ret="${esc(x.id)}" class="in" style="width:auto">${['requested', 'approved', 'received', 'refunded', 'rejected'].map(s => `<option ${s === x.status ? 'selected' : ''}>${s}</option>`).join('')}</select></span></div>`).join('')}</div>` : `<div class="empty">${I('refresh')}<b>No return requests</b><span>Customers ask from their orders; you answer here.</span></div>`}`
+  };
+
+  /* ---------- Activity ---------- */
+  const EVT = { 'order.created': ['box', '', 'placed an order'], 'payment.paid': ['card', 'pay', 'payment received'], 'team.order_update': ['pen', 'team', 'updated the order'], 'team.request': ['sparkle', 'team', 'updated a request'], 'team.new_link': ['link', 'team', 'made a payment link'], 'fx.set': ['swap', 'team', 'changed the rates'], 'comment.added': ['msg', 'team', 'wrote a note'], 'claim.on': ['flag', 'team', 'picked this up'], 'claim.off': ['flag', 'team', 'let this go'], 'campaign.sent': ['mega', 'team', 'sent a store update'], 'team.role': ['users', 'team', 'changed a role'], 'customer.created': ['user', '', 'joined'], 'consent.updates': ['mail', '', 'changed their update settings'], 'consent.unsubscribed': ['mail', 'warn', 'unsubscribed'], 'paychangu.failed': ['alert', 'warn', 'mobile money link failed'], 'order.cancelled': ['x', 'warn', 'order cancelled'], 'return.requested': ['refresh', '', 'asked for a return'], 'request.created': ['sparkle', '', 'asked us to find something'] };
+  VIEWS.activity = {
+    load: async () => api('GET', 'activity' + (S.aw ? '?who=' + encodeURIComponent(S.aw) : '')),
+    render: ({ events }) => {
+      let last = '';
+      return `<div class="ph"><div><span class="eyebrow">Activity</span><h1>What happened, and who did it</h1><p class="sub">Every change in the hub and every customer action, newest first.</p></div></div>
+      <div class="chips">${[['', 'Everyone'], ['team', 'The team'], ['customers', 'Customers'], ...S.team.map(p => [p.email, p.name || p.email.split('@')[0]])].map(([k, l]) => `<button class="chip-f" data-act="aw" data-v="${esc(k)}" aria-pressed="${(S.aw || '') === k}">${esc(l)}</button>`).join('')}</div>
+      <section class="card">${events.length ? events.map((e, i) => { const k = EVT[e.kind] || ['pulse', '', e.kind.replace(/[._]/g, ' ')], isTeam = String(e.actor || '').includes('@'), d = new Date(e.at).toLocaleDateString('en-GB', { ...tz, weekday: 'long', day: 'numeric', month: 'long' }), hd = d !== last ? `<div class="day">${esc(d)}</div>` : ''; last = d;
+        return `${hd}<div class="ev"><span class="ic ${k[1]}">${isTeam ? av(e.actor, 'sm') : I(k[0])}</span><span><b>${isTeam ? esc(nameOf(e.actor)) : e.actor && /^C/.test(e.actor) ? 'A customer' : e.actor === 'system' ? 'System' : esc(e.actor || 'Someone')}</b> ${esc(k[2])}${e.ref ? ` · ${/^NY-/.test(e.ref) ? `<a href="#" data-act="open" data-v="${esc(e.ref)}">${esc(e.ref)}</a>` : `<span class="mono">${esc(e.ref)}</span>`}` : ''}<small>${e.kind === 'fx.set' && e.data && e.data.changes ? e.data.changes.map(([c, a, b]) => `${c} ${a ? num(a, 2) : '—'} → ${b ? num(b, 2) : 'catalog'}`).join(', ') : ''}</small></span><span class="age">${new Date(e.at).toLocaleTimeString('en-GB', { ...tz, hour: '2-digit', minute: '2-digit' })}</span></div>`; }).join('') : `<div class="empty">${I('pulse')}<b>Nothing yet</b></div>`}</section>`;
+    }
+  };
+
+  /* ---------- Team & setup ---------- */
+  VIEWS.team = {
+    load: async () => { const [s, p] = await Promise.all([loadSummary(), api('GET', 'people')]); S.me = p.me; S.team = p.team; return { s, p }; },
+    render: ({ s, p }) => {
+      const tg = s.telegramLast, wl = s.whatsappLast, isOwner = p.me.role === 'owner';
+      const note = k => k === 'telegram' && tg ? (tg.ok ? `Last alert delivered ${ago(tg.at)}` : `${tg.err} · ${ago(tg.at)}`) : k === 'whatsapp' && wl ? (wl.ok ? `Last message delivered ${ago(wl.at)}` : `${wl.err} · ${ago(wl.at)}`) : null;
+      const okOf = k => s.setup[k] && !(k === 'telegram' && tg && !tg.ok) && !(k === 'whatsapp' && wl && !wl.ok);
+      return `<div class="ph"><div><span class="eyebrow">Team & setup</span><h1>Your team and the shop’s wiring</h1></div></div>
+      <div class="cols"><div class="stack"><section class="card"><h2>${I('users')}Team <span class="tag">${p.team.length}</span></h2>
+        ${p.team.map(m => `<div class="item" style="grid-template-columns:auto 1fr auto">${av(m, '', m.online)}<span><b>${esc(m.name || m.email.split('@')[0])}${m.email === p.me.email ? ' <span class="muted small">(you)</span>' : ''}</b><br><small class="muted">${esc(m.email)} · ${m.online ? 'online now' : m.lastSeen ? 'seen ' + ago(m.lastSeen) : 'not signed in yet'}</small></span>${isOwner && m.role !== 'owner' ? `<select class="in" style="width:auto" data-role="${esc(m.email)}"><option value="staff" ${m.role === 'staff' ? 'selected' : ''}>Staff</option><option value="manager" ${m.role === 'manager' ? 'selected' : ''}>Manager</option></select>` : `<span class="tag">${esc(m.role)}</span>`}</div>`).join('')}
+        <div class="note" style="margin-top:12px">${I('info')}<span><b>Owner</b> can do everything. <b>Managers</b> can also change rates and send store updates. <b>Staff</b> handle orders, buying, requests and returns. Add people in Cloudflare: <span class="mono">TEAM_EMAILS</span> and the Access policy.</span></div></section>
+        <section class="card"><h2>${I('cmd')}Shortcuts</h2><div class="kv"><span><kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd></span><b>Search and commands</b>${TABS.map(t => `<span><kbd>g</kbd> <kbd>${t[3]}</kbd></span><b>${t[1]}</b>`).join('')}<span><kbd>Esc</kbd></span><b>Close</b></div></section></div>
+      <div class="stack"><section class="card"><h2>${I('shield')}Setup</h2>${Object.entries(SETUP).map(([k, [n, d]]) => { const ok = okOf(k), opt = OPTIONAL.includes(k) && !s.setup[k], nt = note(k); return `<div class="check ${ok ? 'ok' : opt ? 'opt' : 'no'}"><i>${I(ok ? 'check' : opt ? 'plus' : 'x')}</i><span><b>${n}</b><small>${esc(nt || (ok ? 'Ready' : d))}</small></span></div>`; }).join('')}
+        <button class="btn sm" style="margin-top:12px" data-act="testalert">${I('bell')}Send a test alert</button></section></div></div>`;
+    }
+  };
+
+  /* ---------- profile ---------- */
+  const ACC = ['#2350D8', '#17804F', '#C4421B', '#7A3FD1', '#0E7C86', '#B7791F', '#D6336C', '#0E2A2D'];
+  function openProfile() {
+    const m = S.me; S.pdraft = { name: m.name, photo: m.photo, accent: m.accent, theme: m.theme };
+    openDrawer(`<div class="dh"><div class="top-l"><span class="no">Your profile</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>How the team sees you</h3></div>
+      <div class="dsec enter"><section class="card"><div class="pphoto"><span id="pav">${av({ ...m, ...S.pdraft }, 'xl')}</span><div class="line"><label class="btn sm">${I('upload')}Upload photo<input type="file" accept="image/*" id="pfile" hidden></label>${m.photo ? '<button class="btn sm ghost" data-act="pnophoto">Remove</button>' : ''}</div></div>
+        <div class="fld" style="margin-top:16px"><label for="pname">Your name</label><input id="pname" class="in" maxlength="40" value="${esc(m.name)}" placeholder="${esc(m.email.split('@')[0])}"></div>
+        <span class="lbl">Your colour</span><div class="swatches" style="margin:8px 0 16px">${ACC.map(c => `<button data-act="pacc" data-v="${c}" style="background:${c}" aria-label="${c}" aria-pressed="${m.accent === c}"></button>`).join('')}</div>
+        <span class="lbl">Theme</span><div style="margin-top:8px"><div class="seg">${[['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-act="ptheme" data-v="${k}" aria-pressed="${(m.theme || 'auto') === k}">${l}</button>`).join('')}</div></div>
+        <div class="line" style="margin-top:20px"><button class="btn pri" data-act="psave">${I('check')}Save</button><a class="btn ghost" href="/cdn-cgi/access/logout">${I('logout')}Sign out</a></div></section>
+        <p class="muted small">Signed in as ${esc(m.email)} · ${esc(m.role)}</p></div>`, 'profile');
+  }
+  function photoFrom(file) {
+    return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k; c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h); URL.revokeObjectURL(u); let d = c.toDataURL('image/webp', .84); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', .84); res(d); }; img.onerror = rej; img.src = u; });
+  }
+
+  /* ---------- command palette ---------- */
+  let PAL = [], palSel = 0, palT;
+  const CMDS = () => [...TABS.map(t => ({ g: 'Go to', ic: t[2], t: t[1], k: 'g ' + t[3], run: () => go(t[0]) })),
+    { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
+    { g: 'Do', ic: 'user', t: 'Edit my profile', run: openProfile }, { g: 'Do', ic: 'moon', t: 'Switch light / dark', run: toggleTheme }, { g: 'Do', ic: 'box', t: 'Orders waiting for payment', run: () => { S.filter = 'awaiting_payment'; S.q = ''; go('orders', { force: true }); } }];
+  function openPal() { $('#pal').hidden = false; const q = $('#palq'); q.value = ''; drawPal(''); setTimeout(() => q.focus(), 10); }
+  function closePal() { $('#pal').hidden = true; $('#palq').blur(); main.focus({ preventScroll: true }); }
+  function drawPal(q, extra = []) {
+    const ql = q.toLowerCase().trim(), cmds = CMDS().filter(c => !ql || c.t.toLowerCase().includes(ql));
+    const cust = ((S.cache.customers && S.cache.customers.customers) || []).filter(c => ql.length > 1 && [c.name, c.email, c.phone].join(' ').toLowerCase().includes(ql)).slice(0, 5).map(c => ({ g: 'Customers', ic: 'user', t: c.name || c.email, k: c.email, run: () => openCustomer(c.id) }));
+    PAL = [...extra, ...cust, ...cmds]; palSel = 0;
+    let lastG = ''; $('#pall').innerHTML = PAL.length ? PAL.map((c, i) => { const h = c.g !== lastG ? `<h6>${esc(c.g)}</h6>` : ''; lastG = c.g; return `${h}<button role="option" data-pal="${i}" aria-selected="${i === 0}">${I(c.ic)}<span>${esc(c.t)}</span>${c.k ? `<span class="k">${esc(c.k)}</span>` : ''}</button>`; }).join('') : `<p class="muted small" style="padding:14px">No match. Try an order number like NY-12345.</p>`;
+    clearTimeout(palT);
+    if (ql.length > 1) palT = setTimeout(async () => { try { const r = await api('GET', 'orders?q=' + encodeURIComponent(q.trim())); if ($('#palq').value !== q) return; drawPal(q, r.orders.slice(0, 6).map(o => ({ g: 'Orders', ic: 'box', t: `${o.no} · ${(o.buyer && o.buyer.name) || ''}`, k: o.totalText, run: () => openOrder(o.no) }))); } catch (e) {} }, 220);
+  }
+  function palMove(d) { const bs = [...document.querySelectorAll('#pall [data-pal]')]; if (!bs.length) return; palSel = (palSel + d + bs.length) % bs.length; bs.forEach((b, i) => b.setAttribute('aria-selected', i === palSel)); bs[palSel].scrollIntoView({ block: 'nearest' }); }
+  function palRun(i) { const c = PAL[i]; if (!c) return; closePal(); c.run(); }
+  function toggleTheme() { const now = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; S.me.theme = now; applyTheme(); drawTop(); api('POST', 'me', { theme: now }).catch(() => {}); }
 
   /* ---------- wiring ---------- */
-  const VIEWS = { today, orders, buy, requests, bags, returns, customers };
-  function go(tab) {
-    S.tab = tab; try { sessionStorage.setItem('nyteam:tab', tab); } catch (e) {}
-    drawNav(); scrollTo(0, 0);
-    main.innerHTML = '<div class="loading"><span class="spin"></span>Loading</div>';
-    VIEWS[tab]().catch(e => { if (e.code !== 'expired' && !main.querySelector('.gate')) main.innerHTML = `<div class="empty">${I('info')}<b>Couldn’t load this</b><button class="btn sm" data-act="tab" data-v="${tab}">Try again</button></div>`; });
-  }
-  const openSheet = html => { $('#drawer').hidden = false; document.body.style.overflow = 'hidden'; $('#dbody').innerHTML = html; };
-  const closeDrawer = () => { $('#drawer').hidden = true; S.open = null; document.body.style.overflow = ''; };
   const sure = (el, label) => { if (el.dataset.sure) return true; el.dataset.sure = 1; const t = el.innerHTML; el.textContent = label; setTimeout(() => { if (el.isConnected) { delete el.dataset.sure; el.innerHTML = t; } }, 3500); return false; };
+  const updateOrder = async (body, ok) => { const D = await act(() => api('POST', 'orders/' + S.open, body), ok); if (D) { const C = await api('GET', 'comments/' + S.open).catch(() => ({ comments: [], claim: null })); renderOrder(D, C); S.sum = null; delete S.cache.orders; delete S.cache.today; delete S.cache.buy; loadSummary().catch(() => {}); } };
   document.addEventListener('error', e => { const m = e.target; if (m && m.tagName === 'IMG' && m.closest('.ths')) { const s = m.parentNode; m.remove(); s.innerHTML = I('bag'); } }, true);
   document.addEventListener('click', async e => {
-    const t = e.target.closest('[data-tab]'); if (t) { closeDrawer(); go(t.dataset.tab); return; }
-    const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, v = el.dataset.v;
+    const t = e.target.closest('[data-tab]:not([data-act])'); if (t) { closeDrawer(); go(t.dataset.tab); return; }
+    const pl = e.target.closest('[data-pal]'); if (pl) { palRun(+pl.dataset.pal); return; }
+    const el = e.target.closest('[data-act]'); if (!el) { const bm = $('#bellm'); if (bm && bm.innerHTML && !e.target.closest('#bellm')) bm.innerHTML = ''; return; }
+    const a = el.dataset.act, v = el.dataset.v; if (el.tagName === 'A' && el.getAttribute('href') === '#') e.preventDefault();
     if (a === 'reload') location.reload();
-    if (a === 'more') openSheet(`<div class="dh"><div class="top"><span class="no">More</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>Everything else</h3></div><div class="more">${TABS.slice(4).map(([k, l, ic]) => `<button data-tab="${k}">${I(ic)}${l}${k === 'returns' && counts().returns ? `<span class="n">${counts().returns}</span>` : ''}</button>`).join('')}${S.who ? `<a class="btn" href="/cdn-cgi/access/logout" style="justify-content:center;margin-top:8px">Sign out ${esc(S.who)}</a>` : ''}</div>`);
-    if (a === 'tab') go(v);
-    if (a === 'filter') { S.filter = v; S.q = ''; go('orders'); }
-    if (a === 'open') openOrder(v);
+    if (a === 'more') openDrawer(`<div class="dh"><div class="top-l"><span class="no">More</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>Everything else</h3></div><div class="more enter">${TABS.filter(x => !['today', 'orders', 'buy', 'requests'].includes(x[0])).map(([k, l, ic]) => `<button data-tab="${k}">${I(ic)}${l}${k === 'returns' && counts().returns ? `<span class="n">${counts().returns}</span>` : ''}</button>`).join('')}<button data-act="profile">${S.me ? av(S.me, 'sm') : I('user')}Your profile</button><button data-act="palette">${I('search')}Search</button></div>`, 'more');
+    if (a === 'tab') { closeDrawer(); go(v); }
+    if (a === 'atgo') { if (/^NY-/.test(v)) openOrder(v); else go(el.dataset.tab || 'today'); }
+    if (a === 'filter') { S.filter = v; S.q = ''; delete S.cache.orders; go('orders', { force: true }); }
+    if (a === 'open') { e.preventDefault(); openOrder(v); }
+    if (a === 'cust') openCustomer(v);
     if (a === 'close') closeDrawer();
+    if (a === 'profile') openProfile();
+    if (a === 'palette') openPal();
+    if (a === 'palclose') closePal();
+    if (a === 'theme') toggleTheme();
+    if (a === 'bell') { const bm = $('#bellm'); if (bm.innerHTML) { bm.innerHTML = ''; return; } bm.innerHTML = `<div class="menu"><h6>Mentions</h6>${S.notes.length ? S.notes.map(n => `<button class="nt ${n.read ? '' : 'unread'}" data-act="noteopen" data-v="${esc(n.ref)}">${av(n.by, 'sm')}<span><b>${esc(nameOf(n.by))}</b> on ${esc(n.ref)}<small>${esc(n.text.slice(0, 110))} · ${ago(n.at)}</small></span></button>`).join('') : '<p class="muted small" style="padding:8px 10px">Nobody has mentioned you yet.</p>'}</div>`; if (S.unread) { api('POST', 'notes/read', {}).then(() => { S.unread = 0; S.notes.forEach(n => { n.read = 1; }); const b = document.querySelector('[data-act=bell] .n'); if (b) b.remove(); }).catch(() => {}); } }
+    if (a === 'noteopen') { $('#bellm').innerHTML = ''; if (/^NY-/.test(v)) openOrder(v); else if (/^C/.test(v)) openCustomer(v); else if (/^RQ/.test(v)) go('requests'); }
     if (a === 'copy') { try { await navigator.clipboard.writeText(v); toast('Copied'); } catch (x) { toast('Copy didn’t work. Long-press the link instead', true); } }
     if (a === 'status') { el.disabled = true; await updateOrder({ status: v }, (LBL[v] || v) + '. Customer told'); }
     if (a === 'setstatus') { const st = $('#ost').value; if (st === 'cancelled' && !sure(el, 'Tap again to cancel it')) return; await updateOrder({ status: st }, 'Saved'); }
@@ -220,32 +509,77 @@
     if (a === 'markpaid') { if (!sure(el, 'Only if the money arrived. Tap again')) return; await updateOrder({ markPaid: true }, 'Marked paid'); }
     if (a === 'restpaid') { if (!sure(el, 'Tap again to confirm')) return; await updateOrder({ restPaid: true }, 'Lay-by marked paid'); }
     if (a === 'newlink') { el.disabled = true; const r = await act(() => api('POST', 'orders/' + S.open + '/link', { method: v || 'card' }), v === 'mobile' ? 'Mobile money link made' : 'Card link made'); el.disabled = false; if (r) openOrder(S.open); }
-    if (a === 'testalert') { el.disabled = true; await act(() => api('POST', 'test-alert'), 'Test alert sent. Check Telegram'); el.disabled = false; S.sum = null; }
-    if (a === 'payout') { const inp = document.querySelector(`[data-payout="${v}"]`), usd = +inp.value; if (!(usd > 0)) { toast('Enter the USD amount you sent back', true); return; } if (!sure(el, `Pay out $${usd.toFixed(2)}?`)) return; const r = await act(() => api('POST', `bags/${v}/payout`, { usd }), 'Payout recorded'); if (r) go('bags'); }
+    if (a === 'claim') { const C = await act(() => api('POST', 'claim/' + encodeURIComponent(v), { on: el.dataset.on === '1' }), el.dataset.on === '1' ? 'It’s yours' : 'Released'); if (C) { el.closest('.claimbar').outerHTML = claimBar(v, C.claim); delete S.cache.orders; } }
+    if (a === 'comment') postComment(v);
+    if (a === 'mention') { const t2 = $('#cmt'); t2.value = t2.value.replace(/@[\p{L}\d._-]*$/u, '@' + v + ' '); $('#ment').innerHTML = ''; t2.focus(); }
+    if (a === 'rqnotes') { S.open = v; openDrawer(dskel(v, 'Team notes'), 'rq'); const C = await api('GET', 'comments/' + v).catch(() => null); if (C && S.open === v) $('#dbody .dsec').outerHTML = `<div class="dsec enter">${claimBar(v, C.claim)}<section class="card"><h2>${I('msg')}Team notes <span class="tag">${C.comments.length}</span></h2>${thread(C, v)}</section></div>`; }
+    if (a === 'testalert') { el.disabled = true; await act(() => api('POST', 'test-alert'), 'Test alert sent. Check Telegram'); el.disabled = false; }
+    if (a === 'payout') { const inp = document.querySelector(`[data-payout="${v}"]`), u = +inp.value; if (!(u > 0)) { toast('Enter the dollar amount you sent back', true); return; } if (!sure(el, `Pay out $${u.toFixed(2)}?`)) return; const r = await act(() => api('POST', `bags/${v}/payout`, { usd: u }), 'Payout recorded'); if (r) refresh(); }
     if (a === 'rqsave') {
       const card = el.closest('[data-rq]'), q = card.querySelector('[data-rqq]').value.trim(), st = card.querySelector('[data-rqs]').value;
       const r = await act(() => api('POST', 'requests/' + v, { quote: q, status: q && st === 'new' ? 'quoted' : st }), q ? 'Quote sent' : 'Saved'); if (!r) return;
-      // without the WhatsApp API, open a chat with the quote ready to send by hand
       if (q && el.dataset.wa) { const w = wa(el.dataset.wa, `Hello ${el.dataset.name}, your Nyasa202 quote for request ${v} is ready: ${q} Reply here to accept or ask us anything.`); if (w) window.open(w, '_blank', 'noopener'); }
-      S.sum = null; loadSummary().then(() => requests()).catch(() => {});
+      S.sum = null; refresh();
     }
-    if (a === 'boughtall') { el.disabled = true; const list = v.split(','); let n = 0; for (const no of list) { try { await api('POST', 'orders/' + no, { status: 'bought' }); n++; } catch (x) {} } Object.keys(ticks).forEach(k => { if (list.some(no => k.includes(no))) delete ticks[k]; }); saveTicks(); toast(`${n} order${n === 1 ? '' : 's'} marked bought. Customers told`); S.sum = null; buy(); loadSummary().catch(() => {}); }
+    if (a === 'boughtall') { el.disabled = true; const list = v.split(','); let n = 0; for (const no of list) { try { await api('POST', 'orders/' + no, { status: 'bought' }); n++; } catch (x) {} } Object.keys(ticks).forEach(k => { if (list.some(no => k.includes(no))) delete ticks[k]; }); saveTicks(); toast(`${n} order${n === 1 ? '' : 's'} marked bought. Customers told`); S.sum = null; refresh(); }
+    if (a === 'days') { S.days = +v; delete S.cache.insights; go('insights', { force: true }); }
+    if (a === 'aw') { S.aw = v; delete S.cache.activity; go('activity', { force: true }); }
+    if (a === 'fxsave') { const n = +String($('#fxmwk').value).replace(/[^\d.]/g, ''); if (!(n > 0)) { toast('Type the kwacha per dollar', true); return; } await fxSave({ MWK: n }, el, !!el.dataset.sure); }
+    if (a === 'fxreset') { if (!sure(el, 'Tap again to go back to the catalog rate')) return; await fxSave({ MWK: null }, el, true); }
+    if (a === 'fxone') await fxSave({ [v]: null }, el, true);
+    if (a === 'fxother') { const r = {}; document.querySelectorAll('[data-fx]').forEach(i => { const n = +i.value; if (n > 0 && Math.abs(n - S.fx.rates[i.dataset.fx].now) > 1e-6) r[i.dataset.fx] = n; }); if (!Object.keys(r).length) { toast('No change'); return; } await fxSave(r, el, !!el.dataset.sure); }
+    if (a === 'cpreg') { S.draft.audience.region = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); audCount(); }
+    if (a === 'cpbuy') { S.draft.audience.buyers = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); audCount(); }
+    if (a === 'cpint') { const l = S.draft.audience.interests, on = !l.includes(v); S.draft.audience.interests = on ? [...l, v] : l.filter(x => x !== v); el.setAttribute('aria-pressed', on); audCount(); }
+    if (a === 'cpsave') await cpSave();
+    if (a === 'cptest') { if (!S.draft.title || !S.draft.body) { toast('Write a subject and a message first', true); return; } const r = await cpSave(); if (r) await act(() => api('POST', `campaigns/${S.draft.id}/send`, { test: true }), 'Test sent to ' + S.me.email); }
+    if (a === 'cpsend') { if (!S.draft.title || !S.draft.body) { toast('Write a subject and a message first', true); return; } if (!S.audN) { toast('Nobody matches yet. Widen who gets it', true); return; } if (!sure(el, `Send to ${S.audN} ${S.audN === 1 ? 'person' : 'people'}? Tap again`)) return; el.disabled = true; const r = await cpSave(); if (r) await cpSend(S.draft.id); el.disabled = false; }
+    if (a === 'cpresume') await cpSend(v);
+    if (a === 'cpedit') { const c = S.cache.updates.campaigns.find(x => String(x.id) === v); if (c) { S.draft = { id: c.id, title: c.title, body: c.body, cta: c.cta, url: c.url, audience: { region: 'all', interests: [], buyers: 'all', ...c.audience }, channels: c.channels }; paint(VIEWS.updates.render(S.cache.updates), true); audCount(); scrollTo({ top: 0, behavior: 'smooth' }); } }
+    if (a === 'cpdel') { if (!sure(el, 'Delete?')) return; const r = await act(() => api('DELETE', 'campaigns/' + v), 'Draft deleted'); if (r) { S.cache.updates = r; paint(VIEWS.updates.render(r), false); audCount(); } }
+    if (a === 'pacc') { S.pdraft.accent = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); $('#pav').innerHTML = av({ ...S.me, ...S.pdraft, name: $('#pname').value || S.me.name }, 'xl'); }
+    if (a === 'ptheme') { S.pdraft.theme = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); }
+    if (a === 'pnophoto') { S.pdraft.photo = null; $('#pav').innerHTML = av({ ...S.me, ...S.pdraft }, 'xl'); }
+    if (a === 'psave') { el.disabled = true; const r = await act(() => api('POST', 'me', { ...S.pdraft, name: $('#pname').value.trim() }), 'Profile saved'); el.disabled = false; if (r) { S.me = r.me; S.team = r.team; applyTheme(); drawCrew(); drawTop(); closeDrawer(); } }
   });
   document.addEventListener('change', async e => {
     const t = e.target;
-    if (t.dataset.tick) { if (t.checked) ticks[t.dataset.tick] = Date.now(); else delete ticks[t.dataset.tick]; saveTicks(); drawBuy(); }
+    if (t.dataset.tick) { if (t.checked) ticks[t.dataset.tick] = Date.now(); else delete ticks[t.dataset.tick]; saveTicks(); paint(VIEWS.buy.render(S.cache.buy), false); }
     if (t.dataset.ret) await act(() => api('POST', 'returns/' + t.dataset.ret, { status: t.value }), 'Return updated');
+    if (t.dataset.role) { const r = await act(() => api('POST', `people/${encodeURIComponent(t.dataset.role)}/role`, { role: t.value }), 'Role changed'); if (r) S.team = r.team; }
+    if (t.dataset.cpch) { const l = S.draft.channels; S.draft.channels = t.checked ? [...new Set([...l, t.dataset.cpch])] : l.filter(x => x !== t.dataset.cpch); audCount(); }
+    if (t.id === 'pfile' && t.files[0]) { try { S.pdraft.photo = await photoFrom(t.files[0]); $('#pav').innerHTML = av({ ...S.me, ...S.pdraft }, 'xl'); } catch (x) { toast('Couldn’t read that picture', true); } }
   });
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'fxmwk') fxPreview();
+    if (t.dataset.cp) { S.draft[t.dataset.cp] = t.value; const m = { title: 'pv-t', body: 'pv-b', cta: 'pv-c' }[t.dataset.cp]; if (m) $('#' + m).textContent = (t.value || (m === 'pv-t' ? 'Your subject' : m === 'pv-b' ? 'Your message.' : 'Shop now')) + (m === 'pv-c' ? ' →' : ''); }
+    if (t.dataset.in === 'cq') { S.cq = t.value; const pos = t.selectionStart; paint(VIEWS.customers.render(S.cache.customers), false); const n = document.querySelector('[data-in=cq]'); n.focus(); n.setSelectionRange(pos, pos); }
+    if (t.id === 'cmt') { const m = t.value.slice(0, t.selectionStart).match(/@([\p{L}\d._-]*)$/u), box = $('#ment'); if (!m) { box.innerHTML = ''; return; } const q = m[1].toLowerCase(), list = S.team.filter(p => p.email !== S.me.email && ((p.name || '').toLowerCase().startsWith(q) || p.email.startsWith(q))).slice(0, 5); box.innerHTML = list.length ? `<div class="mentions">${list.map(p => `<button data-act="mention" data-v="${esc(((p.name || '').split(' ')[0] || p.email.split('@')[0]).toLowerCase())}">${av(p, 'sm')}${esc(p.name || p.email)}</button>`).join('')}</div>` : ''; }
+    if (t.id === 'palq') drawPal(t.value);
+  });
+  let gKey = 0;
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !$('#drawer').hidden) closeDrawer();
-    if (e.key === 'Enter' && e.target.dataset.in === 'q') { S.q = e.target.value.trim(); S.filter = ''; go('orders'); }
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#pal').hidden ? openPal() : closePal(); return; }
+    if (!$('#pal').hidden) { if (e.key === 'Escape') closePal(); if (e.key === 'ArrowDown') { e.preventDefault(); palMove(1); } if (e.key === 'ArrowUp') { e.preventDefault(); palMove(-1); } if (e.key === 'Enter') { e.preventDefault(); palRun(palSel); } return; }
+    if (e.key === 'Escape') { if (!$('#drawer').hidden) closeDrawer(); const bm = $('#bellm'); if (bm) bm.innerHTML = ''; }
+    if (e.key === 'Enter' && e.target.dataset.in === 'q') { S.q = e.target.value.trim(); S.filter = ''; delete S.cache.orders; go('orders', { force: true }); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target.id === 'cmt') { const b = document.querySelector('[data-act=comment]'); if (b) b.click(); }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); openPal(); return; }
+    if (e.key === 'g') { gKey = Date.now(); return; }
+    if (Date.now() - gKey < 900) { const t = TABS.find(x => x[3] === e.key.toLowerCase()); if (t) { gKey = 0; closeDrawer(); go(t[0]); } }
   });
-  setInterval(() => { if (!document.hidden && !S.open && ['today', 'orders'].includes(S.tab)) { S.sum = null; refreshList(); } }, 60000);
+  addEventListener('scroll', () => { const t = $('#top'); if (t) t.classList.toggle('scrolled', scrollY > 6); }, { passive: true });
+  addEventListener('resize', () => movePill(true));
+  setInterval(() => { if (document.hidden) return; people(); if (!S.open && ['today', 'orders'].includes(S.tab) && !document.querySelector('input:focus, textarea:focus')) go(S.tab, { force: true }); }, 60000);
+
+  /* ---------- start ---------- */
   drawNav();
-  api('GET', 'whoami').then(r => {
-    S.who = r.email; const av = esc((r.email || '?')[0].toUpperCase());
-    $('#me').innerHTML = `<span class="av">${av}</span><span><b>${esc(r.email)}</b><a href="/cdn-cgi/access/logout">Sign out</a></span>`;
-    $('#mme').innerHTML = `<span class="av">${av}</span>`;
-    go(S.tab);
-  }).catch(() => {});
+  api('GET', 'whoami?page=' + S.tab).then(async r => {
+    S.me = r.me; S.team = r.team; S.notes = r.notes; S.unread = r.unread; applyTheme(); drawCrew(); drawTop();
+    const m = $('#bootmsg'); if (m) m.textContent = `Welcome back${r.me.name ? ', ' + first(r.me.name) : ''}`;
+    await go(S.tab, { force: true }); bootDone();
+  }).catch(() => bootDone());
 })();

@@ -17,9 +17,10 @@ if (process.env.NO_PAYTR) { delete env.PAYTR_MERCHANT_ID; }
 if (process.env.NO_ACCOUNTS) { delete env.RESEND_API_KEY; delete env.GOOGLE_CLIENT_ID; }
 // Cloudflare Access stand-in: every /api/team request gets a signed Access token for TEAM_EMAILS
 const AX = generateKeyPairSync('rsa', { modulusLength: 2048 }), AXJWK = { ...AX.publicKey.export({ format: 'jwk' }), kid: 'dev1', alg: 'RS256' };
-Object.assign(env, { ACCESS_TEAM_DOMAIN: 'dev-team.local', ACCESS_AUD: 'devaud', TEAM_EMAILS: process.env.TEAM_EMAIL || 'team@example.com' });
+Object.assign(env, { ACCESS_TEAM_DOMAIN: 'dev-team.local', ACCESS_AUD: 'devaud', TEAM_EMAILS: process.env.TEAM_EMAIL || 'team@example.com, ama@example.com, kondwani@example.com' });
 const b64u = x => Buffer.from(x).toString('base64url');
-function accessJwt() { const h = b64u(JSON.stringify({ alg: 'RS256', kid: 'dev1' })), p = b64u(JSON.stringify({ aud: ['devaud'], iss: 'https://dev-team.local', email: env.TEAM_EMAILS, exp: Math.floor(Date.now() / 1000) + 600 })); return h + '.' + p + '.' + b64u(createSign('RSA-SHA256').update(h + '.' + p).sign(AX.privateKey)); }
+// x-dev-as: <email> lets a second browser act as another teammate
+function accessJwt(as) { const h = b64u(JSON.stringify({ alg: 'RS256', kid: 'dev1' })), p = b64u(JSON.stringify({ aud: ['devaud'], iss: 'https://dev-team.local', email: as || env.TEAM_EMAILS.split(/[,\s]+/)[0], exp: Math.floor(Date.now() / 1000) + 600 })); return h + '.' + p + '.' + b64u(createSign('RSA-SHA256').update(h + '.' + p).sign(AX.privateKey)); }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 env.ASSETS = { async fetch(req) {
   let p = decodeURIComponent(new URL(req.url).pathname); if (p.endsWith('/')) p += 'index.html';
@@ -88,7 +89,7 @@ http.createServer(async (rq, rs) => {
     const url = new URL(rq.url, SITE), body = chunks.length ? Buffer.concat(chunks) : undefined;
     const headers = new Headers(); for (const [k, v] of Object.entries(rq.headers)) if (typeof v === 'string') headers.set(k, v);
     headers.set('cf-connecting-ip', '127.0.0.1');
-    if (url.pathname.startsWith('/api/team/')) headers.set('cf-access-jwt-assertion', accessJwt());
+    if (url.pathname.startsWith('/api/team/')) headers.set('cf-access-jwt-assertion', accessJwt(rq.headers['x-dev-as'] || (url.searchParams.get('as') || '')));
     const req = new Request(url, { method: rq.method, headers, body: ['GET', 'HEAD'].includes(rq.method) ? undefined : body });
     let r;
     if (url.pathname.startsWith('/dev/paytr/')) r = await payPage(url.pathname.split('/').pop(), req);

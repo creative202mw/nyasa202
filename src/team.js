@@ -88,7 +88,7 @@ export async function buyList(env) {
   return [...map.values()].sort((a, b) => (a.source || '').localeCompare(b.source || ''));
 }
 export async function customers(env) {
-  return all(env, `SELECT c.id, c.email, c.name, c.phone, c.region, c.created, c.last_seen, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS orders FROM customers c WHERE c.deleted IS NULL ORDER BY c.created DESC LIMIT 300`);
+  return all(env, `SELECT c.id, c.email, c.name, c.phone, c.region, c.created, c.last_seen, (SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS orders, (SELECT COALESCE(SUM(o.usd),0) FROM orders o WHERE o.customer_id = c.id AND o.status NOT IN ('cancelled','awaiting_payment')) AS spent, COALESCE(p.mail_opt,0) AS mail, COALESCE(p.wa_opt,0) AS wa, CASE WHEN p.photo IS NULL THEN 0 ELSE 1 END AS hasPhoto FROM customers c LEFT JOIN customer_prefs p ON p.customer_id = c.id WHERE c.deleted IS NULL ORDER BY c.created DESC LIMIT 300`);
 }
 export async function bags(env) {
   const rows = await all(env, "SELECT b.*, (SELECT COALESCE(SUM(usd),0) FROM bag_ledger l WHERE l.bag_id = b.id) AS bal FROM bags b WHERE b.status != 'deleted' ORDER BY b.created DESC LIMIT 200");
