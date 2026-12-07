@@ -5487,25 +5487,27 @@ Object.assign(H, {
 setTimeout(mmBoot, 0);
 
 
-/* ===================== v16: legal pages, consent at checkout, card marks, seller details ===================== */
+/* ===================== v16: legal pages, consent at checkout, card marks, shop details ===================== */
 const SL = Object.assign({ name: '', brand: 'Nyasa202', address: '', phone: '', whatsapp: '', email: '', taxNo: '', hours: '', hoursEn: '', updated: '', updatedEn: '' }, window.SELLER || {});
 const LIVE = !!window.NY_LIVE;
 const LGP = [['hakkimizda', 'Hakkımızda', 'About us'], ['iletisim', 'İletişim', 'Contact'], ['teslimat-kosullari', 'Teslimat Koşulları', 'Delivery'], ['iptal-ve-iade-kosullari', 'İptal ve İade Koşulları', 'Returns'], ['guvenli-odeme', 'Güvenli Ödeme', 'Secure payment'], ['mesafeli-satis-sozlesmesi', 'Mesafeli Satış Sözleşmesi', 'Distance sales agreement'], ['on-bilgilendirme-formu', 'Ön Bilgilendirme Formu', 'Pre-contract information'], ['gizlilik-politikasi', 'Gizlilik Politikası', 'Privacy'], ['kvkk-aydinlatma-metni', 'KVKK Aydınlatma Metni', 'Personal data notice'], ['cerez-politikasi', 'Çerez Politikası', 'Cookies'], ['uyelik-sozlesmesi', 'Üyelik Sözleşmesi', 'Membership terms']];
 const lgHref = slug => slug + '.html';
 const waDigits = () => String(SL.whatsapp || SL.phone || '').replace(/\D/g, '');
-const PAYMARKS = [['visa', 'Visa'], ['mastercard', 'Mastercard'], ['troy', 'Troy'], ['paytr', 'PayTR']];
+const PAYMARKS = [['visa', 'Visa'], ['mastercard', 'Mastercard']];
+/* card logos only show while a card payment is actually on */
+const cardOn = () => !!(window.NYM && NYM.cfg && NYM.cfg().payments);
 /* a logo file that isn't uploaded yet shows as a neat text badge, and we stop asking for it */
 const PMISS = {};
 document.addEventListener('error', e => { const m = e.target; if (m && m.hasAttribute && m.hasAttribute('data-pm') && m.parentNode) { PMISS[m.dataset.pm] = 1; m.parentNode.classList.add('txt'); m.remove(); } }, true);
-const payMarks = () => `<span class="pmarks" aria-label="Visa, Mastercard and Troy cards accepted through PayTR">${PAYMARKS.map(([k, n]) => PMISS[k] ? `<span class="pmk pmk-${k} txt"><i>${n}</i></span>` : `<span class="pmk pmk-${k}"><img src="img/pay/${k}.svg" alt="${n}" loading="lazy" data-pm="${k}"><i>${n}</i></span>`).join('')}</span>`;
+const payMarks = () => !cardOn() ? '' : `<span class="pmarks" aria-label="Visa and Mastercard accepted">${PAYMARKS.map(([k, n]) => PMISS[k] ? `<span class="pmk pmk-${k} txt"><i>${n}</i></span>` : `<span class="pmk pmk-${k}"><img src="img/pay/${k}.svg" alt="${n}" loading="lazy" data-pm="${k}"><i>${n}</i></span>`).join('')}</span>`;
 function lgFooter() {
   const f = document.querySelector('footer'); if (!f || f.querySelector('.lgbar')) return;
   const help = [['teslimat-kosullari', 'Delivery'], ['iptal-ve-iade-kosullari', 'Returns and refunds'], ['guvenli-odeme', 'Secure payment'], ['iletisim', 'Contact us'], ['hakkimizda', 'About us']];
   const cols = f.querySelector('.wrap'); if (cols) cols.insertAdjacentHTML('beforeend', `<div><h5>Help</h5><ul>${help.map(([s, n]) => `<li><a class="linkbtn" href="${lgHref(s)}">${n}</a></li>`).join('')}</ul></div>`);
-  const seller = [SL.name && `Satıcı / Seller: ${esc(SL.name)}`, SL.address && esc(SL.address), SL.phone && esc(SL.phone), SL.email && `<a href="mailto:${esc(SL.email)}">${esc(SL.email)}</a>`, SL.taxNo && `VKN ${esc(SL.taxNo)}`].filter(Boolean).join(' · ');
+  const seller = ['Creative202', SL.email && `<a href="mailto:${esc(SL.email)}">${esc(SL.email)}</a>`].filter(Boolean).join(' · ');
   f.insertAdjacentHTML('beforeend', `<div class="lgbar"><div class="wrap">
     <nav class="lglinks" aria-label="Yasal bilgiler / Legal">${LGP.map(([s, tr, en]) => `<a href="${lgHref(s)}" title="${en}">${tr}</a>`).join('')}</nav>
-    <div class="lgpay">${payMarks()}<span class="lgsafe">${I('lock')}Ödemeler PayTR güvencesiyle, 3D Secure ile alınır. Kart bilgileriniz bize ulaşmaz.<br><span lang="en">Card payments run on PayTR’s secure page with 3D Secure. We never see your card details.</span></span></div>
+    <div class="lgpay"><span class="lgsafe">${I('lock')}Kart numaranızı, PIN’inizi veya şifrenizi asla mesajla istemeyiz.<br><span lang="en">We never ask for your card number, PIN or password by message.</span></span></div>
     <p class="lgseller">© ${new Date().getFullYear()} ${esc(SL.brand)}${seller ? ' · ' + seller : ''}</p></div></div>`);
 }
 lgFooter();
@@ -5521,7 +5523,7 @@ function coDocSave() {
   if (t.gift) rows.push(['Hediye bakiyesi', 'Gift balance', '−' + fmt(t.gift, c)]);
   if (t.today) rows.push(['Bugün ödenecek', 'Pay today', fmt(t.today, c)], ['Kalan (son tarih ' + new Date(lbDue()).toLocaleDateString('tr-TR') + ')', 'The rest, by ' + dfmt(lbDue()), fmt(t.later, c)]);
   const pm = (r.pay.find(x => x[0] === co.method) || [0, 0, 'Card'])[2];
-  mem.set('coDoc', { at: Date.now(), buyer: { name: co.name || co.cname || '', phone: co.phone || co.cphone || '', where }, items, rows, total: fmt(t.total, c), method: LIVE ? 'Banka/kredi kartı, PayTR ödeme bağlantısı · Card via PayTR payment link' : pm });
+  mem.set('coDoc', { at: Date.now(), buyer: { name: co.name || co.cname || '', phone: co.phone || co.cphone || '', where }, items, rows, total: fmt(t.total, c), method: LIVE ? (co.pm === 'mobile' ? 'Mobil para (Airtel Money, TNM Mpamba) · Mobile money' : cardOn() ? 'Banka veya kredi kartı · Debit or credit card' : 'WhatsApp ile iletilen ödeme talimatı · Payment instructions sent on WhatsApp') : pm });
 }
 function lgOpen(slug, lang) {
   const p = LGP.find(x => x[0] === slug); if (!p) return; $$('.lgov').forEach(x => x.remove());
@@ -5572,7 +5574,7 @@ renderJoin = function () {
   btn.insertAdjacentHTML('afterend', `<p class="agree-k" style="text-align:center">By joining you accept the <a href="${lgHref('uyelik-sozlesmesi')}" target="_blank" rel="noopener">membership terms</a> and <a href="${lgHref('kvkk-aydinlatma-metni')}" target="_blank" rel="noopener">personal data notice</a>.</p>`);
 };
 
-/* ===================== v16 live: the public store. One seller, card payments by PayTR link, nothing that says prototype ===================== */
+/* ===================== v16 live: the public store. One seller, payment as shown at checkout, nothing that says prototype ===================== */
 /* a find-it request as a WhatsApp message (the way it reaches us when the server isn't there) */
 function rqWaHref(q) {
   const d = waDigits(); if (!d || !q) return '';
@@ -5584,15 +5586,15 @@ if (LIVE) {
   document.body.classList.add('live');
   if (!IC.mail) IC.mail = 'M3 6h18v12H3zM3 7l9 6 9-6';
   const pr = document.querySelector('.proto'); if (pr) pr.remove();
-  const LV_NOTE = 'Card payments run on PayTR’s secure page with 3D Secure. We never see your card details.';
+  const LV_NOTE = 'We never ask for your card number, PIN or password by message.';
   /* one seller: Nyasa202 sells everything itself */
   Object.keys(SELLERS).forEach(k => { if (k !== 'ny' && SELLERS[k].example) delete SELLERS[k]; });
   P.forEach(p => { if (!SELLERS[p.seller]) p.seller = 'ny'; });
   /* no internal team tools, no simulated alerts */
   S.alerts = false; teamAlert = function () { return ''; };
   TR_ST[0] = 'Order received';
-  /* card by PayTR payment link is the one way to pay for now */
-  Object.values(REG).forEach(r => { r.pay = [['paytr', 'card', 'Card: Visa, Mastercard or Troy', 'We send you a secure PayTR payment link']]; });
+  /* how to pay comes by WhatsApp after the order (mobile money and cards are added on top when they're on) */
+  Object.values(REG).forEach(r => { r.pay = [['wa', 'wa', 'Payment details on WhatsApp', 'We send you how to pay, with your order number']]; });
   /* Taste of Home, Send a bag home and family pay-requests wait until there is a server behind them */
   if (S.dir !== 'tr') { S.dir = 'tr'; save(); }
   const NOAPI = !window.NY_API;
@@ -5611,12 +5613,12 @@ if (LIVE) {
     if (NOAPI) h = h.replace(/<section class="panel hbp[\s\S]*?<\/section>/, '').replace('<button class="chip" data-a="acctgo" data-v="sendhome">Send home</button>', '');
     return h;
   };
-  H.askpay = () => toast('After you order, forward your PayTR payment link to whoever is paying', 'info');
+  H.askpay = () => toast('After you order, share your order number with whoever is paying', 'info');
   if (NOAPI) H.hbnew = () => {};
   /* footer: real ways to pay, no team or seller links */
   const ft = document.querySelector('footer');
-  if (ft) { ft.querySelectorAll('[data-v="hub"], [data-v="sell"]').forEach(b => { const li = b.closest('li'); if (li) li.remove(); }); const fb = ft.querySelector('p:not(#fblurb)'); if (fb && /Creative202/.test(fb.textContent)) fb.textContent = SL.name ? `Run by ${SL.name}, Istanbul` : 'Istanbul'; const bl = $('#fblurb'); if (bl) bl.textContent = 'From Istanbul to Malawi and Zimbabwe. Fashion, home and beauty, collected near you.'; }
-  const _hdrL = renderHeader; renderHeader = function () { _hdrL(); const fp = $('#fpay'); if (fp) fp.innerHTML = ['Visa, Mastercard and Troy cards', 'Secure PayTR payment link', 'Anyone can pay the link for you'].map(x => `<li>${x}</li>`).join(''); };
+  if (ft) { ft.querySelectorAll('[data-v="hub"], [data-v="sell"]').forEach(b => { const li = b.closest('li'); if (li) li.remove(); }); const fb = ft.querySelector('p:not(#fblurb)'); if (fb && /Creative202/.test(fb.textContent)) fb.textContent = `${SL.brand || 'Nyasa202'} · Creative202 · Istanbul`; const bl = $('#fblurb'); if (bl) bl.textContent = 'From Istanbul to Malawi and Zimbabwe. Fashion, home and beauty, collected near you.'; }
+  const _hdrL = renderHeader; renderHeader = function () { _hdrL(); const fp = $('#fpay'); if (fp) fp.innerHTML = [cardOn() && 'Visa and Mastercard on a secure page', 'Or we send you how to pay on WhatsApp', 'Someone abroad can pay for you', 'We never ask for card details by message'].filter(Boolean).map(x => `<li>${x}</li>`).join(''); };
   /* replace every prototype note with the real one */
   const scrub = root => {
     if (!root || !root.querySelectorAll) return;
@@ -5649,7 +5651,7 @@ if (LIVE) {
   
   const _scL = startCheckout;
   startCheckout = function () {
-    _scL(); const co = S.co; if (!co) return; co.payer = 'local'; co.method = 'paytr';
+    _scL(); const co = S.co; if (!co) return; co.payer = 'local'; co.method = 'wa';
     /* the prototype filled in a sample customer; real customers start from blank (or their own details) */
     const R = Object.values(REG), is = (v, k) => v && (v === 'Chikondi Banda' || R.some(r => r[k] === v));
     if (is(co.name, 'who')) co.name = (S.me && S.me.name) || '';
@@ -5665,9 +5667,11 @@ if (LIVE) {
     if (co.step === 1) {
       const seg = box.querySelector('.seg[aria-label="Who is paying"]'); if (seg && seg.parentElement) seg.parentElement.remove();
       const opts = box.querySelector('.opts');
-      if (opts) opts.outerHTML = `<div class="ptr"><div class="ptr-h"><span class="ptr-ic">${I('card')}</span><span><b>Pay by card on a secure PayTR link</b><small>Visa, Mastercard or Troy, with 3D Secure. Cards from any country work.</small></span></div>
-        <ol class="ptr-s"><li><b>Place your order.</b> Nothing is charged yet.</li><li><b>Send it to us on WhatsApp.</b> We reply with your PayTR payment link, usually within an hour (${esc(SL.hoursEn || 'every day')}).</li><li><b>Pay within 48 hours.</b> Someone abroad can pay it for you: just forward the link.</li></ol>${payMarks()}</div>`;
-      const lab = box.querySelector('label[for="co-mm"]'); if (lab) lab.textContent = 'WhatsApp number for your payment link';
+      if (opts) opts.outerHTML = cardOn() ? `<div class="ptr"><div class="ptr-h"><span class="ptr-ic">${I('card')}</span><span><b>Pay by card on a secure page</b><small>Visa or Mastercard, with 3D Secure. Cards from any country work.</small></span></div>
+        <ol class="ptr-s"><li><b>Place your order.</b> Nothing is charged yet.</li><li><b>Pay on the secure card page.</b> We send you the link.</li><li><b>Pay within 48 hours.</b> Someone abroad can pay it for you: just forward the link.</li></ol>${payMarks()}</div>`
+        : `<div class="ptr"><div class="ptr-h"><span class="ptr-ic">${I('wa')}</span><span><b>We send you how to pay</b><small>Nothing is charged now. You pay once we confirm your order.</small></span></div>
+        <ol class="ptr-s"><li><b>Place your order.</b> Nothing is charged yet.</li><li><b>We message you on WhatsApp</b> with how to pay and your order number, usually within an hour (${esc(SL.hoursEn || 'every day')}).</li><li><b>Pay within 48 hours.</b> Someone abroad can pay for you.</li></ol></div>`;
+      const lab = box.querySelector('label[for="co-mm"]'); if (lab) lab.textContent = 'WhatsApp number for payment details';
     }
     if (co.step === 2) {
       const pay = box.querySelector('[data-a="copay"]'), t = cartTotals('tr', payCur(), coOpts(co));
@@ -5677,9 +5681,9 @@ if (LIVE) {
       const o = co.order, wa = waOrderHref(o), mail = SL.email ? `mailto:${SL.email}?subject=${encodeURIComponent('Order ' + o.no)}&body=${encodeURIComponent(waOrderText(o))}` : '';
       $('#sheet').innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co lv-done"><div class="wait"><svg class="okmark" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M26 43l11 11 22-24"/></svg>
         <h2 style="padding:0">Order received</h2><span class="ordno">${o.no}</span>
-        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">One last step: send the order to us on WhatsApp. We reply with your secure PayTR payment link.</p></div>
+        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">One last step: send the order to us on WhatsApp. We reply with how to pay.</p></div>
         <div class="lv-acts">${wa ? `<a class="btn pri full press" href="${wa}" target="_blank" rel="noopener" data-lvsent>${I('wa')}Send order on WhatsApp</a>` : ''}${mail ? `<a class="btn sec full" href="${mail}" data-lvsent>${I('mail')}Email it instead</a>` : ''}</div>
-        <ol class="ptr-s"><li>We send your PayTR link. It works for 48 hours.</li><li>You pay by card with 3D Secure.</li><li>We buy it, check it and send you a photo before it ships.</li></ol>
+        <ol class="ptr-s"><li>We send you how to pay. We hold your order for 48 hours.</li><li>You pay, and we confirm it on WhatsApp.</li><li>We buy it, check it and send you a photo before it ships.</li></ol>
         <div class="co-foot" style="justify-content:center"><button class="btn sec" data-a="close">Keep shopping</button><button class="btn sec" data-a="track">${I('truck')}See my order</button></div></div>`;
     }
   };
@@ -5687,18 +5691,18 @@ if (LIVE) {
   const waOrderText = o => {
     const lines = o.items.map(([id, q, size, ci]) => { const p = byId(id); if (!p) return ''; const sp = lineSpec(p, size, ci); return `- ${p.name} (${[sp.col, p.sizes ? sp.size : ''].filter(Boolean).join(', ')}) x${q}`; }).filter(Boolean);
     const pk = o.where || '', tot = fmt(o.amount, o.cur), part = o.parts ? `\nPaying in parts: ${fmt(o.parts.paid, o.parts.cur)} now, ${fmt(o.parts.left, o.parts.cur)} by ${dfmt(new Date(o.parts.due))}` : '';
-    return `Hello ${SL.brand}, please send me the payment link for order ${o.no}.\n\n${lines.join('\n')}\n\nTotal: ${tot}${part}\nCollect: ${pk}\nName: ${o.who || ''}`;
+    return `Hello ${SL.brand}, please send me how to pay for order ${o.no}.\n\n${lines.join('\n')}\n\nTotal: ${tot}${part}\nCollect: ${pk}\nName: ${o.who || ''}`;
   };
   const waOrderHref = o => { const d = waDigits(); return d ? `https://wa.me/${d}?text=${encodeURIComponent(waOrderText(o))}` : ''; };
   /* order cards: waiting for payment, with a way to resend */
   const _ocL = ocard;
   ocard = function (o, ex) {
     const h = _ocL(o, ex); if (ex || !o.await || o.example) return h;
-    const wa = waOrderHref(o), add = `<div class="note gift-line">${I('clock')}<span>Waiting for payment. Your PayTR link comes by WhatsApp.${wa ? ` <a class="linkbtn" href="${wa}" target="_blank" rel="noopener">Send the order again</a>` : ''}</span></div>`;
+    const wa = waOrderHref(o), add = `<div class="note gift-line">${I('clock')}<span>Waiting for payment. We send how to pay on WhatsApp.${wa ? ` <a class="linkbtn" href="${wa}" target="_blank" rel="noopener">Send the order again</a>` : ''}</span></div>`;
     const i = h.lastIndexOf('<div class="co-foot">'); return i < 0 ? h : h.slice(0, i) + add + h.slice(i);
   };
   /* lay-by: the rest is paid by a second link */
-  H.lbpay = el => { const o = S.orders.find(x => x.no === el.dataset.no); if (!o || !o.parts) return; const d = waDigits(); const txt = `Hello ${SL.brand}, please send me the link to pay the rest of order ${o.no}: ${fmt(o.parts.left, o.parts.cur)}.`; if (d) window.open(`https://wa.me/${d}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener'); else toast('Message us and we send the link for the rest', 'info'); };
+  H.lbpay = el => { const o = S.orders.find(x => x.no === el.dataset.no); if (!o || !o.parts) return; const d = waDigits(); const txt = `Hello ${SL.brand}, please tell me how to pay the rest of order ${o.no}: ${fmt(o.parts.left, o.parts.cur)}.`; if (d) window.open(`https://wa.me/${d}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener'); else toast('Message us and we tell you how to pay the rest', 'info'); };
   
   P.forEach(p => { if (p.desc) p.desc = p.desc.replace(/\s*(?:Over |Nearly |Almost )?[\d,]+ reviews\./g, '').trim(); delete p.r; delete p.n; delete p.src; delete p.sid; delete p.sk; delete p.link; });
 }
@@ -5928,7 +5932,7 @@ if (LIVE && window.NY_API) {
   /* ---------- orders: cards driven by the server ---------- */
   const _oc17 = ocard;
   const dueOf = s => s.parts && !s.parts.paidToday ? s.parts.todayText : (s.totals.due || s.totalText);
-  // kwacha orders can pay by mobile money (PayChangu, the shop price) or by card (PayTR, the bank converts at the official rate)
+  // kwacha orders can pay by mobile money (the shop price) or, when cards are on, by card (the bank converts)
   const canMobile = cur => !!CFG.mobile && cur === 'MWK', canCard = () => !!CFG.payments || !CFG.mobile;
   const viaOf = s => (s.pay && s.pay.via) || s.payVia || (canMobile(s.cur) && !CFG.payments ? 'mobile' : 'card');
   const MM = 'Airtel Money or TNM Mpamba';
@@ -5939,7 +5943,7 @@ if (LIVE && window.NY_API) {
     if (s.step < 0) h = h.replace(timeline(nm), '');
     let add = '';
     if (s.status === 'awaiting_payment') { const v = viaOf(s), both = canMobile(s.cur) && CFG.payments;
-      add += `<div class="pay-due"><span class="pay-ic">${I(v === 'mobile' ? 'phone' : 'lock')}</span><span><b>Waiting for payment</b><small>${v === 'mobile' ? `Pay with ${MM}. You pay the kwacha price you see.` : s.pay ? 'Your secure card link is ready. Anyone can pay it for you.' : 'Get your secure link to pay by card.'}</small>${both ? `<button class="linkbtn pm-sw" data-a="opay" data-no="${s.no}" data-via="${v === 'mobile' ? 'card' : 'mobile'}">${v === 'mobile' ? 'Pay by card instead' : `Pay with ${MM} instead`}</button>` : ''}</span><span class="pay-b"><button class="btn pri sm press" data-a="opay" data-no="${s.no}">Pay ${esc(dueOf(s))}</button>${s.pay && v === 'card' ? `<button class="linkbtn" data-a="ocopy" data-no="${s.no}">${I('copy')}Copy link</button>` : ''}</span></div>`; }
+      add += `<div class="pay-due"><span class="pay-ic">${I(v === 'mobile' ? 'phone' : 'lock')}</span><span><b>Waiting for payment</b><small>${v === 'mobile' ? `Pay with ${MM}. You pay the kwacha price you see.` : s.pay ? 'Your secure payment link is ready. Anyone can pay it for you.' : CFG.payments ? 'Get your secure link to pay by card.' : 'We send you how to pay on WhatsApp.'}</small>${both ? `<button class="linkbtn pm-sw" data-a="opay" data-no="${s.no}" data-via="${v === 'mobile' ? 'card' : 'mobile'}">${v === 'mobile' ? 'Pay by card instead' : `Pay with ${MM} instead`}</button>` : ''}</span><span class="pay-b">${v !== 'mobile' && !s.pay && !CFG.payments && waDigits() ? `<a class="btn pri sm press" href="https://wa.me/${waDigits()}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me how to pay for order ${s.no} (${dueOf(s)}).`)}" target="_blank" rel="noopener">${I('wa')}Get payment details</a>` : `<button class="btn pri sm press" data-a="opay" data-no="${s.no}">Pay ${esc(dueOf(s))}</button>`}${s.pay && v === 'card' ? `<button class="linkbtn" data-a="ocopy" data-no="${s.no}">${I('copy')}Copy link</button>` : ''}</span></div>`; }
     if (s.status === 'awaiting_ok') add += `<div class="note gift-line">${I('bell')}<span>Waiting for ${esc((s.gift && s.gift.from) || 'the sender')} to OK it</span></div>`;
     if (s.status === 'cancelled') add += `<div class="note">${I('x')}<span>Cancelled. Nothing was charged${s.gift ? ' and the gift went back to the bag' : ''}.</span></div>`;
     if (s.gift) add += `<div class="note gift-line">${I('gift')}<span>${esc(s.gift.amtText)} paid from ${esc(s.gift.from)}’s gift</span></div>`;
@@ -5954,7 +5958,7 @@ if (LIVE && window.NY_API) {
   const openPay = async (path, fallbackNo, data) => {
     const w = window.open('', '_blank'); // open now so the browser doesn't block it
     try { const r = await API.post(path, data); if (r.url) { if (w) w.location = r.url; else location.href = r.url; pollOrder(fallbackNo); } else { if (w) w.close(); toast('Nothing to pay right now', 'info'); } }
-    catch (e) { if (w) w.close(); if (e.code === 'payments_not_ready') { const d = waDigits(); if (d) window.open(`https://wa.me/${d}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me the payment link for order ${fallbackNo}.`)}`, '_blank', 'noopener'); } say(e); }
+    catch (e) { if (w) w.close(); if (e.code === 'payments_not_ready') { const d = waDigits(); if (d) window.open(`https://wa.me/${d}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me how to pay for order ${fallbackNo}.`)}`, '_blank', 'noopener'); } say(e); }
   };
   Object.assign(H, {
     opay: el => {
@@ -6010,7 +6014,7 @@ if (LIVE && window.NY_API) {
     confetti(); buzz('success'); if (S.view === 'account') rerender();
   }
 
-  /* ---------- checkout: sign in, then the server prices it, then PayTR ---------- */
+  /* ---------- checkout: sign in, then the server prices it, then payment ---------- */
   const _sc17 = startCheckout;
   startCheckout = function () {
     const guestBag = S.homeAs && S.homeAs.token && !S.homeAs.preview;
@@ -6025,15 +6029,17 @@ if (LIVE && window.NY_API) {
     _rco17(); if (!S.co || co.dir !== 'tr') return; const box = $('#sheet .co'); if (!box) return;
     if (co.step === 1) {
       const mm = box.querySelector('#co-mm'); if (mm) mm.closest('.fld').remove();
-      const st = box.querySelector('.ptr-s'); if (st && CFG.payments) st.innerHTML = `<li><b>Place your order.</b> Nothing is charged yet.</li><li><b>Pay on PayTR’s secure page.</b> We take you straight there.</li><li><b>Someone abroad can pay instead.</b> Send them the link from your orders.</li>`;
+      const st = box.querySelector('.ptr-s'); if (st && CFG.payments) st.innerHTML = `<li><b>Place your order.</b> Nothing is charged yet.</li><li><b>Pay on the secure card page.</b> We take you straight there.</li><li><b>Someone abroad can pay instead.</b> Send them the link from your orders.</li>`;
       if (canMobile(payCur())) {
         if (!co.pm) co.pm = 'mobile';
         const ptr = box.querySelector('.ptr'), opt = (v, ic, t, d) => `<button type="button" class="pm-o${co.pm === v ? ' on' : ''}" role="radio" aria-checked="${co.pm === v}" data-a="copm" data-v="${v}"><span class="pm-ic">${I(ic)}</span><span><b>${t}</b><small>${d}</small></span><span class="pm-dot"></span></button>`;
-        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged in Turkish lira on PayTR’s secure page. Your bank does the conversion, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
+        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged on a secure card page. Your bank does the conversion, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
         if (ptr) ptr.outerHTML = html; else { const f = box.querySelector('.co-foot'); if (f) f.insertAdjacentHTML('beforebegin', html); }
         if (co.pm === 'mobile') box.querySelectorAll('.note').forEach(n => { if (/Card payments run/.test(n.textContent)) n.remove(); });
       } else co.pm = 'card';
     }
+    // review: "Pay with" names the way they actually chose
+    if (co.step === 2) box.querySelectorAll('.sumrow').forEach(r => { const c = r.children; if (c.length === 2 && c[0].textContent === 'Pay with' && !/gift/.test(c[1].textContent)) c[1].textContent = co.pm === 'mobile' && canMobile(payCur()) ? `Mobile money · ${MM}` : CFG.payments ? 'Visa or Mastercard' : 'Payment details on WhatsApp'; });
     if (co.step === 2 && co.pm && canMobile(payCur())) {
       const f = box.querySelector('.co-foot'); if (f && !box.querySelector('.pm-sum')) f.insertAdjacentHTML('beforebegin', `<div class="note pm-sum">${I(co.pm === 'mobile' ? 'phone' : 'card')}<span>${co.pm === 'mobile' ? `Paying by mobile money: ${MM}` : 'Paying by Visa or Mastercard'}. <button class="linkbtn" data-a="coback">Change</button></span></div>`);
     }
@@ -6043,9 +6049,9 @@ if (LIVE && window.NY_API) {
       const due = dueOf(o), changed = co.priceNote ? `<div class="note">${I('info')}<span>${esc(co.priceNote)}</span></div>` : '';
       $('#sheet').innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co lv-done"><div class="wait">${paid ? `<svg class="okmark" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M26 43l11 11 22-24"/></svg>` : `<span class="pay-ic">${I('lock')}</span>`}
         <h2 style="padding:0">${paid ? (o.status === 'awaiting_ok' ? 'Sent for approval' : 'Paid. Thank you!') : 'Order placed'}</h2><span class="ordno">${o.no}</span>
-        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">${paid ? (o.status === 'awaiting_ok' ? `We asked ${esc((o.gift && o.gift.from) || 'the sender')} to OK it. We’ll let you know.` : 'We’re buying your things now and will send you a photo before they ship.') : co.pm === 'mobile' ? `Pay ${esc(due)} with ${MM} to confirm it. We hold it for 48 hours.` : `Pay ${esc(due)} by card on PayTR’s secure page to confirm it. We hold it for 48 hours.`}</p></div>${changed}
-        ${paid ? '' : `<div class="lv-acts">${co.payUrl ? `<a class="btn pri full press" href="${esc(co.payUrl)}" target="_blank" rel="noopener" data-a="paywatch" data-no="${o.no}">${I('lock')}Pay ${esc(due)} securely</a>` : (() => { const wa = waDigits(); return wa ? `<a class="btn pri full press" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me the payment link for order ${o.no} (${due}).`)}" target="_blank" rel="noopener">${I('wa')}Get my payment link on WhatsApp</a>` : ''; })()}${co.pm === 'mobile' ? '' : payMarks()}</div>
-        ${co.pm === 'mobile' ? `<ol class="ptr-s"><li>On PayChangu’s page choose Airtel Money or TNM Mpamba and enter your number.</li><li>Approve the payment on your phone with your PIN.</li><li>This page updates by itself when the payment goes through.</li></ol>` : `<ol class="ptr-s"><li>Pay with Visa, Mastercard or Troy. Your bank may ask you to confirm (3D Secure).</li><li>This page updates by itself when the payment goes through.</li><li>Someone else paying? Copy the link from your orders and send it to them.</li></ol>`}`}
+        <p style="margin:0;max-width:44ch;color:var(--ink-soft)">${paid ? (o.status === 'awaiting_ok' ? `We asked ${esc((o.gift && o.gift.from) || 'the sender')} to OK it. We’ll let you know.` : 'We’re buying your things now and will send you a photo before they ship.') : co.pm === 'mobile' ? `Pay ${esc(due)} with ${MM} to confirm it. We hold it for 48 hours.` : CFG.payments ? `Pay ${esc(due)} by card on the secure payment page to confirm it. We hold it for 48 hours.` : `We’ll message you on WhatsApp with how to pay ${esc(due)}. We hold it for 48 hours.`}</p></div>${changed}
+        ${paid ? '' : `<div class="lv-acts">${co.payUrl ? `<a class="btn pri full press" href="${esc(co.payUrl)}" target="_blank" rel="noopener" data-a="paywatch" data-no="${o.no}">${I('lock')}Pay ${esc(due)} securely</a>` : (() => { const wa = waDigits(); return wa ? `<a class="btn pri full press" href="https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${SL.brand}, please send me how to pay for order ${o.no} (${due}).`)}" target="_blank" rel="noopener">${I('wa')}${CFG.payments ? 'Get my payment link on WhatsApp' : 'Get payment details on WhatsApp'}</a>` : ''; })()}${co.pm === 'mobile' ? '' : payMarks()}</div>
+        ${co.pm === 'mobile' ? `<ol class="ptr-s"><li>On PayChangu’s page choose Airtel Money or TNM Mpamba and enter your number.</li><li>Approve the payment on your phone with your PIN.</li><li>This page updates by itself when the payment goes through.</li></ol>` : CFG.payments ? `<ol class="ptr-s"><li>Pay with Visa or Mastercard. Your bank may ask you to confirm (3D Secure).</li><li>This page updates by itself when the payment goes through.</li><li>Someone else paying? Copy the link from your orders and send it to them.</li></ol>` : `<ol class="ptr-s"><li>We message you how to pay, with your order number.</li><li>Pay within 48 hours. Someone else can pay for you.</li><li>We confirm it on WhatsApp and here as soon as it’s paid.</li></ol>`}`}
         <div class="co-foot" style="justify-content:center"><button class="btn sec" data-a="close">Keep shopping</button><button class="btn sec" data-a="track">${I('truck')}See my order</button></div></div>`;
     }
   };
@@ -6105,7 +6111,7 @@ if (LIVE && window.NY_API) {
   }
   Object.assign(H, {
     rqsee: () => { nav('account'); setTimeout(() => { const e = $('#requests'); if (e) e.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }, 350); },
-    rqyes: async el => { el.disabled = true; try { await API.post(`/me/requests/${el.dataset.no}`, { answer: 'accept' }); await loadRequests(); rerender(); confetti(); buzz('success'); toast('Accepted. We’ll send your secure payment link on WhatsApp and by email', 'check'); } catch (e) { el.disabled = false; say(e); } },
+    rqyes: async el => { el.disabled = true; try { await API.post(`/me/requests/${el.dataset.no}`, { answer: 'accept' }); await loadRequests(); rerender(); confetti(); buzz('success'); toast(CFG.payments || CFG.mobile ? 'Accepted. We’ll send your secure payment link on WhatsApp and by email' : 'Accepted. We’ll send you how to pay on WhatsApp and by email', 'check'); } catch (e) { el.disabled = false; say(e); } },
     rqno: async el => { try { await API.post(`/me/requests/${el.dataset.no}`, { answer: 'decline' }); await loadRequests(); rerender(); toast('No problem. Send a new request any time', 'info'); } catch (e) { say(e); } }
   });
   const _rr17 = renderRequest;
@@ -6140,15 +6146,15 @@ if (LIVE && window.NY_API) {
     if (f.step === 0) { const n = sh.querySelector('.hb-body > .note'); if (n && /Sample details/.test(n.textContent)) n.remove(); const w = sh.querySelector('#hb-wa'); if (w) w.placeholder = S.region === 'ZW' ? '+263 7…' : '+265 9…'; const n2 = sh.querySelector('#hb-name'); if (n2) n2.placeholder = 'Their full name'; }
     if (f.step === 2) sh.querySelectorAll('.hb-body p.meta').forEach(x => { x.textContent = x.textContent.replace('on WhatsApp', 'by email'); });
     if (f.step === 3) sh.querySelectorAll('.testnote').forEach(x => x.remove());
-    if (f.step === 4) { const p = sh.querySelector('.wait p'); if (p) { p.dataset.lv = 1; p.textContent = 'Making your secure PayTR payment link.'; } }
+    if (f.step === 4) { const p = sh.querySelector('.wait p'); if (p) { p.dataset.lv = 1; p.textContent = CFG.payments ? 'Making your secure payment link.' : 'Setting up your bag.'; } }
     if (f.step === 3 && !f.edit) {
-      const fl = sh.querySelector('.hb-body .fields'); if (fl) fl.outerHTML = `<div class="ptr"><div class="ptr-h"><span class="ptr-ic">${I('card')}</span><span><b>Pay on PayTR’s secure page</b><small>Visa, Mastercard or Troy, with 3D Secure. We never see your card.</small></span></div>${payMarks()}</div>`;
+      const fl = sh.querySelector('.hb-body .fields'); if (fl) fl.outerHTML = `<div class="ptr"><div class="ptr-h"><span class="ptr-ic">${I('card')}</span><span><b>${CFG.payments ? 'Pay on a secure card page' : 'We send you how to pay'}</b><small>${CFG.payments ? 'Visa or Mastercard, with 3D Secure. We never see your card.' : 'Nothing is charged now. We email you how to pay once the bag is set up.'}</small></span></div>${payMarks()}</div>`;
       const b = sh.querySelector('[data-a="hbnext"]'); if (b) b.innerHTML = `${I('lock')}Continue to pay ${fmt(f.amt, f.cur)}`;
     }
     if (f.step === 1) { const n = sh.querySelector('.hb-could'); if (n && f.freq === 'month') n.insertAdjacentHTML('beforebegin', `<p class="meta" style="margin:0">Each month we email you a secure link to top it up. Anything unspent stays in the bag.</p>`); }
     if (f.step === 5 && f.awaitPay) {
-      sh.innerHTML = `<button class="x" data-a="hbclose" aria-label="Close">${I('x')}</button><div class="co hb-done"><span class="pay-ic">${I('gift')}</span><h2>One step left: pay ${fmt(f.amt, f.cur)}</h2><p class="hb-done-p">Pay on PayTR’s secure page. As soon as it goes through, ${esc(first(f.name))}’s bag goes live and you can send them the link.</p>
-        <div class="hb-done-a">${f.payUrl ? `<a class="btn pri press" href="${esc(f.payUrl)}" target="_blank" rel="noopener" data-a="bagwatch">${I('lock')}Pay ${fmt(f.amt, f.cur)} securely</a>` : `<span class="meta">Card payments are being set up. We’ll send your link by email.</span>`}</div>${payMarks()}<button class="linkbtn" data-a="hbclose">Do it later</button></div>`;
+      sh.innerHTML = `<button class="x" data-a="hbclose" aria-label="Close">${I('x')}</button><div class="co hb-done"><span class="pay-ic">${I('gift')}</span><h2>One step left: pay ${fmt(f.amt, f.cur)}</h2><p class="hb-done-p">${f.payUrl ? 'Pay on the secure payment page.' : 'We’ll email you how to pay.'} As soon as it goes through, ${esc(first(f.name))}’s bag goes live and you can send them the link.</p>
+        <div class="hb-done-a">${f.payUrl ? `<a class="btn pri press" href="${esc(f.payUrl)}" target="_blank" rel="noopener" data-a="bagwatch">${I('lock')}Pay ${fmt(f.amt, f.cur)} securely</a>` : `<span class="meta">We’ll email you how to pay, and the bag goes live as soon as it’s paid.</span>`}</div>${payMarks()}<button class="linkbtn" data-a="hbclose">Do it later</button></div>`;
     }
   };
   hbCommit = async function () {

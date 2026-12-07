@@ -52,7 +52,9 @@ export async function updateOrder(env, who, no, b) {
   }
   if (b.note != null) { sets.push('note = ?'); args.push(str(b.note, 1000)); }
   if (b.link) {
-    const u = str(b.link, 300); if (!/^https:\/\/(www\.)?paytr\.com\//.test(u)) fail(400, 'paytr_links_only');
+    // only links from known payment companies (PAY_LINK_HOSTS can add more), so a stray or forged link never reaches a customer
+    const u = str(b.link, 300), host = (/^https:\/\/([^/?#\s]+)\//.exec(u) || [])[1] || '', ok = String(env.PAY_LINK_HOSTS || 'paytr.com,paychangu.com,paynow.co.zw,paypal.com,paypal.me,wise.com,flutterwave.com').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (!host || !ok.some(h => host.toLowerCase() === h || host.toLowerCase().endsWith('.' + h))) fail(400, 'bad_link');
     await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?)', 'M' + now(), 'order', r.id, 0, 'TL', 0, u, 'open', now(), now() + 47.5 * 3600e3);
   }
   if (b.markPaid === true && r.status === 'awaiting_payment') { sets.push('status = ?'); args.push(r.hold === 'ask' ? 'awaiting_ok' : 'paid'); tl.push(['paid', now()]); statusChanged = 'paid'; await run(env, "UPDATE payments SET status = 'cancelled' WHERE ref = ? AND status = 'open'", r.id); }

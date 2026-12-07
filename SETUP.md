@@ -32,6 +32,8 @@ The tables create themselves the first time the server runs.
 
 From now on, every change pushed to GitHub goes live by itself in about a minute. Your custom domains stay as they are.
 
+> **Card payments are paused (December 2026).** PayTR declined the application, so the `PAYTR_*` settings stay empty. With no card company set up, the shop never shows card logos or a card company's name. At checkout, Malawi customers pay by mobile money (4e). Everyone else places the order and gets **Get payment details on WhatsApp**: send them how to pay, then mark the order paid in the Team Hub. The card code is still in place. If a card company signs you up later, add its keys and the card option comes back, with generic wording. The legal pages and footer show the shop (Nyasa202 · Creative202), the email and the WhatsApp number only: no personal name, home address or ID.
+
 ## 4. Add the settings and secrets
 
 Cloudflare → **solitary-firefly-5168 → Settings → Variables and Secrets → Add**. Use type **Secret** for anything marked secret, **Text** for the rest.
@@ -148,7 +150,7 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 1. Open `https://www.creativeincmw.com/api/config`. You should see `"payments":true`, your Google client ID, and `"mobile":true` / your Apple ID once those are set.
 2. Open `https://www.creativeincmw.com/team` → enter your email → type the PIN → the **Today** page shows a **Setup** list. Everything should be green except "Charge in GBP/EUR/USD" (optional).
 3. Press **Send a test alert**. It should arrive in your Telegram group.
-4. On the shop, sign in with your email, add something small, check out, and pay with the PayTR link. The order appears in **Team → Orders** as *Paid · to buy*, and Telegram pings you.
+4. On the shop, sign in with your email, add something small, check out, and pay (mobile money in Malawi, or mark it paid in the hub after paying by the details you sent). The order appears in **Team → Orders** as *Paid · to buy*, and Telegram pings you.
 5. Once PayChangu is set: check out in kwacha, choose **Mobile money**, pay a small amount. You land on a *Payment received* page and the order turns paid.
 
 ## Team Hub

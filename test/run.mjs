@@ -306,7 +306,7 @@ await step('team: summary, orders, detail with supplier links, status update ema
   const mails = sent.mail.length; const u = ok(await call('POST', `/api/team/orders/${o1.no}`, { status: 'bought', note: 'Bought 6 Dec' }, h), 'update');
   assert.equal(u.order.status, 'bought'); assert.equal(sent.mail.length, mails + 1);
   const bl = ok(await call('GET', '/api/team/buylist', undefined, h), 'buylist'); assert.ok(Array.isArray(bl.items));
-  err(await call('POST', `/api/team/orders/${o1.no}`, { link: 'https://evil.example/pay' }, h), 400, 'paytr_links_only', 'manual link host');
+  err(await call('POST', `/api/team/orders/${o1.no}`, { link: 'https://evil.example/pay' }, h), 400, 'bad_link', 'manual link host'); err(await call('POST', `/api/team/orders/${o1.no}`, { link: 'https://paychangu.com.evil.example/pay' }, h), 400, 'bad_link', 'look-alike host');
   ok(await call('GET', '/api/team/customers', undefined, h), 'customers'); ok(await call('GET', '/api/team/bags', undefined, h), 'bags'); ok(await call('GET', '/api/team/returns', undefined, h), 'returns');
 });
 await step('find-it requests: saved with photo, team alerted, quote emailed, limits hold', async () => {

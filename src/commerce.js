@@ -50,7 +50,7 @@ async function issueLink(env, { kind, ref, cur, display, usd, name, email }) {
     const l = await createLink(env, { name, amount: ch.amount, currency: ch.currency, email });
     await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, link_id, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)', l.callbackId, kind, ref, ch.amount, ch.currency, usd, l.id, l.url, 'open', now(), now() + 47.5 * 3600e3);
     return l.url;
-  } catch (e) { await log(env, 'system', 'paytr.link_failed', ref, { msg: String(e.message).slice(0, 200) }); await team(env, `⚠️ Couldn't create a PayTR link for ${ref}. Make one by hand in the team dashboard.`); return null; }
+  } catch (e) { await log(env, 'system', 'paytr.link_failed', ref, { msg: String(e.message).slice(0, 200) }); await team(env, `⚠️ Couldn't create a card payment link for ${ref}. Send payment details on WhatsApp instead.`); return null; }
 }
 // kwacha by mobile money on PayChangu: exactly the shop price, no conversion. Its checkout pages are short-lived,
 // so a stored link counts as open for 40 minutes and "Pay now" after that makes a fresh one.
@@ -121,7 +121,7 @@ export async function createOrder(env, req, b) {
   const method = payMethod(env, cur, b.pay);
   if (due > 0) payUrl = await issuePay(env, method, { kind: 'order', ref: id, cur, display: parts ? parts.today : due, usd: parts ? parts.todayUsd : dueUsd, name: `Nyasa202 order ${id}`, email: buyer.email, payer: buyer.name });
   const row = await one(env, 'SELECT * FROM orders WHERE id = ?', id), out = orderOut(row, await paysFor(env, id));
-  await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? (method === 'mobile' ? 'Paying by mobile money (PayChangu)' : 'PayTR card link sent') : 'No payment link yet: make one in the dashboard'}`);
+  await team(env, `🛍 New order ${id} · ${totals.totalText}${giftDisp ? ` (gift ${totals.giftText})` : ''}\n${buyer.name} · ${buyer.phone}\n${where}\n${q.items.map(i => `• ${i.name}${i.opt ? ' (' + i.opt + ')' : ''} × ${i.qty}`).join('\n')}\n${due <= 0 ? (hold ? 'Waiting for the sender to OK it' : 'Paid in full by gift') : payUrl ? (method === 'mobile' ? 'Paying by mobile money (PayChangu)' : 'card link sent') : 'No payment link: send them how to pay on WhatsApp, then mark it paid in the hub'}`);
   // mobile money pages only last minutes, so WhatsApp points to their orders instead of the page itself
   if (payUrl && method === 'mobile') await whatsapp(env, buyer.phone, 'update', [firstName(buyer.name), id, `order received. Pay ${totals.dueText || totals.totalText} with Airtel Money or TNM Mpamba from Your orders on ${(env.SITE_URL || 'www.creativeincmw.com').replace(/^https?:\/\//, '').replace(/\/$/, '')}. We hold it for 48 hours.`]).catch(() => {});
   else if (payUrl) await whatsapp(env, buyer.phone, 'pay', [firstName(buyer.name), id, totals.dueText || totals.totalText, payUrl]).catch(() => {});
@@ -291,7 +291,7 @@ export async function createBag(env, req, b) {
     id, tok, c.id, region, 'awaiting_payment', JSON.stringify({ name: v.from }), JSON.stringify(v.to), v.cur, v.amt, v.freq, JSON.stringify(v.cats), v.askUsd, v.askAmt, v.note, t, t);
   await log(env, c.id, 'bag.created', id, { cur: v.cur, amt: v.amt });
   const payUrl = await issueLink(env, { kind: 'bag_topup', ref: id, cur: v.cur, display: v.amt, usd: v.usd, name: `Nyasa202 bag for ${v.to.name}`, email: c.email });
-  await team(env, `🎁 New bag ${id}: ${v.from} → ${v.to.name} (${v.to.rel || 'family'}), ${v.cur} ${v.amt} ${v.freq === 'month' ? 'monthly' : 'once'}. ${payUrl ? 'Waiting for payment.' : 'No PayTR link yet.'}`);
+  await team(env, `🎁 New bag ${id}: ${v.from} → ${v.to.name} (${v.to.rel || 'family'}), ${v.cur} ${v.amt} ${v.freq === 'month' ? 'monthly' : 'once'}. ${payUrl ? 'Waiting for payment.' : 'No payment link: email them how to pay.'}`);
   return { bag: bagOut(await one(env, 'SELECT * FROM bags WHERE id = ?', id), 0), payUrl };
 }
 async function ownBag(env, req, id) { const c = await requireCustomer(env, req), b = await one(env, 'SELECT * FROM bags WHERE id = ? AND customer_id = ?', str(id, 20), c.id); if (!b) fail(404, 'bag_not_found'); return { c, b }; }
