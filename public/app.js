@@ -3142,11 +3142,11 @@ const payEncode = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).rep
 const payDecode = s => { try { return JSON.parse(decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } };
 function apCode() { return payEncode({ n: AP.n.trim() || 'Someone', to: AP.to.trim(), m: AP.m.trim(), r: S.region, h: S.hub, i: S.cart.tr.map(l => [l.id, l.ci, l.size, l.qty]) }); }
 const apLink = code => location.href.split('#')[0] + '#pay-' + code;
-const apWaText = link => `${AP.m.trim()}\n\nYou can pay here, by card: ${link}`;
+const apWaText = link => `${AP.m.trim()}\n\nYou can pay here: ${link}`;
 function apRender() {
   const items = S.cart.tr.map(l => byId(l.id)).filter(Boolean), n = S.cart.tr.reduce((a, b) => a + b.qty, 0), code = apCode(), link = apLink(code), r = REG[S.region];
   $('#sheet').innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co">
-    <div><span class="eyebrow">Ask someone to pay</span><h2 style="margin-top:8px">Send your bag to family abroad</h2><p class="meta" style="margin:6px 0 0;display:block">They open the link, pay by card in their own currency, and it’s delivered to you in ${esc(r.city)}.</p></div>
+    <div><span class="eyebrow">Ask someone to pay</span><h2 style="margin-top:8px">Send your bag to family abroad</h2><p class="meta" style="margin:6px 0 0;display:block">They open the link and pay for it, and it’s delivered to you in ${esc(r.city)}.</p></div>
     <div class="fields"><div class="fld"><label for="ap-n">Your name</label><input id="ap-n" data-ap="n" value="${esc(AP.n)}" autocomplete="given-name"></div><div class="fld"><label for="ap-to">Who’s paying (optional)</label><input id="ap-to" data-ap="to" value="${esc(AP.to)}" placeholder="Auntie Grace"></div>
     <div class="fld wide"><label for="ap-m">Message</label><textarea id="ap-m" data-ap="m" style="min-height:90px">${esc(AP.m)}</textarea></div></div>
     <div style="background:color-mix(in oklab, var(--leaf) 8%, var(--surface-2));border-radius:20px;padding:14px;display:grid"><div class="ap-bubble"><div class="ap-link"><div class="ap-coll">${[0, 1, 2, 3].map(i => items[i] ? `<span style="background:color-mix(in oklab, ${items[i].colors[0][1]} 18%, var(--tile))">${photo(items[i], 0)}</span>` : '<span></span>').join('')}</div><div class="t"><b id="ap-tt">${esc(AP.n.trim() || 'Someone')} asked you to pay for ${n} ${n === 1 ? 'item' : 'items'}</b><small>Nyasa202 · Delivered to ${esc(r.city)}</small></div></div><div class="ap-msg" id="ap-msg">${esc(AP.m)}</div><div class="ap-time">${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} ✓✓</div></div></div>
@@ -3305,7 +3305,7 @@ function labsBand() {
     <button class="lab press" data-a="deck"><span class="tag acc new">New</span><span class="vis v-deck">${L.slice(3, 6).map(p => `<span>${photo(p, 0)}</span>`).join('')}</span><span class="tx"><b class="h">Swipe to discover</b><span class="p">Right to save, left to skip, up to bag. It learns your taste as you go.</span><span class="go">Start swiping${I('right')}</span></span></button>
     <button class="lab press" data-a="budget" style="--lc:var(--gold)"><span class="tag acc new">New</span><span class="vis v-budget"><b>${fmt(b, c)}</b><span class="bb-meter"><i></i></span><span class="chips">${L.slice(6, 10).map((p, i) => `<span style="--i:${i}">${photo(p, 0)}</span>`).join('')}</span></span><span class="tx"><b class="h">Fill my bag for ${fmt(b, c)}</b><span class="p">Set a budget and who it’s for. We build the bag, you swap anything.</span><span class="go">Set my budget${I('right')}</span></span></button>
     <button class="lab press" data-a="colour" style="--lc:var(--home)"><span class="tag acc new">New</span><span class="vis v-colour"><span class="fab"></span>${cols.map((h, i) => `<span class="sw2" style="background:${h};--i:${i * 1.5}"></span>`).join('')}</span><span class="tx"><b class="h">Match my chitenje</b><span class="p">Snap a fabric or an outfit and find pieces in the same colours.</span><span class="go">Open the camera${I('right')}</span></span></button>
-    <button class="lab press" data-a="askpay" style="--lc:var(--leaf)"><span class="tag acc new">New</span><span class="vis v-pay"><span class="bub b1">Can you help me with these?</span><span class="bub b2">Of course. Paying now</span><span class="bub b3">${I('check')}Paid</span></span><span class="tx"><b class="h">Ask family abroad to pay</b><span class="p">Send your bag as a WhatsApp link. They pay by card, you collect here.</span><span class="go">${S.cart.tr.length ? 'Send my bag' : 'Fill your bag first'}${I('right')}</span></span></button>
+    <button class="lab press" data-a="askpay" style="--lc:var(--leaf)"><span class="tag acc new">New</span><span class="vis v-pay"><span class="bub b1">Can you help me with these?</span><span class="bub b2">Of course. Paying now</span><span class="bub b3">${I('check')}Paid</span></span><span class="tx"><b class="h">Ask family abroad to pay</b><span class="p">Send your bag as a WhatsApp link. They pay, you collect here.</span><span class="go">${S.cart.tr.length ? 'Send my bag' : 'Fill your bag first'}${I('right')}</span></span></button>
   </div></section>`;
 }
 
@@ -3790,10 +3790,10 @@ function askLocal(q) {
     case 'thanks': return ans(`${REG[S.region].thanks}! Shout if you need anything else.`);
     case 'source': return ans(sourceLine());
     case 'rate': return ans(rateLine(c));
-    case 'askpay': return ans(`Yes. Fill your bag, then send it to family abroad as a WhatsApp link. They pay by card in their own currency and you collect here.`, [], [runAct('Ask family abroad to pay', 'gift', () => { askClose(); H.askpay(); })]);
+    case 'askpay': return ans(`Yes. Fill your bag, then send it to family abroad as a WhatsApp link. They pay for it and you collect here.`, [], [runAct('Ask family abroad to pay', 'gift', () => { askClose(); H.askpay(); })]);
     case 'returns': return ans(`If something arrives wrong or damaged, you get a replacement or your money back. Before anything ships we send you a photo of your actual item, so you can stop a mistake early.\n\nFor sizes, set up your fit profile once and every product suggests your size.`, [], [runAct('Set up my sizes', 'user', () => { askClose(); S.pendingScroll = 'fit'; nav('account'); })]);
     case 'track': return ans(`Your orders and their progress are in your account: paid, reserved, checked and photographed, on the way, ready to collect.`, [], [runAct('Track my order', 'truck', () => { askClose(); nav('account'); })]);
-    case 'pay': return ans(`${payLine()} Family abroad can also pay for your bag by card from a link you send them. (This prototype runs payments in test mode, so no money moves.)`, [], S.cart.tr.length ? [runAct('Go to my bag', 'bag', () => { askClose(); openCart(); })] : []);
+    case 'pay': return ans(`${payLine()} Family abroad can also pay for your bag from a link you send them.`, [], S.cart.tr.length ? [runAct('Go to my bag', 'bag', () => { askClose(); openCart(); })] : []);
     case 'pickup': return ans(`Collect from ${R.pickups.map(x => x[1]).join(', ')}, or choose door delivery in ${R.door}.`);
     case 'toh': return ans(`Taste of Home sends Malawian favourites to family abroad, batched by city so delivery costs less. It’s opening soon; join the waitlist to hear first.`, [], [runAct('See Taste of Home', 'globe', () => { askClose(); setDir('mw'); })]);
     case 'zwpool': return ans(zwPoolAnswer(), [], [runAct('See the flight', 'plane', () => { askClose(); nav('home'); setTimeout(() => { const e = $('#pool'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 450); })]);
@@ -4178,7 +4178,7 @@ function zwPoolAnswer() {
 function regLead() { return isZW() ? 'Priced in US dollars with import duty included. Delivery is by weight, and it gets cheaper as the flight fills.' : 'Priced in kwacha, with delivery included.'; }
 function trustFirst(pickups) { return isZW() ? ['shield', 'Duty included', 'Nothing to pay at collection'] : ['truck', 'Delivery included', `Collect in ${pickups}`]; }
 function quoteNote() { return isZW() ? 'the quote already includes import duty. Delivery is by weight at checkout' : 'the quote already includes delivery to your pickup point'; }
-function payLine() { return isZW() ? 'You can pay in US dollars with EcoCash, InnBucks, Omari, OneMoney, a ZimSwitch bank card, Visa or Mastercard, or cash at a pickup point.' : 'You can pay by card or mobile money at checkout.'; }
+function payLine() { return isZW() ? 'You pay in US dollars. After you order, we send you how to pay on WhatsApp.' : 'You can pay with Airtel Money, TNM Mpamba or a bank transfer. After you order, we send you the details.'; }
 function sourceLine() { return `Every item is checked and photographed by our team before it ships, and it’s covered by our returns policy. Orders travel on our weekly run to ${REG[S.region].name}.\n\n${isZW() ? 'Prices already include import duty, so there’s nothing to pay at collection.' : 'The price you see already includes delivery to your pickup point, so there’s nothing extra to work out.'}`; }
 function rateLine(c) { return isZW() ? 'Every price is in US dollars with import duty included, and delivery is charged by weight at checkout. There’s nothing to convert and nothing extra at collection.' : `Every price is shown in ${CUR[c].name.toLowerCase()} with delivery to your pickup point included. There’s nothing to convert and no extra fees at collection: the price you see is the price you pay.`; }
 function zwRules() {
@@ -4295,7 +4295,7 @@ function zimHub() {
       <div class="set-grid">${fl('zwT1', 'Break 1, kg', 10)}${fl('zwR1', 'Rate there, $/kg', 0.5)}${fl('zwT2', 'Break 2, kg', 10)}${fl('zwR2', 'Rate there, $/kg', 0.5)}${fl('zwT3', 'Break 3, kg', 10)}${fl('zwR3', 'Rate there, $/kg', 0.5)}${fl('zwPoolShare', 'Share of the saving given back, %')}</div>
       <div id="zpool"></div><p class="meta" style="margin:8px 0 0">Ask your cargo agent for their weight breaks. Other shoppers’ kilos are simulated in this prototype.</p></div></div>
     <div class="panel" style="margin-top:14px"><h3>Payments to set up</h3><p>One local gateway covers most of Zimbabwe. Start with cards and cash while the local account is opened.</p>
-      <div class="zpay">${[['Paynow, or Smile and Pay', 'EcoCash, InnBucks, Omari, OneMoney, ZimSwitch cards, Visa and Mastercard through one account. Needs a Zimbabwean company or a local partner to collect.'], ['US dollar cash', 'At the Harare and Bulawayo pickup points, before the Monday cutoff. Still how many people prefer to pay.'], ['Cards from abroad', 'Family in the UK, South Africa and the US pay by card through the ask-to-pay link. No local account needed.'], ['Later: Mukuru', 'Many families already send money home through Mukuru. A partnership would let them pay for a bag the same way.']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div></div>`;
+      <div class="zpay">${[['Paynow, or Smile and Pay', 'EcoCash, InnBucks, Omari, OneMoney, ZimSwitch cards, Visa and Mastercard through one account. Needs a Zimbabwean company or a local partner to collect.'], ['US dollar cash', 'At the Harare and Bulawayo pickup points, before the Monday cutoff. Still how many people prefer to pay.'], ['Cards from abroad', 'Family abroad pay for you through the ask-to-pay link. No local account needed.'], ['Later: Mukuru', 'Many families already send money home through Mukuru. A partnership would let them pay for a bag the same way.']].map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div></div>`;
 }
 function zimPreview() {
   const el = $('#zpv'); if (!el) return; const r0 = S.region; S.region = 'ZW';
@@ -5092,7 +5092,7 @@ function sendhomeView() {
   return `<div class="wrap sh">
     <section class="sh-hero">
       <div class="sh-copy"><span class="sh-eb">${I('gift')}New · for family abroad</span><h1>Send a bag <em>home</em></h1>
-        <p>Give family in ${esc(r.name)} a shopping allowance. They choose what they need from the shop and collect it near home. You pay by card, wherever you live.</p>
+        <p>Give family in ${esc(r.name)} a shopping allowance. They choose what they need from the shop and collect it near home. You pay from wherever you live.</p>
         <div class="sh-ctas"><button class="btn sh-gold press" data-a="hbnew">${I('plus')}Set one up</button><button class="btn sh-ghost" data-a="hbhow">How it works</button></div>
         <ul class="sh-pts"><li>${I('check')}They choose, so it’s never the wrong size</li><li>${I('check')}You set the limit and what it covers</li><li>${I('check')}You see every bag they make</li></ul></div>
       <div class="sh-art" aria-hidden="true">${shArt()}</div>
@@ -5411,7 +5411,7 @@ homeTR = function () {
 function shBand() {
   const b = S.homebags.find(x => (x.region || 'MW') === S.region), art = `<span class="sh-band-art" aria-hidden="true"><svg viewBox="0 0 64 40"><path d="M6 32 Q32 -6 58 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 4" opacity=".5"/><circle cx="58" cy="32" r="3.5" fill="currentColor"/><g class="sh-band-bag"><rect x="-7" y="-6" width="14" height="12" rx="3" fill="#F2B705"/><path d="M-3.5 -6v-2a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="#2A2203" stroke-width="1.4"/></g></svg></span>`;
   if (b) { hbRoll(b); return `<button class="sh-band press" data-a="go" data-v="send-home">${art}<span class="sh-band-t"><b>${esc(first(b.to.name))} has ${sAmt(hbBal(b), b.cur)} left</b><small>In the bag you send home${b.log && b.log.length ? ` · last used ${new Date(b.log[0].at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</small></span><span class="sh-band-cta">Manage${I('right')}</span></button>`; }
-  return `<button class="sh-band press" data-a="go" data-v="send-home">${art}<span class="sh-band-t"><b>Living abroad? Send a bag home</b><small>Family choose what they need. You set the limit and pay by card.</small></span><span class="sh-band-cta">Set it up${I('right')}</span></button>`;
+  return `<button class="sh-band press" data-a="go" data-v="send-home">${art}<span class="sh-band-t"><b>Living abroad? Send a bag home</b><small>Family choose what they need. You set the limit and pay from abroad.</small></span><span class="sh-band-cta">Set it up${I('right')}</span></button>`;
 };
 
 /* ---------- account: send home, your year, lay-by plans, delivery preferences, welcome picks ---------- */
@@ -5429,7 +5429,7 @@ function hbPanel() {
     <div class="hbp-l">${bags.map(b => { hbRoll(b); const tot = (b.pot || 0) + (b.topUsd || 0), pct = tot ? Math.min(1, hbBal(b) / tot) : 0, w = S.orders.filter(o => o.gift && o.gift.id === b.id && o.hold === 'ask').length; return `<button class="hbp-r" data-a="go" data-v="send-home"><span class="hb-ring sm" style="--p:${pct.toFixed(3)}"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><circle class="fg" cx="24" cy="24" r="21" pathLength="100"/></svg><span>${esc(initials(b.to.name))}</span></span><span><b>${esc(b.to.name)}</b><small>${esc(b.to.rel)} · ${sAmt(hbBal(b), b.cur)} left${b.paused ? ' · paused' : ''}</small></span>${w ? `<span class="tag acc">${w} to OK</span>` : ''}${I('right')}</button>`; }).join('')}</div>
     <button class="btn sec sm" data-a="hbnew">${I('plus')}Send another bag</button></section>`;
   return `<section class="panel hbp hbp-promo" id="sendhome"><div class="hbp-art" aria-hidden="true"><svg viewBox="0 0 120 80"><path d="M10 64 Q60 -10 110 60" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 6" opacity=".45"/><circle cx="110" cy="60" r="6" fill="#17804F"/><g class="hbp-bag"><rect x="-13" y="-11" width="26" height="22" rx="5" fill="#F2B705"/><path d="M-6 -11v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#2A2203" stroke-width="2"/><path d="M0 -11V11" stroke="#C4421B" stroke-width="2.4"/></g></svg></div>
-    <div><h3>Family at home? Send them a bag</h3><p>A shopping allowance they spend in the shop. They choose, you set the limit and pay by card from abroad.</p><div class="ctas"><button class="btn pri sm" data-a="hbnew">${I('gift')}Set one up</button><button class="btn sec sm" data-a="go" data-v="send-home">How it works</button></div></div></section>`;
+    <div><h3>Family at home? Send them a bag</h3><p>A shopping allowance they spend in the shop. They choose, you set the limit and pay from abroad.</p><div class="ctas"><button class="btn pri sm" data-a="hbnew">${I('gift')}Set one up</button><button class="btn sec sm" data-a="go" data-v="send-home">How it works</button></div></div></section>`;
 }
 function yearPanel() {
   const yr = new Date().getFullYear(), L = S.orders.filter(o => o.mine && o.dir === 'tr' && new Date(o.at).getFullYear() === yr); if (!L.length) return '';
@@ -5761,7 +5761,7 @@ if (LIVE && window.NY_API) {
     },
     get: p => API.req('GET', p), post: (p, d) => API.req('POST', p, d || {}), patch: (p, d) => API.req('PATCH', p, d || {}), del: p => API.req('DELETE', p)
   };
-  const ERR = { signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Card payments are still being set up. Message us and we send your link', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', quote_not_ready: 'This quote isn’t ready to answer yet', request_not_found: 'We couldn’t find that request', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
+  const ERR = { signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Message us on WhatsApp and we’ll send you how to pay', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', quote_not_ready: 'This quote isn’t ready to answer yet', request_not_found: 'We couldn’t find that request', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
   const say = e => toast(esc(ERR[e && e.code] || 'Something went wrong. Try again'), 'info');
   let CFG = { google: null, turnstile: null, payments: false };
   const signedIn = () => !!(S.me && S.me.srv);
@@ -6034,7 +6034,7 @@ if (LIVE && window.NY_API) {
       if (canMobile(payCur())) {
         if (!co.pm) co.pm = 'mobile';
         const ptr = box.querySelector('.ptr'), opt = (v, ic, t, d) => `<button type="button" class="pm-o${co.pm === v ? ' on' : ''}" role="radio" aria-checked="${co.pm === v}" data-a="copm" data-v="${v}"><span class="pm-ic">${I(ic)}</span><span><b>${t}</b><small>${d}</small></span><span class="pm-dot"></span></button>`;
-        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged on a secure card page. Your bank does the conversion, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay by card for you: send them the link from your orders.'}</span></p></div>`;
+        const html = `<div class="pm-pick" role="radiogroup" aria-label="How you pay">${opt('mobile', 'phone', 'Mobile money', `${MM}. You pay exactly the kwacha price you see, on PayChangu’s secure page.`)}${CFG.payments ? opt('card', 'card', 'Visa or Mastercard', 'Charged on a secure card page. Your bank does the conversion, so your statement may show a different kwacha amount.') : ''}<p class="pm-n">${I('info')}<span>${co.pm === 'mobile' ? 'Have your phone with you: you approve the payment on it.' : 'Someone abroad can pay for you: send them your order number.'}</span></p></div>`;
         if (ptr) ptr.outerHTML = html; else { const f = box.querySelector('.co-foot'); if (f) f.insertAdjacentHTML('beforebegin', html); }
         if (co.pm === 'mobile') box.querySelectorAll('.note').forEach(n => { if (/Card payments run/.test(n.textContent)) n.remove(); });
       } else co.pm = 'card';
@@ -6523,7 +6523,7 @@ if ('IntersectionObserver' in window) {
     { s: '#deliver', t: 'Where we deliver', d: 'Pick Malawi or Zimbabwe. Prices switch to your money and delivery to your city is included.' },
     { s: '#wishbtn', t: 'Save for later', d: 'Tap the heart on anything you like. Signed in, your saved items follow you to every device.' },
     phone() ? { s: '#tabbar [data-v=account]', t: 'Your account', d: 'Orders, payments, quotes and news live here. Sign in with Google, Apple or a code by email.' } : { s: '#accbtn', t: 'Your account', d: 'Orders, payments, quotes and news live here. Sign in with Google, Apple or a code by email.' },
-    phone() ? { s: '#tabbar [data-a=cart]', t: 'Your bag', d: 'Check out in kwacha with Airtel Money or TNM Mpamba, or by card. We bring it to your city.' } : { s: '#cartbtn', t: 'Your bag', d: 'Check out in kwacha with Airtel Money or TNM Mpamba, or by card. We bring it to your city.' }
+    phone() ? { s: '#tabbar [data-a=cart]', t: 'Your bag', d: 'Check out in kwacha with Airtel Money, TNM Mpamba or a bank transfer. We bring it to your city.' } : { s: '#cartbtn', t: 'Your bag', d: 'Check out in kwacha with Airtel Money, TNM Mpamba or a bank transfer. We bring it to your city.' }
   ].filter(x => { const e = $(x.s); return e && e.getBoundingClientRect().width > 0; });
   const seen = () => { try { return localStorage.getItem('ny202:toured') === '1'; } catch (e) { return true; } };
   function maybeTour() { if (seen() || (PREFS && PREFS.toured)) return; let n = 0; const tick = () => { if (++n > 40) return; if (busy() || S.view !== 'home') return setTimeout(tick, 700); startTour(false); }; setTimeout(tick, 1600); }
@@ -6583,6 +6583,57 @@ if ('IntersectionObserver' in window) {
   // first visit, signed out too
   setTimeout(() => { if (!isM()) maybeTour(); }, 2500);
 })();
+
+/* ===================== v18: free delivery, said plainly ===================== */
+// Malawi prices already include delivery to the pickup point, so the shop says "free delivery" wherever a price
+// shows: shoppers compare the full price with what they'd pay in town, and checkout never springs a fee on them.
+// Zimbabwe keeps its own wording (duty included; delivery by weight at checkout).
+const fdMW = () => S.region !== 'ZW';
+const fdShop = () => S.dir === 'tr';
+function payWays() {
+  const cfg = window.NYM && NYM.cfg ? NYM.cfg() : {};
+  if (!fdMW()) return cfg.payments ? 'Card, or payment details on WhatsApp' : 'Payment details sent on WhatsApp';
+  return 'Airtel Money, TNM Mpamba or bank transfer' + (cfg.payments ? ', or card' : '');
+}
+// 1) a slim strip above the header
+const _hdrFD = renderHeader;
+renderHeader = function () {
+  _hdrFD.apply(this, arguments);
+  const top = document.getElementById('top'); if (!top) return;
+  let bar = document.getElementById('fdstrip');
+  if (!fdShop()) { if (bar) bar.remove(); return; }
+  const html = fdMW() ? `${I('truck')}<span><b>Free delivery</b> to your pickup point<span class="fd-x"> · No fees at collection</span></span>`
+    : `${I('shield')}<span><b>Import duty included</b><span class="fd-x"> · Nothing to pay at collection</span></span>`;
+  if (!bar) { bar = document.createElement('div'); bar.id = 'fdstrip'; bar.className = 'fdstrip'; bar.setAttribute('role', 'note'); top.parentNode.insertBefore(bar, top); }
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+};
+// 2) product cards: next to the arrival date
+const _etaFD = etaLine;
+etaLine = function (p) { const s = _etaFD(p); return p && p.dir === 'tr' && fdMW() ? s + '<span class="fd-tag">Free delivery</span>' : s; };
+// 3) the home page's promises
+const _trustFD = trustFirst;
+trustFirst = function (pickups) { return fdMW() ? ['truck', 'Free delivery', `To your pickup point in ${pickups}`] : _trustFD(pickups); };
+const _leadFD = regLead;
+regLead = function () { return fdMW() ? 'Priced in kwacha, with free delivery to your pickup point.' : _leadFD(); };
+const _homeFD = homeTR;
+homeTR = function () { return _homeFD.apply(this, arguments).replace(/(<b>Pay your way<\/b>\s*<[^>]+>)[^<]*/, `$1${payWays()}`).replace(/Payment details on WhatsApp(, [^<]*)? or card/, payWays()); };
+// 4) product page and bag: the price is the whole price
+const _pmFD = renderPM;
+renderPM = function () {
+  _pmFD.apply(this, arguments);
+  if (!fdMW()) return;
+  document.querySelectorAll('.sticky-buy .p small').forEach(x => { if (x.textContent.trim() === 'Delivered price') x.textContent = 'Free delivery to pickup'; });
+};
+const _cartFD = renderCart;
+renderCart = function () {
+  _cartFD.apply(this, arguments);
+  if (!fdMW() || !fdShop()) return;
+  document.querySelectorAll('.sumrow').forEach(r => {
+    const a = r.children[0]; if (!a || a.textContent.trim() !== 'Subtotal, delivery to pickup included') return;
+    a.textContent = 'Subtotal';
+    if (!r.parentNode.querySelector('.sumrow.fd')) r.insertAdjacentHTML('afterend', `<div class="sumrow fd"><span>Delivery to your pickup point</span><span class="fd-free">Free</span></div>`);
+  });
+};
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

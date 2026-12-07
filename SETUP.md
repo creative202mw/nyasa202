@@ -180,6 +180,15 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 
 A member card with their photo, orders on every device, saved items synced across devices, an inbox (order steps, quotes, store news), faster checkout, and a choice of store updates by email and/or WhatsApp with interests. First-time visitors get a short guided tour of the shop; first sign-in gets a welcome that offers updates (off unless they tick it). Signing in to pay skips the welcome so checkout isn't interrupted.
 
+## Prices and delivery wording
+
+Every price on the store already includes delivery to the pickup point (and, in Zimbabwe, import duty). So the store says it plainly:
+
+- Malawi: a strip under the header reads "Free delivery to your pickup point · No fees at collection", each product card has a small "Free delivery" tag, and the bag shows "Delivery to your pickup point: Free".
+- Zimbabwe: "Import duty included · Nothing to pay at collection".
+- If you ever add a delivery fee, take these lines out first (v18/promo18.js), so the store never promises free delivery and then charges for it.
+- While card payments are paused, no page promises "pay by card". Malawi shows Airtel Money, TNM Mpamba or bank transfer; everyone else is told the payment details come on WhatsApp.
+
 ## Day to day
 
 - **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.
