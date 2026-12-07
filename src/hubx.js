@@ -10,7 +10,7 @@ import { attention } from './team2.js';
 // {name} {order} {total} {city} are filled in from the order when someone taps one
 export const BUILTIN = [
   { id: 'b-remind', title: 'Payment reminder', text: 'Hello {name}, a friendly reminder that your Nyasa202 order {order} ({total}) is waiting for payment. Reply here if you need help paying.' },
-  { id: 'b-bought', title: 'We bought it', text: 'Hello {name}, good news: we bought the items for your order {order}. We will send you a photo once they are checked.' },
+  { id: 'b-bought', title: 'Order confirmed', text: 'Hello {name}, good news: your order {order} is confirmed and reserved for you. We will send you a photo once it is checked.' },
   { id: 'b-photo', title: 'Photo check', text: 'Hello {name}, here are the photos of your order {order}. Does everything look right?' },
   { id: 'b-late', title: 'Running late', text: 'Hello {name}, sorry, your order {order} is running a little late. We will update you as soon as it moves.' },
   { id: 'b-collect', title: 'Ready to collect', text: 'Hello {name}, your order {order} is in {city}. When can you collect it? We can also bring it to your door for a small fee.' },

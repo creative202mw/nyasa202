@@ -4,7 +4,7 @@ import PHOTOS from './photos.json';
 
 const C = { ink: '#0E2A2D', soft: '#4C6466', faint: '#7A9093', line: '#D3DFDB', bg: '#EEF2F0', tile: '#F3F7F5', acc: '#2350D8', leaf: '#17804F', gold: '#F2B705', hero: '#0D1B26', em: '#FFC978', home: '#C4421B' };
 const SANS = "Figtree,'Segoe UI',Helvetica,Arial,sans-serif", HEAD = "'Bricolage Grotesque',Figtree,'Segoe UI',Helvetica,Arial,sans-serif", MONO = "'IBM Plex Mono',Menlo,Consolas,monospace";
-const STEPS = [['paid', 'Paid'], ['bought', 'Bought'], ['checked', 'Checked'], ['on_the_way', 'On the way'], ['ready', 'Arrived'], ['collected', 'With you']];
+const STEPS = [['paid', 'Paid'], ['bought', 'Reserved'], ['checked', 'Checked'], ['on_the_way', 'On the way'], ['ready', 'Arrived'], ['collected', 'With you']];
 const photo = new Set(PHOTOS);
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,7 +78,7 @@ export function orderMail(env, o, kind, extra = {}) {
     placed: { eyebrow: `Order ${o.id}`, title: 'We have your order', pre: extra.payUrl ? `Pay ${t.dueText || t.totalText} securely to confirm order ${o.id}.` : `Order ${o.id} is in. Your payment link is on its way.`,
       body: extra.mobile ? p(`Pay with Airtel Money or TNM Mpamba from your orders to confirm it. We hold it for 48 hours.`) + button(`Pay ${t.dueText || t.totalText}`, `${s}/#account`)
         : p(extra.payUrl ? 'Pay securely on the payment page to confirm it. The link works for 48 hours, and anyone can pay it for you.' : 'We’ll message you on WhatsApp with how to pay. We hold your order for 48 hours.') + (extra.payUrl ? button(`Pay ${t.dueText || t.totalText}`, extra.payUrl) : '') },
-    paid: { eyebrow: `Order ${o.id}`, title: 'Payment received. Thank you!', pre: `We’re buying the things in order ${o.id} now.`, body: progress('paid') + '<div style="height:14px"></div>' + p('We’re buying your things now. We check each one and send you a photo before it flies.') },
+    paid: { eyebrow: `Order ${o.id}`, title: 'Payment received. Thank you!', pre: `Order ${o.id} is confirmed.`, body: progress('paid') + '<div style="height:14px"></div>' + p('We’re buying your things now. We check each one and send you a photo before it flies.') },
     status: { eyebrow: `Order ${o.id}`, title: extra.label || 'Your order moved on', pre: `${o.id}: ${extra.label || 'update'}`, body: progress(extra.status) + '<div style="height:14px"></div>' + p(esc(extra.text || '')) },
     return: { eyebrow: `Order ${o.id}`, title: 'We have your return request', pre: `We reply about your return for ${o.id} within one working day.`, body: p('We’ll reply within one working day with where to bring it. Keep the tags on and the item unused.') }
   }[kind];

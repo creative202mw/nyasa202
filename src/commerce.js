@@ -261,9 +261,9 @@ async function paymentPaid(env, p, { oid, amount, cur, test, via }) {
   const st = r.hold === 'ask' ? 'awaiting_ok' : 'paid';
   await run(env, 'UPDATE orders SET status = ?, parts = ?, timeline = ?, updated = ? WHERE id = ?', st, parts ? JSON.stringify(parts) : null, pushTl(r, st), now(), r.id);
   await run(env, "UPDATE payments SET status = 'replaced' WHERE ref = ? AND status = 'open' AND kind = ?", r.id, p.kind);
-  await notify(env, r.customer_id, 'order', `${r.id}: payment received`, st === 'paid' ? 'We’re buying your things now and will send a photo before they fly.' : 'Waiting for the gift bag owner to OK it.', r.id);
+  await notify(env, r.customer_id, 'order', `${r.id}: payment received`, st === 'paid' ? 'Your order is confirmed. We’ll keep you updated at every step.' : 'Waiting for the gift bag owner to OK it.', r.id);
   await team(env, `💳 Paid by ${how}: ${r.id} · ${p.currency} ${p.amount}${parts ? ' (first part of a lay-by)' : ''}. Time to buy it.`);
-  { const by = jparse(r.buyer, {}); await whatsapp(env, by.phone, 'update', [firstName(by.name), r.id, st === 'paid' ? 'payment received. We are buying your things now and will send a photo before they fly.' : 'payment received. It is waiting for the gift bag owner to OK it.']).catch(() => {}); }
+  { const by = jparse(r.buyer, {}); await whatsapp(env, by.phone, 'update', [firstName(by.name), r.id, st === 'paid' ? 'payment received. Your order is confirmed and we will keep you updated at every step.' : 'payment received. It is waiting for the gift bag owner to OK it.']).catch(() => {}); }
   const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null;
   if (c && c.email) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'paid'); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
 }
