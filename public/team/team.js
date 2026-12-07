@@ -233,6 +233,13 @@
   }
   function qrFill(text, D) { const o = D.order, b = D.buyer || {}; return text.replace(/\{name\}/g, first(b.name) || 'there').replace(/\{order\}/g, o.no).replace(/\{total\}/g, o.totals.due || o.totalText).replace(/\{city\}/g, (o.delivery && o.delivery.where) || 'your city'); }
   function qrChips(D) { const R = S.replies; if (!R) return '<span class="muted small">…</span>'; return [...R.mine, ...R.builtin].map(r => { const u = wa((D.buyer || {}).phone, qrFill(r.text, D)); return u ? `<a class="chip-f" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(qrFill(r.text, D))}">${esc(r.title)}</a>` : ''; }).join(''); }
+  // how the customer just heard about this update; WhatsApp by hand when the API isn't on
+  function toldLine(t, no) {
+    if (!t) return '';
+    const ch = [t.inbox && 'in their account', t.email && 'by email', t.whatsapp && 'on WhatsApp'].filter(Boolean), first = (t.name || '').split(' ')[0] || 'there';
+    const u = !t.whatsapp && wa(t.phone, `Hello ${first}, an update on your Nyasa202 order ${no}: ${t.text}`);
+    return `<div class="told enter">${I('check')}<span><b>${esc(first)} was told${ch.length ? ' ' + ch.join(', ').replace(/, ([^,]*)$/, ' and $1') : ''}.</b><small>${esc(t.text)}</small></span>${u ? `<a class="btn sm wa" href="${esc(u)}" target="_blank" rel="noopener">${I('wa')}Send on WhatsApp too</a>` : ''}</div>`;
+  }
   function renderOrder(D, C) {
     S.D = D; if (!S.replies) api('GET', 'replies').then(r => { S.replies = r; const q = $('#qrc'); if (q && S.D && q.dataset.no === S.D.order.no) q.innerHTML = qrChips(S.D); }).catch(() => {});
     const o = D.order, b = D.buyer || {}, c = D.customer, nx = NEXT[o.status], open = (D.payments || []).find(p => p.status === 'open' && (!p.expires || p.expires > Date.now()));
@@ -245,6 +252,7 @@
       <h3>${esc(b.name || 'Customer')} · ${esc(o.totalText)}</h3>
       ${o.status === 'cancelled' ? `<div style="margin-top:12px">${pill('cancelled')}</div>` : `<div class="prog">${FLOW.map(([k, l], i) => `<div class="${i <= at ? 'on' : ''} ${i === at ? 'now' : ''}"><i></i><small>${l}</small></div>`).join('')}</div>`}</div>
     <div class="dsec enter">
+      ${toldLine(D.told, o.no)}
       ${claimBar(o.no, C.claim)}
       ${o.status !== 'cancelled' && at < 0 ? `<div>${pill(o.status)}</div>` : ''}
       ${nx ? `<button class="btn go big" data-act="status" data-v="${nx[0]}">${I('check')}${esc(nx[1])}</button>` : ''}
@@ -695,7 +703,10 @@
     if (a === 'pickmode') { S.pick = !S.pick; S.picked.clear(); paint(VIEWS.orders.render(S.cache.orders), false); }
     if (a === 'pick') { S.picked.has(v) ? S.picked.delete(v) : S.picked.add(v); el.classList.toggle('picked'); const bar = $('#osel'); if (bar) { bar.hidden = !S.picked.size; bar.querySelector('b').textContent = `${S.picked.size} selected`; } }
     if (a === 'pickclear') { S.picked.clear(); paint(VIEWS.orders.render(S.cache.orders), false); }
-    if (a === 'bulkst') { const ids = [...S.picked]; if (!sure(el, `${ids.length} → ${el.textContent}? Tap again`)) return; el.disabled = true; const r = await act(() => api('POST', 'orders/bulk', { ids, status: v })); if (r) { toast(`${r.done.length} order${r.done.length === 1 ? '' : 's'} moved. Customers told${r.failed.length ? ` · ${r.failed.length} skipped` : ''}`); S.picked.clear(); S.pick = false; S.sum = null; delete S.cache.today; refresh(); } }
+    if (a === 'bulkst') { const ids = [...S.picked]; if (!sure(el, `${ids.length} → ${el.textContent}? Tap again`)) return; el.disabled = true; const r = await act(() => api('POST', 'orders/bulk', { ids, status: v })); if (r) { toast(`${r.done.length} order${r.done.length === 1 ? '' : 's'} moved. Customers told${r.failed.length ? ` · ${r.failed.length} skipped` : ''}`); S.picked.clear(); S.pick = false; S.sum = null; delete S.cache.today; refresh();
+      const hand = (r.told || []).filter(t => !t.whatsapp && wa(t.phone, 'x'));
+      if (hand.length) openDrawer(`<div class="dh"><div class="top-l"><span class="no">${hand.length} to message</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>Send the update on WhatsApp</h3><p class="muted small" style="margin:6px 0 0">They already have it by email and in their account. One tap each opens WhatsApp with the message ready.</p></div><div class="dsec enter">${hand.map(t => `<div class="item" style="grid-template-columns:1fr auto"><span><b>${esc(t.no)} · ${esc(t.name || 'Customer')}</b><br><small class="muted">${esc(t.text)}</small></span><a class="btn sm wa" href="${esc(wa(t.phone, `Hello ${(t.name || '').split(' ')[0] || 'there'}, an update on your Nyasa202 order ${t.no}: ${t.text}`))}" target="_blank" rel="noopener">${I('wa')}Send</a></div>`).join('')}</div>`, 'told');
+    } }
     if (a === 'dgon') { const r = await act(() => api('POST', 'digest', { on: v === '1' }), v === '1' ? 'Morning digest on' : 'Morning digest off'); if (r) refresh(); }
     if (a === 'dgsend') { el.disabled = true; const r = await act(() => api('POST', 'digest', { send: true })); el.disabled = false; if (r) toast(r.sent ? 'Sent to Telegram' : (r.error || 'Telegram is not set up'), !r.sent); }
     if (a === 'rpadd') { const t = $('#rpt').value.trim(), x = $('#rpx').value.trim(); if (!t || !x) { toast('Give it a name and a message', true); return; } const r = await act(() => api('POST', 'replies', { title: t, text: x }), 'Saved for everyone'); if (r) { S.replies = r; refresh(); } }

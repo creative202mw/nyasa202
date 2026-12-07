@@ -208,7 +208,7 @@ const REG = {
 const LATER = ['Zambia', 'Mozambique'];
 const DEST = { ZA: { name: 'South Africa', city: 'Johannesburg', cur: 'ZAR', eta: '6–9 days' }, GB: { name: 'United Kingdom', city: 'London', cur: 'GBP', eta: '10–14 days' }, US: { name: 'United States', city: 'New York', cur: 'USD', eta: '10–14 days' }, TR: { name: 'Turkey', city: 'Istanbul', cur: 'TRY', eta: '8–12 days' } };
 
-/* shopping hubs: where we buy. Malawi is the only delivery country for now. */
+/* shopping hubs. Malawi is the only delivery country for now. */
 const HUBS = {
   TR: { ph: 'Search dresses, suits, towels, shops', name: 'Turkey', city: 'Istanbul', iata: 'IST', cur: 'TRY', sym: '₺', hero: 'ist', cap: 'Süleymaniye Mosque, Istanbul', tz: 'Europe/Istanbul', mode: 'flight', cut: 2, lag: 3, arr: [8, 10], rate: 'tryUsd', fr: 'frTr', mk: 'mkTr', lp: null, greet: 'Merhaba',
     h1: 'Istanbul’s best,', lead: 'Fashion, home and beauty from Turkey’s favourite brands.', tag: 'Fashion, home, beauty' },
@@ -6010,7 +6010,8 @@ if (LIVE && window.NY_API) {
   function paidMoment(no, o) {
     if (o.status === 'cancelled') return;
     if (S.co && S.co.order && S.co.order.no === no && $('#modal').classList.contains('open')) { S.co.paid = true; renderCO(); }
-    else toast(`Payment received for ${no}. We’re buying it now`, 'check');
+    else toast(`Payment received for ${no}. Your order is confirmed`, 'check');
+    (window.NY_PAID_SHOWN = window.NY_PAID_SHOWN || new Set()).add(no); // the inbox note for this payment needn't pop up again
     confetti(); buzz('success'); if (S.view === 'account') rerender();
   }
 
@@ -6209,7 +6210,7 @@ if (LIVE && window.NY_API) {
   };
 
   // what the member features (v18) need from here
-  window.NYM = { API, cfg: () => CFG, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout() };
+  window.NYM = { API, cfg: () => CFG, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout(), loadOrders: () => loadOrders() };
   boot();
 }
 
@@ -6395,7 +6396,28 @@ if ('IntersectionObserver' in window) {
       renderHeader(); if (S.view === 'account') rerender();
     } catch (e) {}
   }
-  async function loadInbox() { if (!isM()) return; try { INBOX = await NYM.API.get('/me/inbox'); renderHeader(); if (S.view === 'account') rerender(); } catch (e) {} }
+  // order updates reach the shopper here too: a note the first time each new update is seen, on this visit or while the shop is open
+  const SEEN_K = 'ny202:upd-seen';
+  function newsToast() {
+    let seen = 0; try { seen = +localStorage.getItem(SEEN_K) || 0; } catch (e) {}
+    const shown = window.NY_PAID_SHOWN || new Set(), fresh = INBOX.items.filter(i => i.unread && i.kind === 'order' && i.at > seen && !(shown.has(i.ref) && /payment received$/.test(i.title)));
+    if (!fresh.length) return;
+    try { localStorage.setItem(SEEN_K, String(Math.max(...fresh.map(i => i.at)))); } catch (e) {}
+    const t = fresh[0], more = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : '';
+    toast(`<b>${esc(t.title)}</b>${more}`, 'bell', { a: 'm-orderupd', label: 'See it' });
+  }
+  async function loadInbox(quiet) {
+    if (!isM()) return;
+    try {
+      const was = INBOX.items.length ? INBOX.items[0].id : null; INBOX = await NYM.API.get('/me/inbox');
+      const moved = INBOX.items.length && INBOX.items[0].id !== was;
+      if (!quiet || moved) { renderHeader(); if (moved && NYM.loadOrders) await NYM.loadOrders(); if (S.view === 'account') rerender(); }
+      newsToast();
+    } catch (e) {}
+  }
+  // while the shop is open and visible, check for order updates every couple of minutes
+  setInterval(() => { if (document.visibilityState === 'visible' && isM()) loadInbox(true); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isM()) loadInbox(true); });
   function pushWish() { clearTimeout(wishT); wishT = setTimeout(() => { if (!isM()) return; const j = JSON.stringify(S.wish || []); if (j === lastWish) return; lastWish = j; NYM.API.post('/me/prefs', { saved: S.wish }).catch(() => { lastWish = null; }); }, 900); }
   const _save18 = save; save = function () { _save18.apply(this, arguments); if (isM() && PREFS) pushWish(); };
   async function setPrefs(p, msg) { try { PREFS = (await NYM.API.post('/me/prefs', p)).prefs; if (msg) toast(msg, 'check'); return PREFS; } catch (e) { toast(e.code === 'phone_needed' ? 'Add your WhatsApp number first' : e.code === 'bad_photo' ? 'Use a JPG, PNG or WebP photo' : 'That didn’t save. Try again', 'info'); return null; } }
@@ -6548,6 +6570,7 @@ if ('IntersectionObserver' in window) {
     'm-optmail': async el => { el.disabled = true; if (await setPrefs({ mail: true }, 'Lovely. We’ll keep you posted')) el.closest('.m-optin').innerHTML = `<span>${I('check')}</span><span><b>You’re on the list</b><small>Change it any time in your account.</small></span>`; else el.disabled = false; },
     'm-tour': () => { nav('home'); setTimeout(() => startTour(true), 700); },
     'm-int': async el => { if (!PREFS) return; const k = el.dataset.v, on = !PREFS.interests.includes(k); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); await setPrefs({ interests: on ? [...PREFS.interests, k] : PREFS.interests.filter(x => x !== k) }); },
+    'm-orderupd': () => { document.querySelectorAll('.toast').forEach(t => t.remove()); nav('account'); setTimeout(() => { const s = $('#orders') || $('#m-inbox'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350); },
     'm-inbox': () => { const s = $('#m-inbox'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     'm-jump': () => { const s = $('#orders'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     'm-all': el => { const box = el.previousElementSibling; box.innerHTML = INBOX.items.map(n => `<div class="m-n ${n.unread ? 'new' : ''}"><span class="m-ic ${n.kind}">${I(n.kind === 'news' ? 'sparkle' : n.kind === 'quote' ? 'tag' : 'box')}</span><span><b>${esc(n.title)}</b><small>${esc(n.body || '')}</small></span><time>${esc(ago18(n.at))}</time></div>`).join(''); el.remove(); }

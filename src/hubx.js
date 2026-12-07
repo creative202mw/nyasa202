@@ -36,8 +36,9 @@ export async function bulkStatus(env, who, ids, status) {
   if (!list.length) fail(400, 'no_orders');
   if (!['bought', 'checked', 'on_the_way', 'ready', 'collected'].includes(status)) fail(400, 'bad_status');
   const done = [], failed = [];
-  for (const id of list) { try { await updateOrder(env, who, id, { status }); done.push(id); } catch (e) { failed.push([id, e.code || 'error']); } }
-  return { done, failed };
+  const told = [];
+  for (const id of list) { try { const d = await updateOrder(env, who, id, { status }); done.push(id); if (d.told) told.push({ no: id, ...d.told }); } catch (e) { failed.push([id, e.code || 'error']); } }
+  return { done, failed, told };
 }
 
 /* ---------- morning digest ---------- */

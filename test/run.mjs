@@ -421,13 +421,17 @@ await step('smart inventory: anonymous counts in, keep/swap/bring-in out, hide i
 await step('hub tools: purchase cost and profit, many orders at once, quick replies, morning digest', async () => {
   const T = { cookie: '', headers: team() }, S2 = { cookie: '', headers: team({ email: 'helper@example.com' }) };
   const mk = async k => { const o = ok(await call('POST', '/api/orders', { ...base, key: 'hx-' + k }), 'order ' + k).order; ok(await call('POST', '/api/team/orders/' + o.no, { markPaid: true }, T), 'paid ' + k); return o; };
-  const o1 = await mk(1), o2 = await mk(2);
+  const m0 = sent.mail.length, o1 = await mk(1), o2 = await mk(2);
+  assert.ok(sent.mail.slice(m0).some(x => /Payment received for/.test(x.subject || '')), 'marking paid by hand emails the customer');
+  const tp = ok(await call('GET', '/api/team/orders/' + o1.no, undefined, T), 'detail'); assert.equal(tp.order.status, 'paid');
+  const lk = ok(await call('POST', '/api/team/orders/' + o2.no, { note: 'x' }, T), 'note only'); assert.equal(lk.told, undefined, 'a team note is not sent to the customer');
   err(await call('POST', '/api/team/orders/' + o1.no, { cost: 'lots' }, T), 400, 'bad_cost', 'cost must be a number');
   const d = ok(await call('POST', '/api/team/orders/' + o1.no, { cost: '2450,50' }, S2), 'cost'); assert.equal(d.cost.try, 2450.5); assert.equal(d.cost.usd, Math.round(2450.5 / CAT.cur.TRY.rate * 100) / 100); assert.equal(d.cost.by, 'helper@example.com');
   const ins = ok(await call('GET', '/api/team/insights?days=30', undefined, T), 'insights'); assert.ok(ins.profit.n >= 1); assert.ok(Math.abs(ins.profit.profit - (ins.profit.sales - ins.profit.cost)) < 1e-6);
   const mails = sent.mail.length;
   err(await call('POST', '/api/team/orders/bulk', { ids: [o1.no, o2.no], status: 'cancelled' }, T), 400, 'bad_status', 'bulk never cancels');
-  const bk = ok(await call('POST', '/api/team/orders/bulk', { ids: [o1.no, o2.no, 'NY-0000001'], status: 'bought' }, S2), 'bulk'); assert.deepEqual(bk.done.sort(), [o1.no, o2.no].sort()); assert.equal(bk.failed.length, 1);
+  const bk = ok(await call('POST', '/api/team/orders/bulk', { ids: [o1.no, o2.no, 'NY-0000001'], status: 'bought' }, S2), 'bulk');
+  assert.equal(bk.told.length, 2); assert.equal(bk.told[0].email, true); assert.equal(bk.told[0].whatsapp, true, 'WhatsApp message sent through the API'); assert.ok(bk.told[0].text.includes('reserved')); assert.deepEqual(bk.done.sort(), [o1.no, o2.no].sort()); assert.equal(bk.failed.length, 1);
   assert.ok(sent.mail.length >= mails + 2, 'each customer is told'); assert.equal(ok(await call('GET', '/api/team/orders/' + o2.no, undefined, T), 'o2').order.status, 'bought');
   const rp = ok(await call('POST', '/api/team/replies', { title: 'Parcel week', text: 'Hello {name}, parcels leave on Friday for {city}.' }, S2), 'reply'); assert.equal(rp.mine[0].title, 'Parcel week'); assert.ok(rp.builtin.length >= 5);
   assert.equal(ok(await call('POST', '/api/team/replies', { remove: rp.mine[0].id }, T), 'rm').mine.length, 0);

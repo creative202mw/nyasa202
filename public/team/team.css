@@ -502,3 +502,10 @@ label.buy input { width: 22px; height: 22px; accent-color: var(--leaf); } label.
 @media (max-width: 1100px) { .cols, .cols.even { grid-template-columns: minmax(0, 1fr); } }
 .crow { grid-template-columns: minmax(84px, 120px) minmax(80px, 1fr) auto; }
 .legend { flex-wrap: wrap; }
+
+/* ---------- customer told ---------- */
+.told { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; margin-bottom: 14px; border-radius: 14px; background: rgba(23,128,79,.09); border: 1px solid rgba(23,128,79,.25); }
+.told > .i { width: 18px; height: 18px; color: var(--leaf); }
+.told b { display: block; font-weight: 680; } .told small { color: var(--soft); font-size: 12.5px; }
+.btn.wa { background: #1FA855; border-color: #1FA855; color: #fff !important; } .btn.wa .i { color: #fff; }
+@media (max-width: 820px) { .told { grid-template-columns: auto minmax(0, 1fr); } .told .btn { grid-column: 1 / -1; justify-self: start; } }

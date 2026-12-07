@@ -1,7 +1,7 @@
 (function () {
   var q = new URLSearchParams(location.search), s = q.get('s'), o = (q.get('o') || '').replace(/[^A-Z0-9-]/g, '').slice(0, 12);
   var T = {
-    ok: ['Payment received', 'Thank you. We’re buying your things now and will send you a photo before they fly.', '<path d="M8 12.5l3 3 5-6"/><circle cx="12" cy="12" r="9.5"/>'],
+    ok: ['Payment received', 'Thank you. Your order is confirmed, and we’ll keep you updated at every step.', '<path d="M8 12.5l3 3 5-6"/><circle cx="12" cy="12" r="9.5"/>'],
     wait: ['Checking your payment', 'If you finished paying, it shows in your orders within a few minutes. Nothing more to do.', '<circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>'],
     unsub: ['You’re unsubscribed', 'You won’t get store updates from us any more. Order messages still reach you. You can switch updates back on in your account.', '<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>'],
     unsubfail: ['That link didn’t work', 'It may be old or cut short. Sign in and turn updates off in your account, or message us on WhatsApp.', '<circle cx="12" cy="12" r="9.5"/><path d="M12 8v5M12 16v.5"/>'],

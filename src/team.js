@@ -70,13 +70,27 @@ export async function updateOrder(env, who, no, b) {
   if (b.restPaid === true && r.parts) { const p = jparse(r.parts, {}); p.paidRest = true; sets.push('parts = ?'); args.push(JSON.stringify(p)); }
   if (sets.length) { sets.push('timeline = ?', 'updated = ?'); args.push(JSON.stringify(tl), now()); await run(env, `UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...args, r.id); }
   await log(env, who, 'team.order_update', r.id, { status: statusChanged, link: !!b.link, note: b.note != null, cost: b.cost !== undefined ? b.cost : undefined });
-  if (statusChanged && statusChanged !== 'awaiting_payment') {
-    const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null, by = jparse(r.buyer, {}), texts = { bought: 'Your order is reserved for you. Next we check and photograph it.', checked: 'Your items are checked and photographed. They go out with the next shipment.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
-    if (texts[statusChanged]) await notify(env, r.customer_id, 'order', `${r.id}: ${LABEL[statusChanged]}`, texts[statusChanged], r.id);
-    if (texts[statusChanged]) await whatsapp(env, by.phone, 'update', [String(by.name || '').split(' ')[0] || 'there', r.id, texts[statusChanged]]).catch(() => {});
-    if (c && c.email && texts[statusChanged]) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: LABEL[statusChanged], text: texts[statusChanged], status: statusChanged }); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+  // every step is sent to the customer: their account inbox, email, and WhatsApp when the WhatsApp API is on.
+  // The reply says how they were told, so the hub can offer to send it on WhatsApp by hand when it isn't.
+  let told = null;
+  if (b.link && !statusChanged) {
+    const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null, by = jparse(r.buyer, {}), text = 'Your secure payment link is ready. Open your order to pay. It works for 48 hours.';
+    await notify(env, r.customer_id, 'order', `${r.id}: payment link ready`, text, r.id);
+    const wa = await whatsapp(env, by.phone, 'update', [String(by.name || '').split(' ')[0] || 'there', r.id, text]).catch(() => ({}));
+    if (c && c.email) { const m = orderMail(env, { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, 'status', { label: 'Payment link ready', text, status: r.status }); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+    told = { text, email: !!(c && c.email), inbox: !!r.customer_id, whatsapp: !!(wa && wa.sent), name: by.name || '', phone: by.phone || '' };
   }
-  return orderDetail(env, r.id);
+  if (statusChanged && statusChanged !== 'awaiting_payment') {
+    const c = r.customer_id ? await one(env, 'SELECT email FROM customers WHERE id = ?', r.customer_id) : null, by = jparse(r.buyer, {}), texts = { paid: 'Payment received. Your order is confirmed and we’ll keep you updated at every step.', bought: 'Your order is reserved for you. Next we check and photograph it.', checked: 'Your items are checked and photographed. They go out with the next shipment.', on_the_way: 'Your order is on the way.', ready: 'Your order has arrived in your city. We’ll contact you to collect it, or to deliver it to your door for a small fee.', collected: 'Collected. Enjoy it, and thank you for shopping with us.', cancelled: 'Your order was cancelled. Any payment is refunded to your card.' };
+    const text = texts[statusChanged];
+    if (text) {
+      await notify(env, r.customer_id, 'order', `${r.id}: ${statusChanged === 'paid' ? 'payment received' : LABEL[statusChanged]}`, text, r.id);
+      const wa = await whatsapp(env, by.phone, 'update', [String(by.name || '').split(' ')[0] || 'there', r.id, text]).catch(() => ({}));
+      if (c && c.email) { const o = { id: r.id, items: jparse(r.items, []), totals: jparse(r.totals, {}), delivery: jparse(r.delivery, {}) }, m = statusChanged === 'paid' ? orderMail(env, o, 'paid') : orderMail(env, o, 'status', { label: LABEL[statusChanged], text, status: statusChanged }); await sendMail(env, { to: c.email, ...m }).catch(() => {}); }
+      told = { text, email: !!(c && c.email), inbox: !!r.customer_id, whatsapp: !!(wa && wa.sent), name: by.name || '', phone: by.phone || '', status: statusChanged };
+    }
+  }
+  const out = await orderDetail(env, r.id); if (told) out.told = told; return out;
 }
 export async function newLink(env, who, no, b = {}) {
   const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
