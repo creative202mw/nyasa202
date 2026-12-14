@@ -7894,6 +7894,15 @@ render = function () {
   return r;
 };
 
+/* 7. On a computer, resting on a card shows the second photo */
+if (matchMedia('(hover: hover) and (pointer: fine)').matches) document.addEventListener('mouseover', e => {
+  const c = e.target.closest && e.target.closest('.card[data-id]'); if (!c || c.dataset.h2) return; c.dataset.h2 = 1;
+  const p = byId(c.dataset.id), a = c.querySelector('.art'), src = p && p.img && p.img[1];
+  if (!a || !src || src.startsWith('sheet:') || !a.querySelector('img.ph')) return;
+  const u = /^\/i\//.test(src) ? src + '?w=400' : src, im = new Image(); im.decoding = 'async'; im.className = 'ph ph2'; im.alt = '';
+  im.onload = () => a.insertBefore(im, a.querySelector('img.ph').nextSibling); im.src = u;
+}, { passive: true });
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
