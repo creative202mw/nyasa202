@@ -27,6 +27,7 @@ import { team as teamAlert } from './notify.js';
 import { catalog, pickupName, openHubs, pricePreview } from './pricing.js';
 import * as ST from './store.js';
 import * as OPS from './ops.js';
+import * as IMG from './img.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -44,6 +45,7 @@ async function api(req, env, url) {
   // anonymous shopper signals for smart inventory (sent with sendBeacon as text)
   if (p === '/api/t' && m === 'POST') { if (!env.DB) return json({ ok: true }); return json(await INV.ingest(env, req, await req.text())); }
   if (p === '/api/fx' && m === 'GET') return json(publicFx(), 200, { 'cache-control': 'no-store' });
+  if (p === '/api/ingest/img' && m === 'POST') { if (!(await limit(env, 'ingest:' + (req.headers.get('cf-connecting-ip') || ''), 60, 3600e3))) fail(429, 'slow_down'); return IMG.ingest(env, req); }
   if (p === '/api/store' && m === 'GET') return json(ST.publicStore(), 200, { 'cache-control': 'no-store' });
   if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICES_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
@@ -255,6 +257,7 @@ export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(en
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/i/')) return IMG.photo(req, env, ctx, url);
     if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }

@@ -41,6 +41,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS shipments (id TEXT PRIMARY KEY, route TEXT NOT NULL, status TEXT NOT NULL, ref TEXT, carrier TEXT, kg REAL, cost REAL, note TEXT, created INTEGER NOT NULL, sent_at INTEGER, arrived_at INTEGER, by TEXT)`,
   `CREATE TABLE IF NOT EXISTS shipment_orders (order_id TEXT PRIMARY KEY, shipment_id TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS shipment_orders_s ON shipment_orders (shipment_id)`,
+  `CREATE TABLE IF NOT EXISTS img_map (id TEXT PRIMARY KEY, paths TEXT NOT NULL)`,
 ];
 let ready = null;
 export function db(env) {
