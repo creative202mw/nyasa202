@@ -35,7 +35,12 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS team_notes_e ON team_notes(email, at)`,
   `CREATE TABLE IF NOT EXISTS product_stats (day TEXT NOT NULL, id TEXT NOT NULL, reg TEXT NOT NULL DEFAULT '', imp INTEGER DEFAULT 0, views INTEGER DEFAULT 0, adds INTEGER DEFAULT 0, saves INTEGER DEFAULT 0, tries INTEGER DEFAULT 0, PRIMARY KEY (day, id, reg))`,
   `CREATE TABLE IF NOT EXISTS order_costs (order_id TEXT PRIMARY KEY, try REAL NOT NULL, usd REAL NOT NULL, rate REAL NOT NULL, at INTEGER NOT NULL, by TEXT)`,
-  `CREATE TABLE IF NOT EXISTS search_stats (day TEXT NOT NULL, q TEXT NOT NULL, reg TEXT NOT NULL DEFAULT '', n INTEGER DEFAULT 0, zero INTEGER DEFAULT 0, PRIMARY KEY (day, q, reg))`
+  `CREATE TABLE IF NOT EXISTS search_stats (day TEXT NOT NULL, q TEXT NOT NULL, reg TEXT NOT NULL DEFAULT '', n INTEGER DEFAULT 0, zero INTEGER DEFAULT 0, PRIMARY KEY (day, q, reg))`,
+  `CREATE TABLE IF NOT EXISTS order_ratings (order_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, stars INTEGER NOT NULL, note TEXT, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS order_ratings_at ON order_ratings (at)`,
+  `CREATE TABLE IF NOT EXISTS shipments (id TEXT PRIMARY KEY, route TEXT NOT NULL, status TEXT NOT NULL, ref TEXT, carrier TEXT, kg REAL, cost REAL, note TEXT, created INTEGER NOT NULL, sent_at INTEGER, arrived_at INTEGER, by TEXT)`,
+  `CREATE TABLE IF NOT EXISTS shipment_orders (order_id TEXT PRIMARY KEY, shipment_id TEXT NOT NULL, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS shipment_orders_s ON shipment_orders (shipment_id)`,
 ];
 let ready = null;
 export function db(env) {

@@ -180,6 +180,26 @@ The site already sends strict security headers (Content-Security-Policy, HSTS, n
 
 A member card with their photo, orders on every device, saved items synced across devices, an inbox (order steps, quotes, store news), faster checkout, and a choice of store updates by email and/or WhatsApp with interests. First-time visitors get a short guided tour of the shop; first sign-in gets a welcome that offers updates (off unless they tick it). Signing in to pay skips the welcome so checkout isn't interrupted.
 
+## Store settings (Team Hub → Store settings)
+
+Owners and managers change these; staff can look. Every change is saved under "Changes" and posted to the team chat.
+
+- **Prices and delivery.** Air freight per kilo and margin for Malawi and Zimbabwe, door delivery fees, the Zimbabwe freight split, and bulk discounts. The preview shows what shoppers will pay before you save. Prices in the shop and at checkout recalculate by themselves. A change that moves prices more than 12% on average asks you to confirm, so a typo (90 instead of 9) never goes live.
+- **Item weights.** Freight is charged by the kilo, so if you weigh an item and it's heavier or lighter than the shop thinks, correct it here and its price follows.
+- **Shipment days.** Order-by day, departure day and days to collect for each country. The shop's countdown and arrival dates come from these.
+- **Announcement.** One line at the top of the shop (instead of "Free delivery…"), with an optional search when tapped and an end date. Supplier names are refused.
+- **Pause new orders.** For holidays or a missed flight. Shoppers can still browse and fill their bag; checkout shows your message and the server refuses new orders until you switch it off.
+
+## Shipments (Team Hub → Shipments)
+
+Tick paid orders and pack them into a shipment for Malawi or Zimbabwe. Add the tracking number, the weight on the scale and what the freight cost: the page compares it with what prices assume per kilo and warns you when freight is eating margin. "Packing list" prints a checklist. "Mark sent" moves every order to On the way and tells each customer; "Mark arrived" tells each one it's ready, with their collection code.
+
+## Collection codes and ratings
+
+When an order arrives, the customer gets a 4-digit collection code in their account and in the arrival message. In the order, type the code they show you and press "Check and mark collected". The hub never shows the code, so a parcel only goes to the person who ordered it. ("Hand over without a code" still works, and the Activity log records which was used.)
+
+After collecting, the order card asks for a 1–5 star rating. Ratings of 3 or less go to the team chat straight away and show on Today; Insights shows the average and the latest comments.
+
 ## Prices and delivery wording
 
 Every price on the store already includes delivery to the pickup point (and, in Zimbabwe, import duty). So the store says it plainly:

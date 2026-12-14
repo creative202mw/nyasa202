@@ -24,7 +24,9 @@ import * as INV from './inv.js';
 import * as HX from './hubx.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
-import { catalog, pickupName, openHubs } from './pricing.js';
+import { catalog, pickupName, openHubs, pricePreview } from './pricing.js';
+import * as ST from './store.js';
+import * as OPS from './ops.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -42,6 +44,7 @@ async function api(req, env, url) {
   // anonymous shopper signals for smart inventory (sent with sendBeacon as text)
   if (p === '/api/t' && m === 'POST') { if (!env.DB) return json({ ok: true }); return json(await INV.ingest(env, req, await req.text())); }
   if (p === '/api/fx' && m === 'GET') return json(publicFx(), 200, { 'cache-control': 'no-store' });
+  if (p === '/api/store' && m === 'GET') return json(ST.publicStore(), 200, { 'cache-control': 'no-store' });
   if (p === '/api/config' && m === 'GET') return json({ google: env.GOOGLE_CLIENT_ID || null, apple: env.APPLE_SERVICES_ID || null, turnstile: env.TURNSTILE_SITE_KEY || null, payments: paytrReady(env), mobile: pcReady(env), email: !!env.RESEND_API_KEY, catalog: catalog().v }, 200, { 'cache-control': 'public, max-age=60' });
 
   /* sign-in */
@@ -123,6 +126,7 @@ async function api(req, env, url) {
   /* gift bags */
   if (p === '/api/bags' && m === 'GET') return json({ bags: await shop.myBags(env, req) });
   if (p === '/api/bags' && m === 'POST') return json(await shop.createBag(env, req, await body(req)));
+  if ((mm = p.match(/^\/api\/me\/orders\/(NY-\d{5,8})\/rate$/)) && m === 'POST') { const c = await requireCustomer(env, req); if (!(await limit(env, 'rate:' + c.id, 30, 3600e3))) fail(429, 'slow_down'); return json(await OPS.rateOrder(env, c, mm[1], await body(req))); }
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})$/)) && m === 'PATCH') return json(await shop.updateBag(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})\/topup$/)) && m === 'POST') return json(await shop.topUpBag(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})\/orders\/(NY-\d{5,8})\/(approve|decline)$/)) && m === 'POST') return json(await shop.decideBagOrder(env, req, mm[1], mm[2], mm[3] === 'approve'));
@@ -195,9 +199,37 @@ async function api(req, env, url) {
     if ((mm = q.match(/^people\/([^/]{3,120})\/role$/)) && m === 'POST') return json(await T2.setRole(env, who, decodeURIComponent(mm[1]), (await body(req)).role));
     if ((mm = q.match(/^comments\/([A-Za-z0-9_-]{4,20})$/))) return json(m === 'GET' ? await T2.comments(env, mm[1]) : await T2.addComment(env, who, mm[1], (await body(req)).text));
     if ((mm = q.match(/^claim\/([A-Za-z0-9_-]{4,20})$/)) && m === 'POST') return json(await T2.claim(env, who, mm[1], (await body(req)).on !== false));
-    if (q === 'attention' && m === 'GET') return json(await T2.attention(env));
+    if (q === 'attention' && m === 'GET') {
+      const r = await T2.attention(env);
+      // low ratings from the last four days: a quick message can still win the customer back
+      for (const x of await all(env, 'SELECT order_id, stars, note, at FROM order_ratings WHERE stars <= 3 AND at > ? ORDER BY at DESC LIMIT 10', now() - 4 * 864e5).catch(() => [])) r.items.unshift({ level: 'high', ref: x.order_id, title: `${x.order_id} was rated ${x.stars} out of 5`, why: x.note ? `“${String(x.note).slice(0, 140)}”` : 'Message them today to put it right.', at: x.at, tab: 'orders' });
+      const P = ST.storeRow().pause; if (P && P.on) r.items.unshift({ level: 'mid', ref: 'store', title: 'New orders are paused', why: P.msg, at: now(), tab: 'store' });
+      return json(r);
+    }
     if (q === 'activity' && m === 'GET') return json(await T2.activity(env, url));
-    if (q === 'insights' && m === 'GET') return json(await T2.insights(env, url));
+    if (q === 'insights' && m === 'GET') { const r = await T2.insights(env, url), days = Math.min(365, Math.max(7, +url.searchParams.get('days') || 30)); r.ratings = await OPS.ratingSummary(env, now() - days * 864e5).catch(() => null); return json(r); }
+    /* store settings: delivery and price numbers, weights, announcement, shipment days, pause */
+    if (q === 'store' && m === 'GET') return json(await storeView(env));
+    if (q === 'store/preview' && m === 'POST') { const b = await body(req); const { row } = ST.validate(b); return json(pricePreview(row.set, row.kg)); }
+    if (q === 'store' && m === 'POST') {
+      await T2.requireRole(env, who, ['owner', 'manager']);
+      const b = await body(req), { row } = ST.validate(b), pv = (b.set || b.kg) ? pricePreview(row.set, row.kg) : null;
+      // a big jump in prices needs a second tap, so a typo (90 instead of 9) never reaches shoppers
+      const jump = pv ? Math.max(Math.abs(pv.avg.MW), Math.abs(pv.avg.ZW)) : 0;
+      if (jump > .12 && !b.confirm) return json({ needConfirm: true, preview: pv });
+      const r = await ST.saveStore(env, who, b);
+      if (r.changes.length) {
+        await log(env, who, 'store.set', null, { changes: r.changes });
+        const line = r.changes.slice(0, 6).map(([k, a, n]) => ['ann', 'pause'].includes(k) || k.startsWith('runs:') ? `${ST.labelOf(k)}: ${n}` : `${ST.labelOf(k)} ${a} → ${n}`).join('; ');
+        await teamAlert(env, `🛠 Store settings changed by ${who}: ${line}${r.changes.length > 6 ? ` and ${r.changes.length - 6} more` : ''}. Live in the shop now.`).catch(() => {});
+      }
+      return json(await storeView(env));
+    }
+    /* shipments */
+    if (q === 'shipments' && m === 'GET') return json(await OPS.shipments(env));
+    if (q === 'shipments' && m === 'POST') return json(await OPS.createShipment(env, who, await body(req)));
+    if ((mm = q.match(/^shipments\/(SH-\d{4,6})$/)) && m === 'POST') return json(await OPS.updateShipment(env, who, mm[1], await body(req)));
+    if ((mm = q.match(/^shipments\/(SH-\d{4,6})$/)) && m === 'DELETE') return json(await OPS.deleteShipment(env, who, mm[1]));
     if ((mm = q.match(/^customers\/(C[A-Za-z0-9_-]{8,16})$/)) && m === 'GET') return json(await T2.customerDetail(env, mm[1]));
     if (q === 'campaigns' && m === 'GET') return json(await T2.campaigns(env));
     if (q === 'campaigns' && m === 'POST') return json(await T2.saveCampaign(env, who, null, await body(req)));
@@ -210,6 +242,12 @@ async function api(req, env, url) {
   }
   fail(404, 'not_found');
 }
+async function storeView(env) {
+  await ST.loadStore(env, true);
+  const C = catalog(), items = Object.entries(C.products).filter(([, p]) => p.hub === 'TR' && p.base != null).map(([id, p]) => [id, p.n, p.kg, p.cat]);
+  const row = ST.storeRow();
+  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
+}
 async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].split('=')[1]; return one(env, 'SELECT c.* FROM sessions s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', await sha256hex(t)); }
 
 export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(env.SESSION_SECRET).length >= 24 && (env.RESEND_API_KEY || env.GOOGLE_CLIENT_ID));
@@ -217,7 +255,7 @@ export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(en
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); }
+    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }
       catch (e) {
@@ -227,7 +265,7 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {

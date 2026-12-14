@@ -961,7 +961,7 @@ function cartTotals(dir, c, opts = {}) {
   let sub = 0, full = 0, usd = 0, cost = 0, kg = 0, n = 0;
   for (const it of S.cart[dir]) { const p = byId(it.id); if (!p) continue; const l = lineAmt(p, it.qty, c); sub += l.amt; full += l.full; n += it.qty; kg += p.kg * it.qty; cost += unit(p).cost * it.qty; usd += l.usd; }
   sub = rnd(sub, c);
-  const freeAt = dir === 'tr' ? 65 : 60, fee = dir === 'tr' ? 1.6 : 6;
+  const freeAt = dir === 'tr' ? (S.set.mwDoorFree ?? 65) : 60, fee = dir === 'tr' ? (S.set.mwDoor ?? 1.6) : 6;
   let del = 0; if ((dir === 'mw' || opts.door) && usd < freeAt && n && !(dir === 'tr' && S.perkDoor)) del = cv(fee, c);
   return { sub, save: Math.max(0, rnd(full - sub, c)), del, total: rnd(sub + del, c), usd, cost, kg, n, freeAt: cv(freeAt, c), toFree: Math.max(0, rnd(cv(freeAt, c) - sub, c)), fee: cv(fee, c) };
 }
@@ -5761,7 +5761,7 @@ if (LIVE && window.NY_API) {
     },
     get: p => API.req('GET', p), post: (p, d) => API.req('POST', p, d || {}), patch: (p, d) => API.req('PATCH', p, d || {}), del: p => API.req('DELETE', p)
   };
-  const ERR = { signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Message us on WhatsApp and we’ll send you how to pay', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', quote_not_ready: 'This quote isn’t ready to answer yet', request_not_found: 'We couldn’t find that request', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
+  const ERR = { orders_paused: 'New orders are paused for now. Your bag is saved', not_collected: 'You can rate it once you’ve collected it', signin_required: 'Please sign in first', slow_down: 'Too many tries. Wait a few minutes and try again', wrong_code: 'That code isn’t right', code_expired: 'That code has expired. Ask for a new one', too_many_tries: 'Too many tries. Ask for a new code', wait_a_moment: 'Wait a moment before asking for another code', turnstile_failed: 'Please complete the quick check', turnstile_required: 'Please complete the quick check', item_unavailable: 'Something in your bag is no longer available. Remove it and try again', pick_a_size: 'Pick a size for every item', accept_terms: 'Tick the box to accept the order terms', payments_not_ready: 'Message us on WhatsApp and we’ll send you how to pay', bag_not_active: 'This gift bag isn’t active yet', bad_email: 'Check the email address', bad_phone: 'Check the phone number', bad_pickup: 'Choose a pickup point', missing_name: 'Add your name', missing_phone: 'Add your phone number', bad_amount: 'Choose an amount between the limits', google_not_configured: 'Google sign-in isn’t switched on yet. Use an email code', mail_failed: 'We couldn’t send the email. Try again in a minute', cannot_return: 'This order can’t be returned online. Message us', quote_not_ready: 'This quote isn’t ready to answer yet', request_not_found: 'We couldn’t find that request', nothing_to_pay: 'Nothing left to pay on this order', bag_other_region: 'This bag is for another country', server_error: 'Something went wrong on our side. Try again', account_deleted: 'This account was deleted. Use another email', bad_origin: 'Please reload the page and try again', cannot_cancel: 'This order can’t be cancelled any more. Message us', pick_items: 'Pick at least one item', bag_stopped: 'This bag is stopped', order_not_found: 'We couldn’t find that order' };
   const say = e => toast(esc(ERR[e && e.code] || 'Something went wrong. Try again'), 'info');
   let CFG = { google: null, turnstile: null, payments: false };
   const signedIn = () => !!(S.me && S.me.srv);
@@ -6634,6 +6634,95 @@ renderCart = function () {
     if (!r.parentNode.querySelector('.sumrow.fd')) r.insertAdjacentHTML('afterend', `<div class="sumrow fd"><span>Delivery to your pickup point</span><span class="fd-free">Free</span></div>`);
   });
 };
+
+
+// /boot.js gives window.NY_STORE: the team's delivery and price numbers, corrected item weights, the weekly shipment
+// days, an announcement and a pause switch (Team Hub → Store settings). Prices here are what checkout charges, because
+// the server prices from the same numbers. Nothing here names a supplier or shows a rate.
+const ST_KEYS = ['frTr', 'mkTr', 'mwDoor', 'mwDoorFree', 'frZw', 'mkZw', 'zwShow', 'zwBake', 'zwMinDel', 'zwDoor', 'zwDoorFree', 'zwBus', 't1q', 't1p', 't2q', 't2p'];
+if (DEF.mwDoor == null) DEF.mwDoor = 1.6;
+if (DEF.mwDoorFree == null) DEF.mwDoorFree = 65;
+const ST0 = { set: Object.fromEntries(ST_KEYS.map(k => [k, DEF[k]])), kg: {}, runs: { MW: { ...HUBS.TR, arr: [...HUBS.TR.arr] }, ZW: REG.ZW && REG.ZW.runs && REG.ZW.runs.TR ? { ...REG.ZW.runs.TR, arr: [...REG.ZW.runs.TR.arr] } : null } };
+let STV = -1;
+function storeApply(X) {
+  if (!X || typeof X !== 'object') return false;
+  window.NY_STORE = X;
+  const set = X.set || {};
+  ST_KEYS.forEach(k => { const v = set[k] != null && isFinite(+set[k]) ? +set[k] : ST0.set[k]; DEF[k] = v; S.set[k] = v; });
+  // corrected weights (freight is charged by the kilo)
+  const kg = X.kg || {};
+  Object.keys({ ...ST0.kg, ...kg }).forEach(id => { const p = byId(id); if (!p) return; if (ST0.kg[id] == null) ST0.kg[id] = p.kg; p.kg = kg[id] > 0 ? +kg[id] : ST0.kg[id]; });
+  // the weekly shipment: order by (weekday, 18:00), departs (weekday), ready to collect min–max days later
+  const run = (r, base) => r ? { cut: r.cut, lag: ((r.dep - r.cut + 7) % 7) || 7, arr: [r.min, r.max] } : { cut: base.cut, lag: base.lag, arr: [...base.arr] };
+  const R = X.runs || {};
+  Object.assign(HUBS.TR, run(R.MW, ST0.runs.MW));
+  if (ST0.runs.ZW) Object.assign(REG.ZW.runs.TR, run(R.ZW, ST0.runs.ZW));
+  const changed = STV !== -1 && STV !== X.v; STV = X.v;
+  return changed;
+}
+const stPaused = () => { const p = (window.NY_STORE || {}).pause; return p && (p.reg === 'all' || p.reg === S.region) ? p : null; };
+const stAnn = () => { const a = (window.NY_STORE || {}).ann; return a && (a.reg === 'all' || a.reg === S.region) ? a : null; };
+async function storeRefresh() {
+  try { const r = await fetch('/api/store', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok && storeApply(await r.json())) { renderHeader(); rerender(); if ($('#cart') && $('#cart').classList.contains('open')) renderCart(); } } catch (e) {}
+}
+if (typeof LIVE !== 'undefined' && LIVE) {
+  storeApply(window.NY_STORE || {});
+  setInterval(() => { if (!document.hidden) storeRefresh(); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) storeRefresh(); });
+}
+
+// the strip under the header: a pause note first, then the team's announcement, else the free-delivery line
+const _hdrST = renderHeader;
+renderHeader = function () {
+  _hdrST.apply(this, arguments);
+  const bar = document.getElementById('fdstrip'); if (!bar) return;
+  const p = stPaused(), a = !p && stAnn();
+  bar.classList.toggle('st-pause', !!p); bar.classList.toggle('st-ann', !!a);
+  if (!p && !a) { delete bar.dataset.a; delete bar.dataset.q; bar.removeAttribute('tabindex'); return; }
+  const html = p ? `${I('clock')}<span><b>New orders are paused.</b> ${esc(p.msg)}</span>` : `${I('sparkle')}<span><b>${esc(a.text)}</b>${a.q ? '<span class="st-go">Shop now</span>' : ''}</span>`;
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+  if (a && a.q) { bar.dataset.a = 'annq'; bar.dataset.q = a.q; bar.tabIndex = 0; bar.setAttribute('role', 'button'); } else { delete bar.dataset.a; bar.removeAttribute('tabindex'); bar.setAttribute('role', 'note'); }
+};
+H.annq = el => { const q = el.dataset.q || ''; if (q) doSearch(q); };
+
+// paused: the bag says so and checkout doesn't open (the server refuses new orders too)
+const _cartST = renderCart;
+renderCart = function () {
+  _cartST.apply(this, arguments);
+  const p = stPaused(), b = document.querySelector('#cart [data-a="checkout"]'); if (!p || !b) return;
+  b.disabled = true; b.innerHTML = `${I('clock')}Orders are paused`;
+  if (!document.querySelector('#cart .st-pnote')) b.insertAdjacentHTML('beforebegin', `<div class="note st-pnote">${I('info')}<span>${esc(p.msg)}${/bag/i.test(p.msg) ? "" : " Your bag is saved."}</span></div>`);
+};
+const _coST = startCheckout;
+startCheckout = function () { const p = stPaused(); if (p) { toast(esc(p.msg || 'New orders are paused for now'), 'clock'); return; } return _coST.apply(this, arguments); };
+
+/* ---------- order cards: the collection code, then a rating once collected ---------- */
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
+const _ocST = ocard;
+ocard = function (o, ex) {
+  const h = _ocST(o, ex), s = o && o.srv; if (!s) return h;
+  let add = '';
+  if (s.status === 'ready' && s.code) add += `<div class="pick-code"><span class="pc-ic">${I('shield')}</span><span class="pc-t"><b>Your collection code</b><small>Show it when you collect. Only you can see it.</small></span><span class="pc-n num" aria-label="Code ${esc(s.code.split('').join(' '))}">${esc(s.code)}</span></div>`;
+  if (s.status === 'collected') {
+    if (s.rating) add += `<div class="rate done"><span class="stars on" aria-label="You rated it ${s.rating.stars} out of 5">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= s.rating.stars ? 'f' : ''}">${STAR}</i>`).join('')}</span><small>Thanks for rating this order</small></div>`;
+    else add += `<div class="rate" data-no="${esc(s.no)}"><b>How was this order?</b><span class="stars" role="radiogroup" aria-label="Rate this order">${[1, 2, 3, 4, 5].map(k => `<button type="button" role="radio" aria-checked="false" aria-label="${k} star${k > 1 ? 's' : ''}" data-a="ostar" data-v="${k}" data-no="${esc(s.no)}">${STAR}</button>`).join('')}</span><div class="rate-more" hidden><textarea maxlength="600" rows="2" placeholder="Anything we should know? (optional)"></textarea><button class="btn pri sm press" data-a="orate" data-no="${esc(s.no)}">Send</button></div></div>`;
+  }
+  if (!add) return h;
+  const i = h.lastIndexOf('<div class="co-foot">'); return i < 0 ? h + add : h.slice(0, i) + add + h.slice(i);
+};
+H.ostar = el => {
+  const box = el.closest('.rate'); if (!box) return; const v = +el.dataset.v; box.dataset.v = v;
+  box.querySelectorAll('[data-a="ostar"]').forEach(b => { const k = +b.dataset.v; b.classList.toggle('f', k <= v); b.setAttribute('aria-checked', k === v ? 'true' : 'false'); });
+  const m = box.querySelector('.rate-more'); if (m && m.hidden) { m.hidden = false; const t = m.querySelector('textarea'); if (t) t.placeholder = v <= 3 ? 'What went wrong? We’ll put it right.' : 'Anything we should know? (optional)'; }
+  buzz('light');
+};
+H.orate = async el => {
+  const box = el.closest('.rate'), v = +(box && box.dataset.v); if (!(v >= 1)) return;
+  const note = ((box.querySelector('textarea') || {}).value || '').trim(); el.disabled = true;
+  try { await NYM.API.post(`/me/orders/${el.dataset.no}/rate`, { stars: v, note }); await NYM.loadOrders(); rerender(); toast(v <= 3 ? 'Thank you. We’ll be in touch to put it right' : 'Thank you for rating your order', 'check'); buzz('success'); }
+  catch (e) { el.disabled = false; toast('That didn’t send. Try again', 'info'); }
+};
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'fdstrip' && e.target.dataset.a === 'annq') H.annq(e.target); });
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

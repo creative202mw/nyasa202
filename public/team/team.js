@@ -15,9 +15,9 @@
   const NEXT = { paid: ['bought', 'Mark bought'], bought: ['checked', 'Mark checked and photographed'], checked: ['on_the_way', 'Mark on the way'], on_the_way: ['ready', 'Mark arrived in the city'], ready: ['collected', 'Mark collected or delivered'] };
   const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'Paused for now. Orders get payment details on WhatsApp'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Cards in GBP/EUR/USD', 'Only matters once card payments are back'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytr', 'paytrFx'];
-  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['requests', 'Requests', 'sparkle', 'r'], ['customers', 'Customers', 'user', 'c']]],
+  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['customers', 'Customers', 'user', 'c']]],
     ['Grow', [['insights', 'Insights', 'trend', 'i'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
-    ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['team', 'Team & setup', 'gear', 's']]]];
+    ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['store', 'Store settings', 'truck', 'l'], ['team', 'Team & setup', 'gear', 's']]]];
   const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
   const TAB = Object.fromEntries(TABS.map(t => [t[0], t]));
   const tz = { timeZone: 'Europe/Istanbul' };
@@ -635,7 +635,7 @@
   let PAL = [], palSel = 0, palT;
   const CMDS = () => [...TABS.map(t => ({ g: 'Go to', ic: t[2], t: t[1], k: 'g ' + t[3], run: () => go(t[0]) })),
     { g: 'Do', ic: 'swap', t: 'Set the kwacha rate', run: () => go('rates') }, { g: 'Do', ic: 'refresh', t: 'Check the best lira rate now', run: () => go('rates').then(() => liraPost(null, null, 'fx/lira/check')) }, { g: 'Do', ic: 'mega', t: 'Write a store update', run: () => go('updates') }, { g: 'Do', ic: 'tag', t: 'What to keep, swap or bring in', run: () => go('products') }, { g: 'Do', ic: 'bell', t: 'Send a test alert', run: () => act(() => api('POST', 'test-alert'), 'Test alert sent') },
-    { g: 'Do', ic: 'user', t: 'Edit my profile', run: openProfile }, { g: 'Do', ic: 'moon', t: 'Switch light / dark', run: toggleTheme }, { g: 'Do', ic: 'box', t: 'Orders waiting for payment', run: () => { S.filter = 'awaiting_payment'; S.q = ''; go('orders', { force: true }); } }];
+    { g: 'Do', ic: 'truck', t: 'Change delivery costs or margins', run: () => go('store') }, { g: 'Do', ic: 'clock', t: 'Pause new orders', run: () => go('store') }, { g: 'Do', ic: 'mega', t: 'Put up an announcement', run: () => go('store') }, { g: 'Do', ic: 'plane', t: 'Pack a shipment', run: () => go('ship') }, { g: 'Do', ic: 'user', t: 'Edit my profile', run: openProfile }, { g: 'Do', ic: 'moon', t: 'Switch light / dark', run: toggleTheme }, { g: 'Do', ic: 'box', t: 'Orders waiting for payment', run: () => { S.filter = 'awaiting_payment'; S.q = ''; go('orders', { force: true }); } }];
   function openPal() { $('#pal').hidden = false; const q = $('#palq'); q.value = ''; drawPal(''); setTimeout(() => q.focus(), 10); }
   function closePal() { $('#pal').hidden = true; $('#palq').blur(); main.focus({ preventScroll: true }); }
   function drawPal(q, extra = []) {
@@ -777,6 +777,256 @@
   addEventListener('scroll', () => { const t = $('#top'); if (t) t.classList.toggle('scrolled', scrollY > 6); }, { passive: true });
   addEventListener('resize', () => movePill(true));
   setInterval(() => { if (document.hidden) return; people(); if (!S.open && ['today', 'orders'].includes(S.tab) && !document.querySelector('input:focus, textarea:focus')) go(S.tab, { force: true }); }, 60000);
+
+  /* ===================== v19: store settings, shipments, collection codes, ratings ===================== */
+  Object.assign(ERRS, {
+    wrong_code: 'That code doesn’t match. Check you have the right order and ask again',
+    not_ready: 'Mark the order arrived first', shipment_sent: 'This shipment has left, so it can’t change',
+    wrong_route: 'That order goes to another country', not_packable: 'Only paid orders that haven’t left can be packed',
+    no_supplier_names: 'Shoppers never see where items come from, so leave out supplier names',
+    not_allowed: 'Only the owner or a manager can change this', bad_weight: 'Type the weight in kilos, e.g. 12.5', no_orders: 'Add an order first'
+  });
+  const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const ROUTE = { MW: 'Malawi', ZW: 'Zimbabwe' };
+  const canEdit = () => S.me && ['owner', 'manager'].includes(S.me.role);
+  const mk = v => 'MK ' + num(v);
+  const usd2 = v => '$' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(d) + '%';
+  const dshort = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  // the next order-by moment and the collection window, the way the shop works it out
+  function nextRun(r) {
+    const now = new Date(), d = new Date(now); d.setHours(18, 0, 0, 0); d.setDate(d.getDate() + ((r.cut - d.getDay() + 7) % 7)); if (d <= now) d.setDate(d.getDate() + 7);
+    const lag = ((r.dep - r.cut + 7) % 7) || 7, dep = new Date(d); dep.setDate(dep.getDate() + lag);
+    const a = new Date(dep), b = new Date(dep); a.setDate(a.getDate() + r.min); b.setDate(b.getDate() + r.max);
+    return { cut: d, dep, a, b };
+  }
+
+  /* ---------- Store settings ---------- */
+  S.stg = 'mw';
+  function stDraft(d) {
+    const R = d.row, set = {}, runs = {};
+    Object.keys(d.pk).forEach(k => { set[k] = String(R.set[k] != null ? R.set[k] : d.defaults[k]); });
+    ['MW', 'ZW'].forEach(k => { runs[k] = { ...(R.runs[k] || d.runs[k]) }; });
+    const ann = R.ann || {}, pz = R.pause || {};
+    return { set, kg: {}, runs, ann: { on: !!ann.on, text: ann.text || '', q: ann.q || '', reg: ann.reg || 'all', until: ann.until ? new Date(ann.until).toISOString().slice(0, 10) : '' }, pause: { on: !!pz.on, msg: pz.msg || '', reg: pz.reg || 'all' }, confirm: null };
+  }
+  function stDirty(d, D = S.sd) {
+    if (!D) return { set: {}, kg: {}, runs: {}, ann: false, pause: false, n: 0 };
+    const R = d.row, set = {}, kg = {}, runs = {};
+    Object.keys(d.pk).forEach(k => { const cur = R.set[k] != null ? R.set[k] : d.defaults[k], v = +String(D.set[k]).replace(',', '.'); if (String(D.set[k]).trim() !== '' && isFinite(v) && v !== cur) set[k] = v; });
+    Object.entries(D.kg).forEach(([id, v]) => { const it = d.items.find(x => x[0] === id); if (!it) return; const cur = R.kg[id] || it[2], n = +String(v).replace(',', '.'); if (String(v).trim() !== '' && isFinite(n) && n !== cur) kg[id] = n; });
+    ['MW', 'ZW'].forEach(k => { const c = R.runs[k] || d.runs[k], v = D.runs[k]; if (['cut', 'dep', 'min', 'max'].some(f => +v[f] !== +c[f])) runs[k] = { cut: +v.cut, dep: +v.dep, min: +v.min, max: +v.max }; });
+    const a0 = R.ann || {}, A = D.ann, ann = !!A.on !== !!a0.on || A.text !== (a0.text || '') || A.q !== (a0.q || '') || A.reg !== (a0.reg || 'all') || A.until !== (a0.until ? new Date(a0.until).toISOString().slice(0, 10) : '');
+    const p0 = R.pause || {}, P = D.pause, pause = !!P.on !== !!p0.on || P.msg !== (p0.msg || '') || P.reg !== (p0.reg || 'all');
+    return { set, kg, runs, ann, pause, n: Object.keys(set).length + Object.keys(kg).length + Object.keys(runs).length + (ann ? 1 : 0) + (pause ? 1 : 0) };
+  }
+  function stField(d, k) {
+    const [, label, unit, min, max, def, help] = d.pk[k], v = S.sd.set[k], cur = d.row.set[k] != null ? d.row.set[k] : def, ch = +String(v).replace(',', '.') !== cur, std = +String(v).replace(',', '.') === def;
+    return `<div class="stf ${ch ? 'ch' : ''}" data-k="${k}"><label for="st-${k}"><b>${esc(label)}</b>${help ? `<small>${esc(help)}</small>` : ''}</label>
+      <div class="stin"><input id="st-${k}" class="in num" inputmode="decimal" data-st="${k}" value="${esc(v)}" ${canEdit() ? '' : 'disabled'} aria-describedby="sth-${k}"><span class="u">${esc(unit)}</span></div>
+      <small class="sth" id="sth-${k}">${std ? 'Standard' : `Standard ${esc(def)} <button class="linkbtn" data-act="stdef" data-v="${k}">Use it</button>`}</small></div>`;
+  }
+  function stPreview(d, p) {
+    if (!p) return '<div class="sk" style="height:220px"></div>';
+    const g = S.stg === 'zw' ? 'ZW' : 'MW', avg = p.avg[g], rows = p.rows.filter(r => r[g]), cur = g === 'MW' ? mk : usd2;
+    const head = Math.abs(avg) < .0005 ? `<span class="tag">No change</span>` : `<span class="delta">${pct(avg)}</span><span class="muted small">average on ${num(p.n[g])} items · ${num(avg > 0 ? p.up[g] : p.down[g])} ${avg > 0 ? 'go up' : 'go down'}</span>`;
+    return `<div class="stpv-h"><b>What shoppers pay</b><span class="line" style="gap:8px">${head}</span></div>
+      <div class="stpv-l">${rows.map(r => { const [a, b] = r[g], ch = Math.abs(b - a) > .001; return `<div class="stpv-r"><span class="nm">${esc(r.name)}<small>${num(r.kg, 2)} kg${r.kg !== r.kgWas ? ` <span class="tag">was ${num(r.kgWas, 2)}</span>` : ''}</small></span><span class="pr">${ch ? `<s>${cur(a)}</s>` : ''}<b>${cur(b)}</b></span></div>`; }).join('')}</div>
+      ${g === 'ZW' ? `<p class="muted small" style="margin:10px 0 0">Delivery at checkout: ${p.zwDel.map(([k, v]) => `${k} kg ${usd2(v)}`).join(' · ')}</p>` : `<p class="muted small" style="margin:10px 0 0">Pickup points: free. Door delivery: ${mk(p.mwDoor[0][1])}, free from ${mk(p.mwDoor[1][1])}.</p>`}`;
+  }
+  function stKgList(d) {
+    const q = (S.kgq || '').toLowerCase().trim(), ch = Object.keys(S.sd.kg).concat(Object.keys(d.row.kg)).filter((x, i, a) => a.indexOf(x) === i);
+    const hits = q.length > 1 ? d.items.filter(x => x[1].toLowerCase().includes(q)).slice(0, 6) : [];
+    const list = [...new Set([...hits.map(x => x[0]), ...ch])].map(id => d.items.find(x => x[0] === id)).filter(Boolean);
+    if (!list.length) return `<p class="muted small" style="margin:8px 0 0">${q.length > 1 ? 'No item matches.' : 'Weigh an item and it isn’t what the shop thinks? Find it here. Its price and freight follow the new weight.'}</p>`;
+    return list.map(([id, n, kg0]) => { const v = S.sd.kg[id] != null ? S.sd.kg[id] : String(d.row.kg[id] || kg0); return `<div class="stkg"><span>${thumbs([id], 1)}<b>${esc(n)}</b></span><span class="stin sm"><input class="in num" inputmode="decimal" data-kg="${esc(id)}" value="${esc(v)}" aria-label="Weight of ${esc(n)} in kg" ${canEdit() ? '' : 'disabled'}><span class="u">kg</span></span>${+v !== kg0 ? `<button class="linkbtn" data-act="kgdef" data-v="${esc(id)}">Back to ${num(kg0, 2)}</button>` : '<span></span>'}</div>`; }).join('');
+  }
+  const segBtns = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}" ${canEdit() || act === 'stg' ? '' : 'disabled'}>${esc(l)}</button>`).join('')}</div>`;
+  function stStrip(kind) {
+    const D = S.sd; if (kind === 'pause') return `<div class="stpre pause">${I('clock')}<span><b>New orders are paused.</b> ${esc(D.pause.msg || 'Your message shows here.')}</span></div>`;
+    return `<div class="stpre">${I('sparkle')}<span><b>${esc(D.ann.text || 'Your announcement shows here')}</b>${D.ann.q ? '<u>Shop now</u>' : ''}</span></div>`;
+  }
+  VIEWS.store = {
+    sk: 'cards',
+    load: async () => api('GET', 'store'),
+    render: d => {
+      if (!S.sd || S.sd.v !== d.row.v) { S.sd = stDraft(d); S.sd.v = d.row.v; S.stp = d.preview; }
+      const D = S.sd, g = S.stg, keys = Object.keys(d.pk).filter(k => d.pk[k][0] === g), last = d.row.hist[0];
+      const runCard = k => { const r = D.runs[k], n = nextRun(r), sel = f => `<select class="in" data-run="${k}:${f}" ${canEdit() ? '' : 'disabled'}>${WD.map((w, i) => `<option value="${i}" ${+r[f] === i ? 'selected' : ''}>${w}</option>`).join('')}</select>`;
+        return `<div class="strun"><h3>${ROUTE[k]}</h3><div class="strun-g"><label>Order by<span class="line">${sel('cut')}<span class="muted small">18:00</span></span></label><label>Leaves<span>${sel('dep')}</span></label><label>Ready to collect<span class="line"><input class="in num" inputmode="numeric" data-run="${k}:min" value="${esc(r.min)}" aria-label="From days" ${canEdit() ? '' : 'disabled'}><span class="muted">to</span><input class="in num" inputmode="numeric" data-run="${k}:max" value="${esc(r.max)}" aria-label="To days" ${canEdit() ? '' : 'disabled'}><span class="muted small">days after it leaves</span></span></label></div>
+          <p class="muted small strun-n" data-runn="${k}">Next: order by <b>${dshort(n.cut)}</b>, leaves ${dshort(n.dep)}, ready ${dshort(n.a)} to ${dshort(n.b)}.</p></div>`; };
+      return `<div class="ph"><div><span class="eyebrow">Run the store</span><h1>Store settings</h1><p class="sub">Delivery costs, prices, shipment days and what shoppers see. Changes reach the shop within a minute, and checkout charges the same.</p></div>${last ? `<span class="muted small">Last change by ${esc(nameOf(last.by))}, ${ago(last.at)}</span>` : ''}</div>
+      ${canEdit() ? '' : `<div class="note" style="margin-bottom:14px">${I('lock')}<span>You can look, but only the owner or a manager can change these.</span></div>`}
+      ${D.pause.on && d.row.pause && d.row.pause.on ? `<div class="stwarn">${I('clock')}<span><b>New orders are paused${d.row.pause.reg !== 'all' ? ' in ' + ROUTE[d.row.pause.reg] : ''}.</b> Shoppers see: “${esc(d.row.pause.msg)}”</span><button class="btn sm" data-act="stunpause">Open orders again</button></div>` : ''}
+      <section class="card stcard"><div class="stcard-h"><h2>${I('truck')}Prices and delivery</h2>${segBtns('stg', g, [['mw', 'Malawi'], ['zw', 'Zimbabwe'], ['bulk', 'Bulk prices']])}</div>
+        <div class="stgrid"><div class="stfields">${keys.map(k => stField(d, k)).join('')}
+          ${g === 'mw' ? `<p class="muted small" style="margin:4px 0 0">Every Malawi price already includes delivery to the pickup point, so the shop says “Free delivery”. Raise the freight and prices rise with it.</p>` : g === 'zw' ? `<p class="muted small" style="margin:4px 0 0">In Zimbabwe, freight is split: part inside prices, part charged by weight at checkout, the rest from margin.</p>` : `<p class="muted small" style="margin:4px 0 0">Buying many of one item gets these discounts automatically, never below cost.</p>`}</div>
+          <div class="stpv" id="stpv" aria-live="polite">${stPreview(d, S.stp)}</div></div>
+        <div class="stkgs"><h3>${I('box')}Item weights</h3><input class="in" id="kgq" placeholder="Find an item to correct its weight" value="${esc(S.kgq || '')}" autocomplete="off"><div id="kgl">${stKgList(d)}</div></div></section>
+      <section class="card stcard"><div class="stcard-h"><h2>${I('plane')}Shipment days</h2><span class="muted small">The shop’s countdown and arrival dates come from these</span></div><div class="cols even">${runCard('MW')}${runCard('ZW')}</div></section>
+      <div class="cols even">
+        <section class="card stcard"><div class="stcard-h"><h2>${I('mega')}Announcement</h2><button class="tgl" role="switch" aria-checked="${D.ann.on}" aria-label="Show the announcement" data-act="anntog" ${canEdit() ? '' : 'disabled'}><i></i></button></div>
+          <p class="muted small" style="margin:-4px 0 12px">Replaces the free-delivery line at the top of the shop while it’s on.</p>
+          <div class="fld"><label for="ann-t">Text <span class="muted" id="ann-n">${D.ann.text.length}/90</span></label><input id="ann-t" class="in" maxlength="90" data-ann="text" value="${esc(D.ann.text)}" placeholder="New winter coats are in" ${canEdit() ? '' : 'disabled'}></div>
+          <div class="fld"><label for="ann-q">When tapped, search for <span class="muted">(optional)</span></label><input id="ann-q" class="in" maxlength="40" data-ann="q" value="${esc(D.ann.q)}" placeholder="coat" ${canEdit() ? '' : 'disabled'}></div>
+          <div class="line" style="justify-content:space-between;margin-bottom:12px">${segBtns('annreg', D.ann.reg, [['all', 'Everyone'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']])}<label class="line small">Ends <input type="date" class="in" style="width:auto" data-ann="until" value="${esc(D.ann.until)}" ${canEdit() ? '' : 'disabled'}></label></div>
+          <div id="annpre">${stStrip('ann')}</div></section>
+        <section class="card stcard"><div class="stcard-h"><h2>${I('clock')}Pause new orders</h2><button class="tgl warn" role="switch" aria-checked="${D.pause.on}" aria-label="Pause new orders" data-act="pausetog" ${canEdit() ? '' : 'disabled'}><i></i></button></div>
+          <p class="muted small" style="margin:-4px 0 12px">For holidays or a missed flight. Shoppers can still browse and fill their bag; checkout shows your message. Orders already placed carry on.</p>
+          <div class="fld"><label for="pz-m">Message</label><input id="pz-m" class="in" maxlength="160" data-pz="msg" value="${esc(D.pause.msg)}" placeholder="We’re back on 5 January. Your bag is saved." ${canEdit() ? '' : 'disabled'}></div>
+          <div style="margin-bottom:12px">${segBtns('pzreg', D.pause.reg, [['all', 'Everywhere'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']])}</div>
+          <div id="pzpre">${stStrip('pause')}</div></section>
+      </div>
+      ${d.row.hist.length ? `<section class="card"><h2>${I('clock')}Changes</h2><div class="sthist">${d.row.hist.map(h => `<div><span>${av(h.by, 'sm')}</span><span><b>${esc(nameOf(h.by))}</b> <time class="muted small">${dt(h.at)}</time><br><small>${h.changes.map(([k, l, a, n]) => k === 'ann' || k === 'pause' || k.startsWith('runs:') ? `${esc(l)}: ${esc(n)}` : `${esc(l)} ${esc(a)} → <b>${esc(n)}</b>`).join(' · ')}</small></span></div>`).join('')}</div></section>` : ''}
+      <div class="stbar" id="stbar" hidden></div>`;
+    },
+    after: d => stBar(d)
+  };
+  function stBar(d = S.cache.store) {
+    const b = $('#stbar'); if (!b || !d) return; const x = stDirty(d), C = S.sd.confirm;
+    b.hidden = !x.n && !C;
+    b.innerHTML = C ? `<span>${I('alert')}<span><b>Prices would ${C.avg > 0 ? 'rise' : 'fall'} ${pct(Math.abs(C.avg) * (C.avg < 0 ? -1 : 1)).replace(/^[+−]/, '')} on average.</b> Sure? Check the preview first.</span></span><span class="line"><button class="btn sm" data-act="stno">Go back</button><button class="btn sm go" data-act="stsave" data-v="1">Yes, save</button></span>`
+      : `<span><b>${x.n} unsaved change${x.n === 1 ? '' : 's'}</b></span><span class="line"><button class="btn sm" data-act="stdiscard">Discard</button><button class="btn sm go" data-act="stsave">${I('check')}Save and go live</button></span>`;
+    document.querySelectorAll('.stf').forEach(f => { const k = f.dataset.k, cur = d.row.set[k] != null ? d.row.set[k] : d.defaults[k]; f.classList.toggle('ch', +String(S.sd.set[k]).replace(',', '.') !== cur); });
+  }
+  let pvT = 0, pvSeq = 0;
+  function stPreviewSoon() {
+    clearTimeout(pvT); pvT = setTimeout(async () => {
+      const d = S.cache.store; if (!d) return; const x = stDirty(d), my = ++pvSeq;
+      try { const p = await api('POST', 'store/preview', { set: { ...d.row.set, ...x.set }, kg: { ...d.row.kg, ...x.kg } }); if (my !== pvSeq) return; S.stp = p; const el = $('#stpv'); if (el) el.innerHTML = stPreview(d, p); }
+      catch (e) { const el = $('#stpv'); if (el && e.detail) el.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-bottom:8px">${I('alert')}<span>${esc(e.detail)}</span></div>`); }
+    }, 280);
+  }
+  async function stSave(confirm) {
+    const d = S.cache.store, x = stDirty(d), D = S.sd, body = {};
+    if (Object.keys(x.set).length) body.set = x.set;
+    if (Object.keys(x.kg).length) body.kg = x.kg;
+    if (Object.keys(x.runs).length) body.runs = x.runs;
+    if (x.ann) body.ann = { on: D.ann.on, text: D.ann.text, q: D.ann.q, reg: D.ann.reg, until: D.ann.until ? Date.parse(D.ann.until + 'T23:59:00') : null };
+    if (x.pause) body.pause = { ...D.pause };
+    if (confirm) body.confirm = true;
+    const r = await act(() => api('POST', 'store', body));
+    if (!r) return;
+    if (r.needConfirm) { D.confirm = { avg: Math.abs(r.preview.avg.MW) >= Math.abs(r.preview.avg.ZW) ? r.preview.avg.MW : r.preview.avg.ZW }; S.stp = r.preview; const el = $('#stpv'); if (el) el.innerHTML = stPreview(d, r.preview); stBar(d); return; }
+    S.sd = null; S.cache.store = r; S.cacheAt.store = Date.now(); paint(VIEWS.store.render(r), false); stBar(r); toast('Saved. The shop has it now');
+  }
+
+  /* ---------- Shipments ---------- */
+  S.shSel = new Set();
+  const SHST = { packing: ['Packing', 'paid'], sent: ['On the way', 'on_the_way'], arrived: ['Arrived', 'ready'] };
+  function shCard(s, d) {
+    const st = SHST[s.status] || [s.status, ''], packing = s.status === 'packing', ed = s.status !== 'arrived';
+    const paid = s.cost != null ? `You paid <b>${usd2(s.cost)}</b>${s.kg ? ` for ${num(s.kg, 1)} kg, <b>${usd2(s.perKg)}</b> a kilo` : ''}.` : 'Add what the freight cost to see if prices cover it.';
+    const over = s.perKg && s.perKg > s.rate * 1.03;
+    return `<section class="card shcard ${s.status}" id="sh-${esc(s.id)}"><div class="shcard-h"><span><span class="mono">${esc(s.id)}</span> ${pill(st[1], st[0])} <span class="tag">${I('plane')}${esc(s.routeName)}</span></span><span class="muted small">${s.orders.length} order${s.orders.length === 1 ? '' : 's'} · about ${num(s.estKg, 1)} kg · ${s.sent_at ? 'left ' + dt(s.sent_at) : 'started ' + dt(s.created)}${s.arrived_at ? ' · arrived ' + dt(s.arrived_at) : ''}</span></div>
+      ${ed ? `<div class="shf"><label>Tracking number<input class="in" data-shf="ref" data-id="${esc(s.id)}" value="${esc(s.ref)}" placeholder="Air waybill or parcel number"></label><label>Carrier<input class="in" data-shf="carrier" data-id="${esc(s.id)}" value="${esc(s.carrier)}" placeholder="Who flies it"></label><label>Weight on the scale<span class="stin"><input class="in num" inputmode="decimal" data-shf="kg" data-id="${esc(s.id)}" value="${s.kg == null ? '' : esc(s.kg)}"><span class="u">kg</span></span></label><label>Freight paid<span class="stin"><input class="in num" inputmode="decimal" data-shf="cost" data-id="${esc(s.id)}" value="${s.cost == null ? '' : esc(s.cost)}"><span class="u">$</span></span></label><button class="btn sm" data-act="shsave" data-v="${esc(s.id)}">Save details</button></div>`
+      : `<div class="kv" style="margin:6px 0 12px">${s.ref ? `<span>Tracking</span><b class="mono">${esc(s.ref)}</b>` : ''}${s.carrier ? `<span>Carrier</span><b>${esc(s.carrier)}</b>` : ''}</div>`}
+      <div class="shcost ${over ? 'over' : ''}">${I(over ? 'alert' : 'wallet')}<span>Prices cover about <b>${usd2(s.priced)}</b> of freight for this weight (${usd2(s.rate)} a kilo). ${paid}${over ? ` <button class="linkbtn" data-act="tab" data-v="store">Raise the freight in Store settings</button>` : ''}</span></div>
+      ${s.orders.length ? `<div class="tw"><table class="t"><thead><tr><th>Order</th><th>Customer</th><th>To</th><th>Items</th><th class="num">kg</th><th>Status</th>${packing ? '<th></th>' : ''}</tr></thead><tbody>${s.orders.map(o => `<tr><td data-l="Order"><a href="#" class="mono" data-act="open" data-v="${esc(o.no)}">${esc(o.no)}</a></td><td data-l="Customer">${esc(o.name)}</td><td data-l="To">${esc(o.where)}${o.door ? ' <span class="tag">door</span>' : ''}</td><td data-l="Items">${o.items.reduce((a, i) => a + (+i.qty || 1), 0)}</td><td data-l="kg" class="num">${num(o.kg, 2)}</td><td data-l="Status">${pill(o.status)}</td>${packing ? `<td><button class="btn sm ghost ic" data-act="shrm" data-v="${esc(s.id)}" data-no="${esc(o.no)}" aria-label="Take ${esc(o.no)} out">${I('x')}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : `<p class="muted small">Empty. Tick orders above and add them here.</p>`}
+      <div class="line shacts">${s.orders.length ? `<button class="btn sm" data-act="shprint" data-v="${esc(s.id)}">${I('download')}Packing list</button>` : ''}
+        ${packing && s.orders.length ? `<button class="btn sm go" data-act="shgo" data-v="${esc(s.id)}" data-s="sent">${I('plane')}Mark sent${s.unchecked ? ` <span class="tag">${s.unchecked} not checked yet</span>` : ''}</button>` : ''}
+        ${s.status === 'sent' ? `<button class="btn sm go" data-act="shgo" data-v="${esc(s.id)}" data-s="arrived">${I('pin')}Mark arrived in ${esc(s.routeName)}</button>` : ''}
+        ${packing && !s.orders.length ? `<button class="btn sm ghost" data-act="shdel" data-v="${esc(s.id)}">${I('trash')}Delete</button>` : ''}</div>
+      <p class="muted small" style="margin:8px 0 0">${packing ? 'Marking it sent moves every order to “On the way” and tells each customer.' : s.status === 'sent' ? 'Marking it arrived tells each customer it’s ready, with their collection code.' : 'Done. Hand each parcel over with the customer’s collection code.'}</p></section>`;
+  }
+  VIEWS.ship = {
+    load: async () => api('GET', 'shipments'),
+    render: d => {
+      const open = d.shipments.filter(s => s.status !== 'arrived'), done = d.shipments.filter(s => s.status === 'arrived').slice(0, 6);
+      const L = d.lastPerKg, warn = L && L.perKg > L.rate * 1.03;
+      const groups = ['MW', 'ZW'].map(k => [k, d.waiting.filter(o => o.region === k)]).filter(([, l]) => l.length);
+      const sel = [...S.shSel].filter(no => d.waiting.some(o => o.no === no));
+      return `<div class="ph"><div><span class="eyebrow">Work</span><h1>Shipments</h1><p class="sub">Pack paid orders into one shipment per country. Marking a shipment sent or arrived moves every order in it and tells each customer.</p></div></div>
+      ${warn ? `<div class="stwarn">${I('alert')}<span><b>${esc(L.id)} cost ${usd2(L.perKg)} a kilo.</b> Prices assume ${usd2(L.rate)} for ${ROUTE[L.route]}, so freight is eating margin.</span><button class="btn sm" data-act="tab" data-v="store">Update freight</button></div>` : ''}
+      <section class="card"><div class="stcard-h"><h2>${I('box')}Ready to pack <span class="tag">${d.waiting.length}</span></h2>${sel.length ? `<span class="line"><b class="small">${sel.length} ticked</b>${['MW', 'ZW'].map(k => { const ids = sel.filter(no => (d.waiting.find(o => o.no === no) || {}).region === k); if (!ids.length) return ''; const tgt = open.find(s => s.route === k && s.status === 'packing'); return `<button class="btn sm go" data-act="shadd" data-r="${k}" data-v="${tgt ? esc(tgt.id) : ''}">${I('plus')}${tgt ? `Add ${ids.length} to ${esc(tgt.id)}` : `New ${ROUTE[k]} shipment with ${ids.length}`}</button>`; }).join('')}</span>` : ''}</div>
+        ${groups.length ? groups.map(([k, l]) => `<h3 class="shg">${ROUTE[k]} <span class="muted small">${l.length} order${l.length === 1 ? '' : 's'}, about ${num(l.reduce((a, o) => a + o.kg, 0), 1)} kg</span> <button class="linkbtn" data-act="shall" data-v="${k}">Tick all</button></h3><div class="list">${l.map(o => `<label class="row shrow"><input type="checkbox" data-shsel="${esc(o.no)}" ${S.shSel.has(o.no) ? 'checked' : ''}><span><span class="t"><span class="mono">${esc(o.no)}</span> ${pill(o.status)}</span><small class="muted">${esc(o.name)} · ${esc(o.where)} · ${o.items.reduce((a, i) => a + (+i.qty || 1), 0)} item${o.items.length === 1 && +o.items[0].qty === 1 ? '' : 's'} · ${num(o.kg, 2)} kg</small></span>${thumbs(o.items.map(i => i.id))}</label>`).join('')}</div>`).join('')
+          : `<div class="empty">${I('check')}<b>Nothing waiting</b><span>Paid orders show up here until they’re packed.</span></div>`}</section>
+      ${open.map(s => shCard(s, d)).join('')}
+      ${['MW', 'ZW'].filter(k => !open.some(s => s.route === k && s.status === 'packing')).length ? `<div class="line" style="margin:0 0 18px">${['MW', 'ZW'].filter(k => !open.some(s => s.route === k && s.status === 'packing')).map(k => `<button class="btn sm" data-act="shnew" data-v="${k}">${I('plus')}Start a ${ROUTE[k]} shipment</button>`).join('')}</div>` : ''}
+      ${done.length ? `<h3 class="shg">Arrived</h3>${done.map(s => shCard(s, d)).join('')}` : ''}`;
+    }
+  };
+  function shPrint(s) {
+    const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print the packing list', true); return; }
+    const rows = s.orders.map(o => `<tr><td class="b">☐</td><td><b>${esc(o.no)}</b><br>${esc(o.name)}${o.phone ? '<br>' + esc(o.phone) : ''}</td><td>${esc(o.where)}${o.door ? '<br><i>door delivery</i>' : ''}</td><td>${o.items.map(i => `${esc(i.name)}${i.opt ? ` <i>(${esc(i.opt)})</i>` : ''} × ${esc(i.qty)}`).join('<br>')}</td><td class="r">${num(o.kg, 2)}</td></tr>`).join('');
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(s.id)} packing list</title><style>body{font:13px/1.45 system-ui,sans-serif;margin:28px;color:#111}h1{font-size:20px;margin:0}p{margin:4px 0 16px;color:#444}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:8px 6px;text-align:left;vertical-align:top}th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555}.r{text-align:right}.b{font-size:18px;width:24px}tfoot td{font-weight:700;border:0}@media print{body{margin:12mm}}</style>
+      <h1>Nyasa202 · ${esc(s.id)} to ${esc(s.routeName)}</h1><p>${s.orders.length} orders · about ${num(s.estKg, 2)} kg${s.ref ? ' · tracking ' + esc(s.ref) : ''} · printed ${esc(new Date().toLocaleString('en-GB'))}</p>
+      <table><thead><tr><th></th><th>Order</th><th>To</th><th>Items</th><th class="r">kg</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td></td><td colspan="3">Total</td><td class="r">${num(s.estKg, 2)}</td></tr></tfoot></table><script>setTimeout(()=>print(),300)<\/script>`);
+    w.document.close();
+  }
+  async function shPost(path, body, okMsg, method = 'POST') {
+    const r = await act(() => api(method, path, body), okMsg); if (!r) return null;
+    S.cache.ship = r; S.cacheAt.ship = Date.now(); paint(VIEWS.ship.render(r), false); return r;
+  }
+
+  /* ---------- order drawer: shipment, collection code, rating ---------- */
+  const _ro19 = renderOrder;
+  renderOrder = function (D, C) {
+    _ro19(D, C); const box = $('#dbody'); if (!box) return; const o = D.order, b = D.buyer || {};
+    const nx = o.status === 'ready' && box.querySelector('.dsec [data-act="status"][data-v="collected"].big');
+    if (nx) nx.outerHTML = `<div class="codechk"><label for="pcode"><b>${I('shield')}Hand over with their code</b><small>${esc(first(b.name) || 'The customer')} has a 4-digit code in their account and in the arrival message. Type what they show you.</small></label><div class="line"><input id="pcode" class="in mono" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Collection code"><button class="btn go" data-act="codechk">${I('check')}Check and mark collected</button></div><button class="linkbtn small" data-act="status" data-v="collected">Hand over without a code</button></div>`;
+    const extra = (D.shipment ? `<div class="note">${I('plane')}<span>In shipment <a href="#" data-act="tab" data-v="ship"><b class="mono">${esc(D.shipment.id)}</b></a>${D.shipment.status === 'sent' ? ' · on the way' : D.shipment.status === 'arrived' ? ' · arrived' : ' · packing'}${D.shipment.ref ? ` · tracking <span class="mono">${esc(D.shipment.ref)}</span>` : ''}</span></div>` : '')
+      + (D.rating ? `<div class="note ${D.rating.stars <= 3 ? 'bad' : ''}">${I('star')}<span><b>Rated ${D.rating.stars} out of 5</b>${D.rating.note ? ` · “${esc(D.rating.note)}”` : ''}</span></div>` : '');
+    const sec = box.querySelector('.dsec'); if (extra && sec) sec.insertAdjacentHTML('afterbegin', extra);
+  };
+
+  /* ---------- insights: how customers rate their orders ---------- */
+  const _ins19 = VIEWS.insights.render;
+  VIEWS.insights.render = d => {
+    const h = _ins19(d), R = d.ratings; if (!R) return h;
+    const max = Math.max(1, ...R.dist);
+    const card = `<section class="card rtcard"><h2>${I('star')}How customers rate their orders</h2>${R.n ? `<div class="rt"><div class="rt-big"><b>${R.avg.toFixed(1)}</b><span class="rt-st" aria-hidden="true">${[1, 2, 3, 4, 5].map(k => `<i class="${k <= Math.round(R.avg) ? 'f' : ''}">${I('star')}</i>`).join('')}</span><small class="muted">${R.n} rating${R.n === 1 ? '' : 's'}</small></div><div class="rt-d">${[5, 4, 3, 2, 1].map(k => `<div><span>${k}</span><span class="bar"><i style="width:${R.dist[k - 1] / max * 100}%"></i></span><span class="muted">${R.dist[k - 1]}</span></div>`).join('')}</div></div>
+      ${R.recent.length ? `<div class="list" style="margin-top:12px">${R.recent.map(x => `<div class="row" data-act="open" data-v="${esc(x.no)}" role="button" tabindex="0"><span class="rt-s ${x.stars <= 3 ? 'low' : ''}">${x.stars}★</span><span><span class="t"><span class="mono">${esc(x.no)}</span> <span class="muted small">${esc(x.name)} · ${ago(x.at)}</span></span><small>${esc(x.note || 'No comment')}</small></span></div>`).join('')}</div>` : ''}` : `<p class="muted small">After customers collect, their order card asks for a quick rating. Scores of 3 or less reach the team chat at once.</p>`}</section>`;
+    const i = h.lastIndexOf('</section>'); return i < 0 ? h + card : h.slice(0, i + 10) + card + h.slice(i + 10);
+  };
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, v = el.dataset.v, d = S.cache.store;
+    if (a === 'stg') { S.stg = v; paint(VIEWS.store.render(d), false); stBar(d); }
+    if (a === 'stdef' && d) { S.sd.set[v] = String(d.defaults[v]); const i = $('#st-' + v); if (i) i.value = S.sd.set[v]; paint(VIEWS.store.render(d), false); stBar(d); stPreviewSoon(); }
+    if (a === 'kgdef' && d) { const it = d.items.find(x => x[0] === v); S.sd.kg[v] = String(it[2]); $('#kgl').innerHTML = stKgList(d); stBar(d); stPreviewSoon(); }
+    if (a === 'anntog' && d) { S.sd.ann.on = !S.sd.ann.on; el.setAttribute('aria-checked', S.sd.ann.on); stBar(d); }
+    if (a === 'pausetog' && d) { S.sd.pause.on = !S.sd.pause.on; el.setAttribute('aria-checked', S.sd.pause.on); stBar(d); if (S.sd.pause.on) { const m = $('#pz-m'); if (m && !m.value) m.focus(); } }
+    if (a === 'annreg' && d) { S.sd.ann.reg = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); stBar(d); }
+    if (a === 'pzreg' && d) { S.sd.pause.reg = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); stBar(d); }
+    if (a === 'stunpause' && d) { S.sd.pause.on = false; await stSave(false); }
+    if (a === 'stdiscard' && d) { S.sd = null; paint(VIEWS.store.render(d), false); stBar(d); stPreviewSoon(); }
+    if (a === 'stno' && d) { S.sd.confirm = null; stBar(d); }
+    if (a === 'stsave' && d) { el.disabled = true; await stSave(v === '1'); el.disabled = false; }
+    const sd = S.cache.ship;
+    if (a === 'shall' && sd) { sd.waiting.filter(o => o.region === v).forEach(o => S.shSel.add(o.no)); paint(VIEWS.ship.render(sd), false); }
+    if (a === 'shnew') await shPost('shipments', { route: v }, `${ROUTE[v]} shipment started`);
+    if (a === 'shadd' && sd) { const ids = [...S.shSel].filter(no => (sd.waiting.find(o => o.no === no) || {}).region === el.dataset.r); const r = await shPost(v ? 'shipments/' + v : 'shipments', v ? { add: ids } : { route: el.dataset.r, add: ids }, `${ids.length} added`); if (r) ids.forEach(no => S.shSel.delete(no)); }
+    if (a === 'shrm') await shPost('shipments/' + v, { remove: [el.dataset.no] }, `${el.dataset.no} taken out`);
+    if (a === 'shdel') { if (!sure(el, 'Delete?')) return; await shPost('shipments/' + v, undefined, 'Shipment deleted', 'DELETE'); }
+    if (a === 'shsave') { const f = k => { const i = document.querySelector(`[data-shf="${k}"][data-id="${v}"]`); return i ? i.value.trim() : undefined; }; await shPost('shipments/' + v, { ref: f('ref'), carrier: f('carrier'), kg: f('kg'), cost: f('cost') }, 'Saved'); }
+    if (a === 'shprint' && sd) { const s = sd.shipments.find(x => x.id === v); if (s) shPrint(s); }
+    if (a === 'shgo' && sd) {
+      const s = sd.shipments.find(x => x.id === v), to = el.dataset.s;
+      if (!sure(el, to === 'sent' ? `Tell ${s.orders.length} customer${s.orders.length === 1 ? '' : 's'} it’s on the way?` : `Tell ${s.orders.length} customer${s.orders.length === 1 ? '' : 's'} it’s ready?`)) return;
+      const f = k => { const i = document.querySelector(`[data-shf="${k}"][data-id="${v}"]`); return i ? i.value.trim() : undefined; };
+      const r = await shPost('shipments/' + v, { status: to, ref: f('ref'), carrier: f('carrier'), kg: f('kg'), cost: f('cost') });
+      if (r && r.moved) { const m = r.moved; toast(`${m.done.length} order${m.done.length === 1 ? '' : 's'} moved and ${m.told.length ? 'customers told' : 'updated'}${m.failed.length ? `, ${m.failed.length} skipped` : ''}`, !!m.failed.length); delete S.cache.orders; }
+    }
+    if (a === 'codechk') { const i = $('#pcode'), val = (i && i.value || '').replace(/\D/g, ''); if (val.length !== 4) { toast('Type the 4-digit code', true); if (i) i.focus(); return; } el.disabled = true; await updateOrder({ checkCode: val }, 'Code matches. Marked collected'); el.disabled = false; }
+  });
+  document.addEventListener('input', e => {
+    const t = e.target, d = S.cache.store;
+    if (t.dataset.st && d) { S.sd.set[t.dataset.st] = t.value; stBar(d); stPreviewSoon(); }
+    if (t.dataset.kg && d) { S.sd.kg[t.dataset.kg] = t.value; stBar(d); stPreviewSoon(); }
+    if (t.id === 'kgq' && d) { S.kgq = t.value; $('#kgl').innerHTML = stKgList(d); }
+    if (t.dataset.run && d) { const [k, f] = t.dataset.run.split(':'); S.sd.runs[k][f] = t.value; const r = S.sd.runs[k], n = $(`[data-runn="${k}"]`); if (n && +r.min >= 1 && +r.max >= +r.min) { const x = nextRun({ cut: +r.cut, dep: +r.dep, min: +r.min, max: +r.max }); n.innerHTML = `Next: order by <b>${dshort(x.cut)}</b>, leaves ${dshort(x.dep)}, ready ${dshort(x.a)} to ${dshort(x.b)}.`; } stBar(d); }
+    if (t.dataset.ann && d) { S.sd.ann[t.dataset.ann] = t.value; if (t.dataset.ann === 'text') { const n = $('#ann-n'); if (n) n.textContent = t.value.length + '/90'; if (t.value && !S.sd.ann.on) { S.sd.ann.on = true; const g = document.querySelector('[data-act=anntog]'); if (g) g.setAttribute('aria-checked', 'true'); } } $('#annpre').innerHTML = stStrip('ann'); stBar(d); }
+    if (t.dataset.pz && d) { S.sd.pause.msg = t.value; $('#pzpre').innerHTML = stStrip('pause'); stBar(d); }
+  });
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.shsel) { if (t.checked) S.shSel.add(t.dataset.shsel); else S.shSel.delete(t.dataset.shsel); if (S.cache.ship) { const y = scrollY; paint(VIEWS.ship.render(S.cache.ship), false); scrollTo(0, y); } }
+    if (t.dataset.run && t.tagName === 'SELECT') t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pcode') { const b = document.querySelector('[data-act=codechk]'); if (b) b.click(); } });
+  addEventListener('beforeunload', e => { const d = S.cache.store; if (S.tab === 'store' && d && S.sd && stDirty(d).n) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------- start ---------- */
   drawNav();

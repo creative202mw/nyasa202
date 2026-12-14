@@ -2,6 +2,8 @@
 import { one, all, run, batch, log, limit } from './db.js';
 import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip } from './util.js';
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
+import { pickupCode, ratingsFor } from './ops.js';
+import { pausedFor } from './store.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { pcReady, pcCreate, pcVerify, pcSignatureOk } from './paychangu.js';
 import { rateOf, fxVersion } from './fx.js';
@@ -85,6 +87,7 @@ export async function createOrder(env, req, b) {
   const idem = /^[A-Za-z0-9_-]{8,40}$/.test(String(b.key || '')) ? (cust ? cust.id : 'bag:' + bagToken) + ':' + b.key : null;
   if (idem) { const prev = await one(env, 'SELECT * FROM orders WHERE idem = ?', idem); if (prev) { const pays = await paysFor(env, prev.id), out = orderOut(prev, pays); return { order: out, payUrl: out.pay ? out.pay.url : null, repeat: true }; } }
   const region = b.region === 'ZW' ? 'ZW' : 'MW', cur = str(b.cur, 3, { req: true, name: 'currency' }).toUpperCase();
+  if (pausedFor(region)) fail(409, 'orders_paused'); // the team paused new orders (Team Hub → Store settings)
   // the shop showed prices at one rate; if the team changed it since, show the new prices before charging
   if (b.fxv && String(b.fxv) !== fxVersion()) fail(409, 'prices_changed');
   // delivery is to a city; on arrival the team arranges collection or paid door delivery with the customer
@@ -134,7 +137,10 @@ export async function myOrders(env, req) {
   const c = await requireCustomer(env, req);
   const rows = await all(env, 'SELECT * FROM orders WHERE customer_id = ? ORDER BY created DESC LIMIT 100', c.id);
   const pays = rows.length ? await all(env, `SELECT * FROM payments WHERE ref IN (${rows.map(() => '?').join(',')}) ORDER BY created DESC, rowid DESC`, ...rows.map(r => r.id)) : [];
-  return rows.map(r => orderOut(r, pays.filter(p => p.ref === r.id)));
+  const out = rows.map(r => orderOut(r, pays.filter(p => p.ref === r.id))), rated = await ratingsFor(env, rows.filter(r => r.status === 'collected').map(r => r.id));
+  // the collection code shows once the order has arrived; after collecting, the rating the customer gave (if any)
+  for (const o of out) { if (o.status === 'ready') o.code = await pickupCode(env, o.no); if (rated[o.no]) o.rating = rated[o.no]; }
+  return out;
 }
 async function ownOrder(env, req, no) {
   const c = await requireCustomer(env, req), r = await one(env, 'SELECT * FROM orders WHERE id = ? AND customer_id = ?', str(no, 20), c.id);
