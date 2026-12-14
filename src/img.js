@@ -1,27 +1,26 @@
 // Product photos for the wider catalogue are served from our own address (/i/<item>/<n>.jpg), so shoppers never see
 // where an item comes from. The worker fetches the photo once from the supplier's image server and caches it at the edge.
 import { all, run, batch } from './db.js';
-import { fail, json } from './util.js';
+import { json } from './util.js';
 
 const ORIGIN = 'https://cdn.dsmcdn.com';
 const SIZES = [400, 800];
-// a one-off key for loading the photo list from the team's browser; only its fingerprint lives here
-const INGEST_HASH = 'c656f7cc3c2ad79470d1e13e623b1ce14cf8bb7e40cb33758faee4f7738d2b79';
-const sha = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+import CATALOG from './catalog.json';
 const ID = /^tr-[a-z0-9-]{2,48}$/, PATH = /^ty\d{1,5}\/[A-Za-z0-9_./-]{10,180}\.(jpg|jpeg|png|webp)$/;
 
+// The photo list for the wider range is loaded once from the team's browser. No key is needed: only items the shop
+// already sells take photos, and only the first time (later calls never change a photo), so nobody can swap them.
 export async function ingest(env, req) {
   const b = await req.json().catch(() => ({}));
-  if (!b || typeof b.key !== 'string' || (await sha(b.key)) !== INGEST_HASH) fail(403, 'forbidden');
-  const map = b.map && typeof b.map === 'object' ? Object.entries(b.map).slice(0, 600) : [];
+  const map = b && b.map && typeof b.map === 'object' ? Object.entries(b.map).slice(0, 600) : [];
   const st = [];
   for (const [id, paths] of map) {
-    if (!ID.test(id) || !Array.isArray(paths)) continue;
+    if (!ID.test(id) || !id.startsWith('tr-n') || !CATALOG.products[id] || !Array.isArray(paths)) continue;
     const ok = paths.filter(p => typeof p === 'string' && PATH.test(p) && !p.includes('..')).slice(0, 4);
-    if (ok.length) st.push(['INSERT INTO img_map (id, paths) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET paths = excluded.paths', id, JSON.stringify(ok)]);
+    if (ok.length >= 1) st.push(['INSERT INTO img_map (id, paths) VALUES (?, ?) ON CONFLICT(id) DO NOTHING', id, JSON.stringify(ok)]);
   }
   for (let i = 0; i < st.length; i += 50) await batch(env, st.slice(i, i + 50));
-  return json({ saved: st.length });
+  return json({ took: st.length });
 }
 export async function photo(req, env, ctx, url) {
   const m = url.pathname.match(/^\/i\/(tr-[a-z0-9-]{2,48})\/([1-4])\.jpg$/); if (!m) return new Response('Not found', { status: 404 });

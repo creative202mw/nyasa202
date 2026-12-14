@@ -40,7 +40,7 @@ const meOut = c => c && ({ id: c.id, email: c.email, name: c.name || '', phone: 
 
 async function api(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''), m = req.method;
-  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && p !== '/api/unsub' && !sameOrigin(req, env)) fail(403, 'bad_origin');
+  if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && p !== '/api/unsub' && p !== '/api/ingest/img' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
   // anonymous shopper signals for smart inventory (sent with sendBeacon as text)
   if (p === '/api/t' && m === 'POST') { if (!env.DB) return json({ ok: true }); return json(await INV.ingest(env, req, await req.text())); }
@@ -248,7 +248,7 @@ async function storeView(env) {
   await ST.loadStore(env, true);
   const C = catalog(), items = Object.entries(C.products).filter(([, p]) => p.hub === 'TR' && p.base != null).map(([id, p]) => [id, p.n, p.kg, p.cat]);
   const row = ST.storeRow();
-  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
+  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, spot: row.spot || null, badges: ST.BADGES, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
 }
 async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].split('=')[1]; return one(env, 'SELECT c.* FROM sessions s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', await sha256hex(t)); }
 

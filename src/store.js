@@ -53,7 +53,8 @@ export function publicStore() {
   return {
     v: r.v || 0, set: r.set || {}, kg: r.kg || {}, runs: r.runs || {},
     ann: annLive(r.ann) ? { text: r.ann.text, q: r.ann.q || '', reg: r.ann.reg || 'all' } : null,
-    pause: r.pause && r.pause.on ? { msg: r.pause.msg || '', reg: r.pause.reg || 'all' } : null
+    pause: r.pause && r.pause.on ? { msg: r.pause.msg || '', reg: r.pause.reg || 'all' } : null,
+    spot: r.spot ? { title: r.spot.title || '', picks: r.spot.picks || [], badge: r.spot.badge || {} } : null
   };
 }
 
@@ -121,8 +122,18 @@ export function validate(b, row = ROW) {
     const was = out.pause || {}; if (p.on !== !!was.on || p.msg !== (was.msg || '') || p.reg !== (was.reg || 'all')) changes.push(['pause', '', p.on ? 'on: ' + p.msg : 'off']);
     out.pause = p;
   }
+  if (b.spot && typeof b.spot === 'object') {
+    // the shop's spotlight: a "team picks" rail on the home page and small badges on chosen items
+    const ok = id => { const p = CATALOG.products[id]; return p && p.hub === 'TR'; };
+    const picks = [...new Set((Array.isArray(b.spot.picks) ? b.spot.picks : []).filter(x => typeof x === 'string' && ok(x)))].slice(0, 16);
+    const badge = {}; for (const [id, v] of Object.entries(b.spot.badge && typeof b.spot.badge === 'object' ? b.spot.badge : {}).slice(0, 300)) if (ok(id) && BADGES.includes(v)) badge[id] = v;
+    const sp = { title: clean(b.spot.title, 40, 'title'), picks, badge }, was = out.spot || {};
+    if (JSON.stringify([sp.title, sp.picks, sp.badge]) !== JSON.stringify([was.title || '', was.picks || [], was.badge || {}])) changes.push(['spot', '', `${picks.length} picks, ${Object.keys(badge).length} badges`]);
+    out.spot = sp;
+  }
   return { row: out, changes };
 }
+export const BADGES = ['New', 'Hot', 'Limited', 'Team pick', 'Back in stock', 'Best seller'];
 export async function saveStore(env, who, b) {
   await loadStore(env, true);
   const { row, changes } = validate(b, ROW);
@@ -132,4 +143,4 @@ export async function saveStore(env, who, b) {
   await saveRow(env, row);
   return { row, changes };
 }
-export const labelOf = k => k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;
+export const labelOf = k => k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'spot' ? 'Spotlight' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;

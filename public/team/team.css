@@ -582,3 +582,7 @@ label.buy input { width: 22px; height: 22px; accent-color: var(--leaf); } label.
 .note.bad { background: rgba(194,54,47,.08); }
 @media (max-width: 1100px) { .stgrid { grid-template-columns: 1fr; } .stpv { position: static; } .shf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .stf { grid-template-columns: 1fr; } .stf .sth { grid-column: 1; text-align: left; } .stkg { grid-template-columns: minmax(0, 1fr) auto; } .stkg > :last-child { grid-column: 1 / -1; } .shf { grid-template-columns: 1fr; } .rt { grid-template-columns: 1fr; } .stbar { bottom: 76px; } }
+.spr { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 13.5px; }
+.spr > span:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; } .spr b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spr select.in { padding: 6px 8px; font-size: 13px; }
+@media (max-width: 640px) { .spr { grid-template-columns: minmax(0, 1fr) auto; } .spr select { grid-column: 1 / -1; } }

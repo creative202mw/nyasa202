@@ -521,6 +521,10 @@ await step('store settings: delivery numbers and weights re-price shop and check
   err(await call('POST', '/api/team/store', { ann: { on: true, text: 'New from Trendyol this week' } }, T), 400, 'no_supplier_names', 'strip never names a supplier');
   ok(await call('POST', '/api/team/store', { ann: { on: true, text: 'New winter coats are in', q: 'coat', reg: 'MW' } }, T), 'announce');
   const ps = ok(await call('GET', '/api/store'), 'public'); assert.equal(ps.ann.text, 'New winter coats are in'); assert.equal(ps.pause, null); assert.ok(!JSON.stringify(ps).includes('hist'));
+  const pk = Object.keys(CAT.products).filter(id => CAT.products[id].hub === 'TR').slice(0, 4);
+  ok(await call('POST', '/api/team/store', { spot: { title: 'Wedding picks', picks: [...pk, 'nope'], badge: { [pk[0]]: 'Hot', [pk[1]]: 'Fake badge' } } }, T), 'spotlight');
+  const sp = ok(await call('GET', '/api/store'), 'public spot').spot; assert.deepEqual(sp.picks, pk); assert.deepEqual(sp.badge, { [pk[0]]: 'Hot' }); assert.equal(sp.title, 'Wedding picks');
+  err(await call('POST', '/api/team/store', { spot: { title: 'From Trendyol', picks: pk } }, T), 400, 'no_supplier_names', 'spotlight title');
   ok(await call('POST', '/api/team/store', { pause: { on: true, msg: 'Back on 3 January', reg: 'MW' }, runs: { MW: { cut: 3, dep: 6, min: 9, max: 12 } } }, T), 'pause');
   err(await call('POST', '/api/orders', { ...base, key: 'paused-1' }), 409, 'orders_paused', 'paused');
   const zw = await call('POST', '/api/orders', { ...base, region: 'ZW', cur: 'USD', key: 'paused-2', pickup: 'hre' }); assert.notEqual(zw.body.error, 'orders_paused', 'Zimbabwe still open');
