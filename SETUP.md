@@ -190,6 +190,18 @@ Owners and managers change these; staff can look. Every change is saved under "C
 - **Announcement.** One line at the top of the shop (instead of "Free delivery…"), with an optional search when tapped and an end date. Supplier names are refused.
 - **Pause new orders.** For holidays or a missed flight. Shoppers can still browse and fill their bag; checkout shows your message and the server refuses new orders until you switch it off.
 
+## The wider Turkey range (December 2026)
+
+The Turkey shop now carries about 1,290 items (1,035 added): best-sellers rated 4.2 or more with at least 40 reviews, curated for Malawi and Zimbabwe, named and described in English, and marked "New". In the Team Hub each one still has its "Buy" link to the source listing; shoppers never see it.
+
+- Photos for the new items are served from our own address (/i/…). The server fetches each photo once and keeps it at the edge, so the supplier's name never shows in the page.
+- Weights are estimates by type of item (a 24-piece dinner set counts as about 8.5 kg). Correct any you weigh in Store settings → Item weights and the price follows.
+- Perfumes and battery trimmers are in the range: check your cargo company accepts them by air before you take an order.
+
+## Spotlight (Team Hub → Store settings → Spotlight)
+
+Pick 3 to 16 items for a row near the top of the shop's home page (with your own title), and put a small badge (Hot, New, Limited, Team pick, Back in stock, Best seller) on any item.
+
 ## Shipments (Team Hub → Shipments)
 
 Tick paid orders and pack them into a shipment for Malawi or Zimbabwe. Add the tracking number, the weight on the scale and what the freight cost: the page compares it with what prices assume per kilo and warns you when freight is eating margin. "Packing list" prints a checklist. "Mark sent" moves every order to On the way and tells each customer; "Mark arrived" tells each one it's ready, with their collection code.
