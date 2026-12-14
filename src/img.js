@@ -6,7 +6,7 @@ import { json } from './util.js';
 const ORIGIN = 'https://cdn.dsmcdn.com';
 const SIZES = [400, 800];
 import CATALOG from './catalog.json';
-const ID = /^tr-[a-z0-9-]{2,48}$/, PATH = /^ty\d{1,5}\/[A-Za-z0-9_./-]{10,180}\.(jpg|jpeg|png|webp)$/;
+const ID = /^tr-[a-z0-9-]{2,48}$/, PATH = /^ty\d{1,9}\/[A-Za-z0-9_./-]{10,180}\.(jpg|jpeg|png|webp)$/;
 
 // The photo list for the wider range is loaded once from the team's browser. No key is needed: only items the shop
 // already sells take photos, and only the first time (later calls never change a photo), so nobody can swap them.
