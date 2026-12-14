@@ -28,10 +28,10 @@ export async function photo(req, env, ctx, url) {
   const key = new Request(`${url.origin}/i/${m[1]}/${m[2]}.jpg?w=${w}`), cache = caches.default;
   const hit = await cache.match(key); if (hit) return hit;
   const rows = await all(env, 'SELECT paths FROM img_map WHERE id = ?', m[1]).catch(() => []);
-  const paths = rows[0] ? JSON.parse(rows[0].paths) : []; const p = paths[+m[2] - 1];
-  if (!p) return new Response('Not found', { status: 404, headers: { 'cache-control': 'public, max-age=300' } });
+  const paths = rows[0] ? JSON.parse(rows[0].paths) : []; const p = paths[+m[2] - 1] || paths[0]; // a missing second photo shows the first, never a broken image
+  if (!p) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   const up = await fetch(`${ORIGIN}/mnresize/${w}/-/${p}`, { cf: { cacheTtl: 2592000, cacheEverything: true } }).catch(() => null);
-  if (!up || !up.ok) return new Response('Not found', { status: 404, headers: { 'cache-control': 'public, max-age=120' } });
+  if (!up || !up.ok) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   const res = new Response(up.body, { headers: { 'content-type': up.headers.get('content-type') || 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
