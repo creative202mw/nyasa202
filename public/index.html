@@ -2666,6 +2666,77 @@ body.live .dirsw, body.live .row2 .dirsw, body.live [data-v="hub"], body.live [d
 .card .art{position:relative}
 .card .art img.ph2{object-position:50% 22%;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
 @media (hover:hover) and (pointer:fine){.card:hover .art img.ph2{opacity:1}}
+/* speed: anything off screen is skipped by the browser until you scroll near it */
+#main .blk:not(:first-child){content-visibility:auto;contain-intrinsic-size:auto 560px}
+#main .grid>.card{content-visibility:auto;contain-intrinsic-size:auto 360px}
+#main .rail>.card{content-visibility:auto;contain-intrinsic-size:auto 300px auto 360px}
+/* speed: the photo shimmer slides on the graphics chip (no repainting), and decorative loops rest while you scroll */
+#main .art:has(> img.ph:not(.ld))::after{left:-100%;right:auto;width:300%;background-size:100% 100%;animation:shimx 1.5s linear infinite;will-change:transform}
+@keyframes shimx{from{transform:translateX(0)}to{transform:translateX(33.333%)}}
+html.scrolling .askfab::after,html.scrolling .as-orb::before,html.scrolling .as-orb::after,html.scrolling .sw2,html.scrolling .hcap svg,html.scrolling svg g,html.scrolling .bub,html.scrolling .tdot i,html.scrolling #main .art::after{animation-play-state:paused!important}
+.askfab::after{animation-iteration-count:4}
+/* premium sign-in */
+#sheet.si-host .co.si-x{position:relative}
+.si-hero{position:relative;overflow:hidden;isolation:isolate;margin:0 0 18px;padding:22px 20px 20px;border-radius:22px;color:#fff;background:radial-gradient(120% 120% at 15% 0%,#22507F 0%,#0F2639 55%,#08151F 100%);box-shadow:0 18px 40px -18px rgba(8,21,31,.55);animation:siIn .55s cubic-bezier(.2,.8,.2,1) both}
+.si-sky i{position:absolute;z-index:-1;border-radius:50%;filter:blur(32px);opacity:.55;animation:siFloat 10s ease-in-out infinite}
+.si-sky i:nth-child(1){width:170px;height:170px;background:#F2B544;top:-70px;right:-40px}
+.si-sky i:nth-child(2){width:130px;height:130px;background:#3D7BD9;bottom:-60px;left:-40px;animation-delay:-3s}
+.si-sky i:nth-child(3){width:90px;height:90px;background:#E0607E;top:38%;left:58%;opacity:.28;animation-delay:-6s}
+@keyframes siFloat{50%{transform:translate(14px,10px) scale(1.1)}}
+@keyframes siIn{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.si-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.01em;color:#fff}
+.si-brand svg{width:28px;height:28px}
+.si-brand span{color:#F5C35C}
+.si-hero h3{margin:14px 0 4px;font-size:23px;line-height:1.12;letter-spacing:-.02em;color:#fff;max-width:15ch}
+.si-hero p{margin:0;color:rgba(255,255,255,.78);font-size:14px;line-height:1.45;max-width:30ch}
+.si-perks{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:9px}
+.si-perks li{display:flex;gap:10px;align-items:center;font-size:13.5px;color:rgba(255,255,255,.92);animation:siIn .5s cubic-bezier(.2,.8,.2,1) both}
+.si-perks li:nth-child(2){animation-delay:.08s}.si-perks li:nth-child(3){animation-delay:.16s}
+.si-perks .i{width:16px;height:16px;color:#F5C35C;flex:none}
+.si-pics{position:absolute;right:-6px;top:16px;display:flex;gap:6px;transform:rotate(-7deg);pointer-events:none}
+.si-pics img{width:50px;height:68px;object-fit:cover;border-radius:12px;box-shadow:0 12px 26px rgba(0,0,0,.4);border:2px solid rgba(255,255,255,.14);animation:siPic .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--k) * 90ms + .12s)}
+.si-pics img:nth-child(even){transform:translateY(14px)}
+@keyframes siPic{from{opacity:0;transform:translateY(22px) scale(.9)}}
+@media (max-width:420px){.si-pics img:nth-child(n+3){display:none}.si-hero h3{font-size:21px}}
+.si-x > div:not(.si-hero):not(.si-alt) .eyebrow{display:none}
+.si-x h2{font-size:21px;letter-spacing:-.01em}
+#sheet.si-host .si-f input:not(.si-code){min-height:52px;border-radius:14px;font-size:16px;transition:border-color .2s,box-shadow .2s}
+#sheet.si-host .si-f input:not(.si-code):focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in oklab,var(--accent) 16%,transparent);outline:none}
+#sheet.si-host .si-f .btn.pri,#sheet.si-host .co.si-x > .btn.pri{min-height:52px;border-radius:14px;background:linear-gradient(135deg,var(--accent) 0%,color-mix(in oklab,var(--accent) 72%,#7A3FE0) 100%);box-shadow:0 12px 26px -12px color-mix(in oklab,var(--accent) 70%,transparent)}
+/* six code boxes; the real input sits on top, invisible, so typing, paste and autofill all still work */
+.si-cwrap{position:relative;margin:4px 0 2px}
+.si-cwrap .si-code{position:absolute;inset:0;z-index:2;width:100%;height:100%;opacity:0;font-size:16px;cursor:text;letter-spacing:0;text-indent:0}
+.si-cells{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.si-cells i{display:grid;place-items:center;height:60px;border-radius:15px;border:1.5px solid var(--line);background:var(--surface);font-style:normal;font-size:25px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--ink);transition:border-color .2s,box-shadow .2s,background .25s}
+.si-cells i.full{border-color:color-mix(in oklab,var(--accent) 45%,var(--line));animation:siPop .26s cubic-bezier(.2,.8,.2,1)}
+.si-cells i.on{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in oklab,var(--accent) 18%,transparent)}
+.si-cells i.on:empty::after{content:"";width:2px;height:26px;border-radius:2px;background:var(--accent);animation:siCaret 1s steps(1) infinite}
+.si-cwrap.done .si-cells i{border-color:var(--leaf,#17804F);background:color-mix(in oklab,var(--leaf,#17804F) 9%,var(--surface))}
+@keyframes siPop{from{transform:scale(.84)}}
+@keyframes siCaret{50%{opacity:0}}
+@media (min-width:860px){
+  #sheet.si-host{width:min(860px,94vw)!important;max-width:none!important}
+  #sheet.si-host .co.si-x{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:30px;align-items:start}
+  #sheet.si-host .co.si-x > *{grid-column:2}
+  #sheet.si-host .co.si-x > .si-hero{grid-column:1;grid-row:1 / span 40;margin:0;min-height:470px;padding:30px 28px;display:flex;flex-direction:column;justify-content:flex-end}
+  .si-pics{top:30px;right:22px;gap:10px}.si-pics img{width:92px;height:124px;border-radius:16px}
+  .si-hero h3{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){.si-hero,.si-perks li,.si-pics img,.si-sky i,.si-cells i.full{animation:none}}
+@media (max-width:859px){.si-pics{right:52px;top:20px}}
+.sx-start > div:not(.si-hero) > p.meta{display:none}
+/* small phones: the header stays on one row, the assistant's tip never covers the page */
+@media (max-width:380px){
+  #deliver{padding-left:8px;padding-right:8px;gap:4px;min-width:0}
+  .top-row .logo{font-size:17px}
+  .top-row .logo svg{width:24px;height:24px}
+  .as-tipb{display:none!important}
+}
+@media (max-width:340px){
+  #deliver > span:not(.flag){display:none}
+  #deliver > svg.i{display:none}
+}
+
 
 </style>
 
@@ -2739,6 +2810,6 @@ body.live .dirsw, body.live .row2 .dirsw, body.live [data-v="hub"], body.live [d
 <input type="file" id="avPhotoIn" accept="image/*" hidden>
 <input type="file" id="rqIn" accept="image/*" hidden>
 
-<script src="app.js?v=7505a84509"></script>
+<script src="app.js?v=29d306419e"></script>
 
 </body></html>
