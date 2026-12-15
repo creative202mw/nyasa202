@@ -7912,14 +7912,25 @@ render = function () {
   return r;
 };
 
-/* 7. On a computer, resting on a card shows the second photo */
-if (matchMedia('(hover: hover) and (pointer: fine)').matches) document.addEventListener('mouseover', e => {
-  const c = e.target.closest && e.target.closest('.card[data-id]'); if (!c || c.dataset.h2) return; c.dataset.h2 = 1;
-  const p = byId(c.dataset.id), a = c.querySelector('.art'), src = p && p.img && p.img[1];
-  if (!a || !src || src.startsWith('sheet:') || !a.querySelector('img.ph')) return;
-  const u = /^\/i\//.test(src) ? src + '?w=400' : src, im = new Image(); im.decoding = 'async'; im.className = 'ph ph2'; im.alt = '';
-  im.onload = () => a.insertBefore(im, a.querySelector('img.ph').nextSibling); im.src = u;
-}, { passive: true });
+/* 7. On a computer, resting on a card turns it to its second photo. The photo loads quietly while the card is on
+      screen, so the hover is an instant crossfade (no loading shimmer, no wait). */
+const ALT = new Map();
+const altSrc = p => { const s = p && p.img && p.img[1]; return s && !s.startsWith('sheet:') && s !== p.img[0] ? (/^\/i\//.test(s) ? s + '?w=400' : s) : null; };
+function altPrep(card) {
+  if (!card || card.dataset.alt) return; card.dataset.alt = 1;
+  const p = byId(card.dataset.id), src = altSrc(p), art = card.querySelector('.art'); if (!src || !art) return;
+  const done = im => { if (!card.isConnected) return; const n = im.cloneNode(); n.className = 'alt2'; n.alt = ''; n.setAttribute('aria-hidden', 'true'); const first = art.querySelector('img.ph'); first ? first.after(n) : art.prepend(n); card.classList.add('has-alt'); };
+  let im = ALT.get(src);
+  if (im && im.complete && im.naturalWidth) return done(im);
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = src; ALT.set(src, im); }
+  (im.decode ? im.decode() : new Promise((r, j) => { im.onload = r; im.onerror = j; })).then(() => done(im), () => {});
+}
+if (MQF.matches && 'IntersectionObserver' in window) {
+  const AIO = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) { clearTimeout(e.target._at); return; } e.target._at = setTimeout(() => { AIO.unobserve(e.target); (window.requestIdleCallback || setTimeout)(() => altPrep(e.target)); }, 350); }), { threshold: .55 });
+  const watch = () => document.querySelectorAll('#main .card[data-id]:not([data-aw])').forEach(c => { c.dataset.aw = 1; AIO.observe(c); });
+  let aq = 0; new MutationObserver(() => { if (aq) return; aq = requestAnimationFrame(() => { aq = 0; watch(); }); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('mouseover', e => { const c = e.target.closest && e.target.closest('.card[data-id]'); if (c) altPrep(c); }, { passive: true });
+}
 
 /* 8. Menu highlights: measure every group first, then move them all, so the page lays out once instead of once per group */
 pills = function (instant) {
@@ -7974,6 +7985,27 @@ function siPremium() {
 }
 const _siEnhance20 = siEnhance;
 siEnhance = function () { _siEnhance20(); siPremium(); };
+
+/* 13. Aisles that only one hub stocks: open the department instead of an empty page */
+const _parseHash20 = parseHash;
+parseHash = function (h) {
+  const r = _parseHash20(h);
+  try {
+    const a = r && r.arg;
+    if (a && a.kind === 'cat' && a.dir === 'tr') {
+      if (!CAT.some(c => c.id === a.cat)) return { view: 'home' };
+      if (a.sub && !P.some(p => p.dir === 'tr' && hubOf(p) === S.hub && p.cat === a.cat && p.sub === a.sub)) a.sub = null;
+    }
+  } catch (e) {}
+  return r;
+};
+
+/* 14. Opening the bag clears the "Added · View bag" toasts so they never cover checkout */
+const _openCart20 = openCart;
+openCart = function () {
+  _openCart20.apply(this, arguments);
+  document.querySelectorAll('#toasts .toast').forEach(t => { if (t.querySelector('[data-a="cart"],[data-a="opencart"]') || /^Added /.test(t.innerText)) { t.classList.add('out'); setTimeout(() => t.remove(), 320); } });
+};
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

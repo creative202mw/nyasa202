@@ -586,3 +586,4 @@ label.buy input { width: 22px; height: 22px; accent-color: var(--leaf); } label.
 .spr > span:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; } .spr b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spr select.in { padding: 6px 8px; font-size: 13px; }
 @media (max-width: 640px) { .spr { grid-template-columns: minmax(0, 1fr) auto; } .spr select { grid-column: 1 / -1; } }
+main[tabindex="-1"]:focus,#main:focus{outline:none}

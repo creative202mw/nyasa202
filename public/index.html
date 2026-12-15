@@ -2664,8 +2664,10 @@ body.live .dirsw, body.live .row2 .dirsw, body.live [data-v="hub"], body.live [d
 .art .tbadge{position:absolute;left:10px;bottom:10px;z-index:2;padding:4px 9px;border-radius:999px;background:var(--ink);color:var(--surface);font-size:11.5px;font-weight:700;letter-spacing:.02em;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .tpicks .sec-head h2 .i{width:20px;height:20px;color:var(--accent);margin-right:6px;vertical-align:-3px}
 .card .art{position:relative}
-.card .art img.ph2{object-position:50% 22%;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
-@media (hover:hover) and (pointer:fine){.card:hover .art img.ph2{opacity:1}}
+.card .art img.alt2{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%;opacity:0;transform:scale(1.045);transition:opacity .45s cubic-bezier(.4,0,.2,1),transform .9s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+#main .card .art img.ph.ld{transition:opacity .5s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
+@media (hover:hover) and (pointer:fine){.card.has-alt:hover .art img.alt2{opacity:1;transform:scale(1)}.card.has-alt:hover .art img.ph{transform:scale(1.035)}}
+@media (prefers-reduced-motion:reduce){.card .art img.alt2,.card .art img.ph{transition:opacity .2s}}
 /* speed: anything off screen is skipped by the browser until you scroll near it */
 #main .blk:not(:first-child){content-visibility:auto;contain-intrinsic-size:auto 560px}
 #main .grid>.card{content-visibility:auto;contain-intrinsic-size:auto 360px}
@@ -2737,6 +2739,7 @@ html.scrolling .askfab::after,html.scrolling .as-orb::before,html.scrolling .as-
   #deliver > svg.i{display:none}
 }
 
+#main:focus,main[tabindex="-1"]:focus{outline:none}
 
 </style>
 
@@ -2810,6 +2813,6 @@ html.scrolling .askfab::after,html.scrolling .as-orb::before,html.scrolling .as-
 <input type="file" id="avPhotoIn" accept="image/*" hidden>
 <input type="file" id="rqIn" accept="image/*" hidden>
 
-<script src="app.js?v=29d306419e"></script>
+<script src="app.js?v=2ba1caa63c"></script>
 
 </body></html>
