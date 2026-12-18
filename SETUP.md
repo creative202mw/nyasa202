@@ -317,3 +317,19 @@ The shop installs like an app: on Android and computers people get an **Install*
 ## Face ID and Touch ID
 
 - The shop names the right thing for each device: Touch ID on a Mac, Face ID on iPhone and iPad, Windows Hello on a PC, and fingerprint or face on Android. If setting it up fails, the message says what to do, and the failure shows in Searches → Problems with the browser and device, so a pattern is easy to spot.
+
+## Round two of products (December 2026)
+
+- 190 more best-sellers (rated 4.2+ with 40+ reviews), chosen to answer common searches the shop couldn't before:
+  - Beauty: satin bonnets, claw clips, detangling brushes, makeup brushes, manicure sets.
+  - Modest wear: prayer mats, tasbih and counters, underscarves, hijab tape.
+  - Home: flasks, lunch boxes, pans, knives, storage jars, hangers, LED strips, cushion covers, tablecloths.
+  - Sports: resistance bands, yoga mats, skipping ropes, goalkeeper gloves, shin guards, sports bags.
+  - Tech: UK three-pin plug adapters (so the European-plug kettles and hair tools work in Malawi), webcams, headphones, lapel mics, screwdriver sets.
+  - Kids: dummies, pencil cases, lunch bags, colouring and craft sets, toy cars.
+  - Accessories: umbrellas, packing cubes, belts.
+  - Hobbies: sewing kits.
+- New aisles: Beauty → Bonnets, clips and brushes, and Makeup brushes and nail kits; Modest wear → Prayer mats and tasbih; Sports → Fitness and yoga, and Sports bags; Tech → Plug adapters; Accessories → Umbrellas and travel.
+- Left out on purpose: nail polish and other liquids, battery-powered nail drills and toys that need loose batteries, personalised items (with a printed name), and bulky cookware sets.
+- Returning shoppers see these in the "New since your last visit" card. The shop now has 2,022 items from Turkey.
+
