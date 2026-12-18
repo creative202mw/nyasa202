@@ -18,6 +18,8 @@
   "vars": {
     "SITE_URL": "https://www.creativeincmw.com",
     "MAIL_FROM": "Nyasa202 <orders@creativeincmw.com>",
-    "PAYTR_FX": "0"
+    "PAYTR_FX": "0",
+    // Sign in with Google (Google Cloud project "creative202", client "Nyasa202 shop"). This ID is public by design.
+    "GOOGLE_CLIENT_ID": "1036030844989-i858c8gq8g7rmbit7c4ror84lb4tupgs.apps.googleusercontent.com"
   }
 }

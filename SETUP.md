@@ -242,7 +242,7 @@ When a search finds little or nothing, the shop shows a **Find it for me** card.
 ## Sign-in: Face ID / fingerprint, Google, email code
 
 - **Passkeys (Face ID, Touch ID, fingerprint, screen lock)** work now with nothing to set up. After someone signs in with an email code, the shop offers "Sign in with Face ID next time?". Their account page lists their devices, under **Sign-in and security**, where they can add or remove one. Only a public key is stored on our side.
-- **Google** shows up on its own once `GOOGLE_CLIENT_ID` is set. To set it up: Google Cloud console → APIs & Services → OAuth consent screen (External, app name Nyasa202, support email creative202mw@gmail.com) → Credentials → Create OAuth client ID → Web application. Under Authorised JavaScript origins add `https://www.creativeincmw.com` and `https://creativeincmw.com`. Copy the Client ID into Cloudflare → Workers → solitary-firefly-5168 → Settings → Variables as `GOOGLE_CLIENT_ID`, then deploy.
+- **Google** is on (since 18 December 2026). It lives in the Google Cloud project **creative202** under creative202mw@gmail.com: Google Auth Platform → app "Nyasa202" (in production), client "Nyasa202 shop", allowed on `https://www.creativeincmw.com` and `https://creativeincmw.com`. The client ID is public by design and sits in `wrangler.jsonc` as `GOOGLE_CLIENT_ID`. The client secret isn't used. Adding a logo to the Google sign-in screen makes Google review the app first, so leave it off unless you want to wait for that.
 - **Apple** needs a paid Apple Developer account (`APPLE_SERVICES_ID`, `APPLE_TEAM_ID`); the code is ready for it.
 
 ## The app (home screen)
