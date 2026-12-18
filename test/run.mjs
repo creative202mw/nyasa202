@@ -629,5 +629,21 @@ await step('passkeys: options are signed, a bad assertion is refused', async () 
   const cd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: o.challenge, origin: SITE })).toString('base64url');
   err(await call('POST', '/api/auth/passkey', { id: 'AAAAAAAAAAAAAAAAAAAAAA', response: { clientDataJSON: cd, authenticatorData: 'AA', signature: 'AA' } }, { cookie: '' }), 401, 'passkey_unknown', 'unknown key');
 });
+await step('the shop learns: a search that found little is remembered, and the shopper is told when it arrives', async () => {
+  ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, sub: 'g-wants', email: 'wants@example.com', exp: Math.floor(clock / 1000) + 600 }) }, { cookie: '' }), 'signin');
+  ok(await call('POST', '/api/me/wants', { q: 'Air fryer 5L', n: 0 }), 'want');
+  ok(await call('POST', '/api/me/wants', { q: 'call me on 0991234567', n: 0 }), 'phone numbers are dropped');
+  const rows = await env.DB.prepare('SELECT q FROM wants').all(); assert.ok(rows.results.some(r => r.q === 'air fryer 5l')); assert.ok(!rows.results.some(r => /099/.test(r.q)));
+  const T = { cookie: '', headers: team() }, png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal(ok(await call('GET', '/api/team/offers', undefined, T), 'finds').offers.length >= 0, true);
+  const mails = sent.mail.length;
+  const r = ok(await call('POST', '/api/team/offers', { name: 'Digital air fryer 5L', brand: 'Kiwi', cat: 'home', sub: 'kitchen', q: 'air fryer airfryer 5l', base: 3200, kg: 4.5, scope: 'all', photos: [png] }, T), 'public find');
+  assert.equal(r.told, 1); assert.ok(sent.mail.length > mails && sent.mail.at(-1).subject.includes('air fryer'));
+  const inbox = ok(await call('GET', '/api/me/inbox'), 'inbox').items; assert.ok(inbox.some(i => i.title.includes('air fryer')));
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM wants WHERE q = 'air fryer 5l'").first()).n, 0);
+  const boot = await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil: () => {} }); assert.ok((await boot.text()).includes(r.offer.id));
+  const tr = ok(await call('GET', '/api/trending', undefined, { cookie: '' }), 'trending'); assert.ok(Array.isArray(tr.terms) && Array.isArray(tr.items));
+  ok(await call('DELETE', '/api/me'), 'delete'); assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM wants w JOIN customers c ON c.id = w.cid WHERE c.deleted IS NOT NULL").first()).n, 0);
+});
 Date.now = realNow;
 console.log(`\n${passed} checks passed`);

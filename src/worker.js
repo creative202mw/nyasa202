@@ -30,6 +30,7 @@ import * as OPS from './ops.js';
 import * as IMG from './img.js';
 import * as PK from './passkeys.js';
 import * as OF from './offers.js';
+import * as WANT from './wants.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -64,6 +65,8 @@ async function api(req, env, url) {
   }
   if (p === '/api/auth/passkey/options' && m === 'POST') return json(await PK.options(env, req, await body(req)));
   if (p === '/api/auth/passkey' && m === 'POST') { const { cookie } = await PK.login(env, req, await body(req, 16384)); return json({ me: meOut(await meFromCookie(env, cookie)) }, 200, { 'set-cookie': cookie }); }
+  if (p === '/api/me/wants' && m === 'POST') return json(await WANT.addWant(env, req, await body(req)));
+  if (p === '/api/trending' && m === 'GET') return json(await WANT.trending(env), 200, { 'cache-control': 'public, max-age=300' });
   if (p === '/api/me/offers' && m === 'GET') { const c = await requireCustomer(env, req); return json({ offers: await OF.mine(env, c.id) }); }
   { const om = p.match(/^\/api\/offers\/(tr-f[a-z0-9]{7})$/); if (om && m === 'GET') { const o = await one(env, "SELECT * FROM offers WHERE id = ? AND status = 'live'", om[1]); if (!o) fail(404, 'not_found'); return json({ offer: OF.shopShape(o) }); } }
   if (p === '/api/me/passkeys' && m === 'GET') return json({ passkeys: await PK.list(env, req) });
@@ -84,7 +87,7 @@ async function api(req, env, url) {
   if (p === '/api/me' && m === 'DELETE') {
     const c = await requireCustomer(env, req);
     await run(env, 'UPDATE customers SET email = NULL, google_sub = NULL, name = NULL, phone = NULL, pickup = NULL, deleted = ? WHERE id = ?', now(), c.id);
-    await run(env, 'DELETE FROM sessions WHERE customer_id = ?', c.id); await log(env, c.id, 'customer.deleted', c.id);
+    await run(env, 'DELETE FROM sessions WHERE customer_id = ?', c.id); await WANT.forgetWants(env, c.id); await run(env, 'DELETE FROM passkeys WHERE customer_id = ?', c.id); await log(env, c.id, 'customer.deleted', c.id);
     return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   }
   if (p === '/api/me/prefs' && m === 'GET') { const c = await requireCustomer(env, req); return json({ prefs: await prefsOf(env, c.id) }); }
@@ -296,6 +299,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     await loadFx(env).catch(() => {});
-    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {}), HX.digestHourly(env).catch(e => console.error('digest', e && e.stack || e))]));
+    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), WANT.demandHourly(env).catch(e => console.error('demand', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {}), HX.digestHourly(env).catch(e => console.error('digest', e && e.stack || e))]));
   }
 };

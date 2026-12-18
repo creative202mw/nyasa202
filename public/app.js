@@ -8007,6 +8007,10 @@ openCart = function () {
   document.querySelectorAll('#toasts .toast').forEach(t => { if (t.querySelector('[data-a="cart"],[data-a="opencart"]') || /^Added /.test(t.innerText)) { t.classList.add('out'); setTimeout(() => t.remove(), 320); } });
 };
 
+/* icons this layer needs, if the shop doesn't have them yet */
+if (!IC.trend) IC.trend = 'M23 6l-9.5 9.5-5-5L1 18M17 6h6v6';
+if (!IC.download) IC.download = 'M12 4v11M7 10l5 5 5-5M5 20h14';
+
 /* ===================== v21: found for you, a search that never dead-ends, passkeys, gift-bag payments, the app ===================== */
 
 /* 1. Found for you: items the team found for shoppers. They join the shop like any other item (same prices, same
@@ -8297,6 +8301,70 @@ H.fyopen = async () => { await loadMyOffers(); const p = [...OFS.mine].sort((a, 
 // a phone buzz only after the shopper has touched the page (browsers refuse it before, and log an error)
 const _buzz21 = buzz;
 buzz = function () { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; return _buzz21.apply(this, arguments); };
+
+/* 7. The shop learns from searches. A search that finds little is remembered on this device (and, signed in, on the
+   server for 60 days). When matching items arrive, the next visit opens with them, and signed-in shoppers get a
+   message. The trending chips and the "Popular this week" row follow what people actually search for and bag. */
+const WANT_KEY = 'ny:wants';
+const wantsGet = () => { try { return (JSON.parse(localStorage.getItem(WANT_KEY) || '[]') || []).filter(w => w && w.q && Date.now() - w.at < 60 * 864e5); } catch (e) { return []; } };
+const wantsSet = l => { try { localStorage.setItem(WANT_KEY, JSON.stringify(l.slice(0, 15))); } catch (e) {} };
+const learnOn = () => S.p13nOn !== false;
+const nowFor = q => live('tr').filter(p => matches(p, q));
+const _doSearch21 = doSearch;
+doSearch = function (q) {
+  const r = _doSearch21.apply(this, arguments);
+  try {
+    q = String(q || '').trim(); if (q.length < 2 || !learnOn()) return r;
+    const found = nowFor(q), l = wantsGet().filter(w => w.q.toLowerCase() !== q.toLowerCase());
+    if (found.length < 3) {
+      l.unshift({ q, at: Date.now(), had: found.map(p => p.id) }); wantsSet(l);
+      if (window.NYM && NYM.signedIn()) NYM.API.post('/me/wants', { q, n: found.length }).catch(() => {});
+    } else wantsSet(l); // they've seen plenty for it now
+  } catch (e) {}
+  return r;
+};
+// what arrived since: items matching a remembered search that weren't there when they searched
+function wantsArrived() {
+  const out = [];
+  for (const w of wantsGet()) { const fresh = nowFor(w.q).filter(p => !(w.had || []).includes(p.id)); if (fresh.length) out.push({ w, fresh: byScore(fresh) }); }
+  return out;
+}
+const HN = { i: 0, toasted: false };
+function hereNowRail() {
+  const a = wantsArrived(); if (!a.length) return '';
+  const cur = a[Math.min(HN.i, a.length - 1)];
+  return `<section class="blk hn" id="hnrail"><div class="hn-glow" aria-hidden="true"></div>${head(`${I('sparkle')}You looked for “${esc(cur.w.q)}”. It’s here now`, cur.fresh.length === 1 ? 'Just arrived, picked with you in mind.' : `${cur.fresh.length} new since you searched.`, a.length > 1 ? `<div class="hn-q">${a.map((x, i) => `<button class="chip" data-a="hnq" data-v="${i}" aria-pressed="${x === cur}">${esc(x.w.q)}</button>`).join('')}</div>` : '')}${rail(cur.fresh.slice(0, 12))}<button class="linkbtn hn-x" data-a="hnx" data-v="${esc(cur.w.q)}">${I('check')}Got it, stop showing this</button></section>`;
+}
+H.hnq = el => { HN.i = +el.dataset.v || 0; const s = document.getElementById('hnrail'); if (s) s.outerHTML = hereNowRail(); };
+H.hnx = el => { wantsSet(wantsGet().filter(w => w.q !== el.dataset.v)); HN.i = 0; const s = document.getElementById('hnrail'); if (s) { s.classList.add('fi-flip'); setTimeout(() => { const h = hereNowRail(); s.outerHTML = h || ''; }, 260); } };
+// opening something they waited for counts as seen
+const _openProduct21 = openProduct;
+openProduct = function (id) { try { const p = byId(id); if (p) { const l = wantsGet(), keep = l.filter(w => !(matches(p, w.q) && !(w.had || []).includes(p.id))); if (keep.length !== l.length) wantsSet(keep); } } catch (e) {} return _openProduct21.apply(this, arguments); };
+// trending: live searches that bring results, and what's being bagged this week
+const TRN = { items: [], at: 0 };
+async function loadTrending() {
+  try {
+    const r = await fetch('/api/trending', { credentials: 'same-origin' }).then(x => x.ok ? x.json() : null); if (!r) return;
+    const terms = (r.terms || []).map(t => t[0]).filter(q => nowFor(q).length >= 3).slice(0, 8);
+    if (terms.length >= 4) TRENDS.splice(0, TRENDS.length, ...terms);
+    TRN.items = (r.items || []).map(byId).filter(p => p && p.dir === 'tr' && hubOf(p) === S.hub && regOK(p) && !p.oos); TRN.at = Date.now();
+    if (S.view === 'home' && !document.getElementById('poprail')) { const h = popRail(), at = document.querySelectorAll('#main .blk')[2]; if (h && at) at.insertAdjacentHTML('afterend', h); }
+  } catch (e) {}
+}
+function popRail() { const L = TRN.items.slice(0, 12); return L.length >= 6 ? `<section class="blk" id="poprail">${head(`${I('trend')}Popular this week`, `What shoppers in ${S.region === 'ZW' ? 'Zimbabwe' : 'Malawi'} are adding to their bags right now.`)}${rail(L)}</section>` : ''; }
+(window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => loadTrending());
+const _render21b = render;
+render = function () {
+  const r = _render21b.apply(this, arguments);
+  try {
+    if (S.view === 'home' && S.dir === 'tr') {
+      if (!document.getElementById('hnrail')) { const h = hereNowRail(), at = document.querySelector('#main .blk'); if (h && at) { at.insertAdjacentHTML('beforebegin', h); if (!HN.toasted) { HN.toasted = true; const a = wantsArrived()[0]; setTimeout(() => toast(`Good news: “${esc(a.w.q)}” is in the shop now`, 'sparkle', { label: 'See it', a: 'hnsee' }), 900); } } }
+      if (!document.getElementById('poprail')) { const h = popRail(), at = document.querySelectorAll('#main .blk')[2]; if (h && at) at.insertAdjacentHTML('afterend', h); }
+    }
+  } catch (e) {}
+  return r;
+};
+H.hnsee = () => { const s = document.getElementById('hnrail'); if (s) s.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); else nav('home'); };
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

@@ -91,8 +91,9 @@ export function orderMail(env, o, kind, extra = {}) {
 // the team found what a shopper asked for: a photo, the name and one button straight to the item
 export function offerEmail(env, d) {
   const s = site(env), url = `${s}/#p-${d.id}`, img = `${s}${d.photo}`;
-  const body = p(`Hello ${esc(d.name || 'there')}, good news: we found it.`) + `<a href="${url}" style="display:block;margin:6px 0 16px;text-decoration:none"><img src="${img}" alt="" width="240" style="display:block;width:240px;max-width:100%;border-radius:16px;border:0"></a>`
-    + p(`<b style="color:${C.ink}">${esc(d.item)}</b> is ready for you. Choose your size or colour and add it to your bag.`) + button('See it and add to bag', url) + p('It’s saved in your account too, under Found for you.', 'font-size:13.5px');
+  const body = p(d.q ? `Hello ${esc(d.name || 'there')}, you searched for “${esc(d.q)}” and it’s in the shop now.` : `Hello ${esc(d.name || 'there')}, good news: we found it.`) + `<a href="${url}" style="display:block;margin:6px 0 16px;text-decoration:none"><img src="${img}" alt="" width="240" style="display:block;width:240px;max-width:100%;border-radius:16px;border:0"></a>`
+    + p(`<b style="color:${C.ink}">${esc(d.item)}</b> is ready for you. Choose your size or colour and add it to your bag.`) + button('See it and add to bag', url) + p(d.q ? 'You’re getting this because you searched for it while signed in. We only tell you once.' : 'It’s saved in your account too, under Found for you.', 'font-size:13.5px');
+  if (d.q) return { subject: `“${d.q}” is in the shop now`, html: layout(env, { pre: `${d.item} just arrived.`, eyebrow: 'New in', title: `“${d.q}” is here`, body }), text: textOf(`“${d.q}” is in the shop now`, [`${d.item} just arrived.`, url]) };
   return { subject: `We found it: ${d.item}`, html: layout(env, { pre: `${d.item} is ready to add to your bag.`, eyebrow: 'Found for you', title: 'We found it', body }), text: textOf('We found it', [`${d.item} is ready for you.`, url]) };
 }
 export function quoteEmail(env, r, quote) {

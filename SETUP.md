@@ -249,6 +249,13 @@ When a search finds little or nothing, the shop shows a **Find it for me** card.
 
 The shop installs like an app: on Android and computers people get an **Install** card from their second visit, and on iPhone a short "Share → Add to Home Screen" hint. Installed, it opens full screen. Pages and photos are kept on the phone, so it opens fast, saves data, and keeps browsing on a weak signal. Prices, the bag and checkout always come live from the server. The account page has a **Nyasa202 on your home screen** card too.
 
+## The shop learns from searches
+
+- Every search is counted anonymously. When the same search finds nothing five or more times in a week, the team chat gets a message naming it and saying how many signed-in shoppers are waiting. Team Hub → Finds lists these searches with a **waiting** count.
+- When a search finds little, the shop remembers it on that shopper's device. Signed-in shoppers' searches are also kept on the server for 60 days, and deleted with their account. When a matching item arrives, two things happen. Their next visit opens with **"You looked for … It's here now"**, plus a short toast. Signed-in shoppers also get an email and an account message the moment you add it to the shop for everyone, sent once.
+- The search box's **Trending now** chips follow what people really searched for this week, as long as the shop has results for it. The home page also gains a **Popular this week** row once there's enough data, ranked by what was bagged, saved and viewed.
+- New items still come from you (Finds) or, later, a supplier feed. The shop just makes sure the right people hear about them.
+
 ## Day to day
 
 - **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.

@@ -7,6 +7,7 @@ import { notify } from './members.js';
 import { sendMail } from './notify.js';
 import { whatsapp } from './whatsapp.js';
 import { offerEmail } from './emails.js';
+import { tellWaiting, waiting } from './wants.js';
 
 const NO_SOURCE = /trendyol|hepsiburada|amazon\.com\.tr|n11\b|\bshein\b|aliexpress|\btemu\b|dsmcdn/i;
 export const CATS = ['women', 'modest', 'men', 'kids', 'shoes', 'beauty', 'acc', 'home', 'sports'];
@@ -36,7 +37,8 @@ export async function teamList(env) {
   const rows = await all(env, 'SELECT o.*, (SELECT COUNT(*) FROM orders x WHERE x.items LIKE \'%"\' || o.id || \'"%\' AND x.status NOT IN (\'cancelled\',\'awaiting_payment\')) AS sold FROM offers o WHERE status != \'deleted\' ORDER BY updated DESC LIMIT 300');
   const since = now() - 14 * 864e5, day = new Date(since).toISOString().slice(0, 10);
   const zero = await all(env, "SELECT q, SUM(n) AS n, MAX(day) AS last FROM search_stats WHERE zero = 1 AND day >= ? GROUP BY q ORDER BY n DESC LIMIT 40", day).catch(() => []);
-  return { offers: rows.map(o => ({ ...shopShape(o), link: o.link || '', status: o.status, rq: o.rq || '', cid: o.cid || '', sold: o.sold || 0, by: o.by || '', updated: o.updated })), zero, cats: CATS, sizes: Object.keys(SZS) };
+  const wait = await waiting(env).catch(() => ({}));
+  return { offers: rows.map(o => ({ ...shopShape(o), link: o.link || '', status: o.status, rq: o.rq || '', cid: o.cid || '', sold: o.sold || 0, by: o.by || '', updated: o.updated })), zero: zero.map(z => ({ ...z, wait: wait[z.q] || 0 })), cats: CATS, sizes: Object.keys(SZS) };
 }
 export async function save(env, who, b) {
   const id = b.id ? str(b.id, 20) : 'tr-f' + alnum(7).toLowerCase();
@@ -88,8 +90,11 @@ export async function save(env, who, b) {
       if (r.phone) await whatsapp(env, r.phone, 'quote', [String(r.name || '').split(' ')[0] || 'there', rq, `We found it: ${name}. Open your Nyasa202 account to add it to your bag.`]).catch(() => {});
     }
   }
-  await log(env, who, was ? 'team.offer_updated' : 'team.offer_added', id, { scope, rq });
-  return { offer: { ...shopShape(o), link: o.link, status: o.status, rq: o.rq || '' } };
+  // newly in the shop for everyone: tell the shoppers who searched for it and found little
+  let told = 0;
+  if (scope === 'all' && status === 'live' && (!was || was.scope !== 'all' || was.status !== 'live')) told = await tellWaiting(env, o).catch(() => 0);
+  await log(env, who, was ? 'team.offer_updated' : 'team.offer_added', id, { scope, rq, told });
+  return { offer: { ...shopShape(o), link: o.link, status: o.status, rq: o.rq || '' }, told };
 }
 export async function photoOf(env, id, n) {
   const r = await one(env, 'SELECT ct, data FROM offer_photos WHERE id = ? AND n = ?', id, n).catch(() => null);
