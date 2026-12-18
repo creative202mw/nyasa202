@@ -8294,6 +8294,9 @@ function appPanel() {
   return `<section class="panel app21"><div class="app21-t"><span class="appn-ic"><img src="/apple-touch-icon.png" alt=""></span><span><b>Nyasa202 on your home screen</b><small>Opens in a tap like any app. Light on data, no app store.</small></span></div><button class="btn sec sm press" data-a="appopen">${I('download')}${APP.ios ? 'Show me how' : 'Install the app'}</button></section>`;
 }
 H.fyopen = async () => { await loadMyOffers(); const p = [...OFS.mine].sort((a, b) => (b.foundAt || 0) - (a.foundAt || 0))[0]; if (p) nav('p-' + p.id); else nav('account'); };
+// a phone buzz only after the shopper has touched the page (browsers refuse it before, and log an error)
+const _buzz21 = buzz;
+buzz = function () { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; return _buzz21.apply(this, arguments); };
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
