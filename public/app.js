@@ -8366,6 +8366,122 @@ render = function () {
 };
 H.hnsee = () => { const s = document.getElementById('hnrail'); if (s) s.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); else nav('home'); };
 
+/* 8. A feed for each shopper. The shop already learns departments and aisles from what someone looks at; now it also
+   learns tags (gift, office, wedding…), brands and the price range they're comfortable with, takes what they tell us
+   they're shopping for, and turns it into a few rows made for them: their top interests, and little extras. */
+PZ.tag = PZ.tag || {}; PZ.brand = PZ.brand || {}; PZ.price = PZ.price || []; PZ.int = PZ.int || [];
+const _track21 = track;
+track = function (type, x) {
+  _track21.apply(this, arguments);
+  try {
+    if (!S.p13nOn || !x || !x.id || x.custom) return;
+    const w = { view: 3, add: 6, save: 5, try: 5 }[type] || 1;
+    (x.tags || []).forEach(t => { PZ.tag[t] = (PZ.tag[t] || 0) + w; });
+    if (x.brand) PZ.brand[x.brand] = (PZ.brand[x.brand] || 0) + w;
+    if (x.dir === 'tr' && (type === 'add' || type === 'save' || type === 'view')) { PZ.price = [unit(x).deal, ...PZ.price].slice(0, 30); }
+    mem.set('pz', PZ);
+  } catch (e) {}
+};
+// who a shopper might be: each persona is a test on items; strength comes from what they've looked at and chosen
+const PERSONAS = {
+  women: ['Women’s style', 'Style picks for you', p => p.cat === 'women'],
+  men: ['Men’s style', 'Sharp picks for him', p => p.cat === 'men'],
+  modest: ['Modest wear', 'Modest edits for you', p => p.cat === 'modest'],
+  shoes: ['Shoes and bags', 'Shoes and bags you’ll want', p => p.cat === 'shoes'],
+  beauty: ['Beauty', 'Beauty you’ll love', p => p.cat === 'beauty'],
+  home: ['Home', 'For your home', p => p.cat === 'home'],
+  kids: ['Kids and baby', 'For the little ones', p => p.cat === 'kids'],
+  sport: ['Sport', 'For your training', p => p.cat === 'sports'],
+  acc: ['Watches and jewellery', 'Finishing touches', p => p.cat === 'acc'],
+  gifts: ['Gifts', 'Gifts they’ll love', p => (p.tags || []).includes('gift')],
+  office: ['Work wear', 'Ready for the working week', p => (p.tags || []).includes('office')],
+  events: ['Weddings and events', 'For your next big day', p => (p.tags || []).some(t => ['wedding', 'church', 'eid', 'festive'].includes(t))],
+  tech: ['Phones and tech', 'For the techie in you', p => p.cat === 'tech'],
+  car: ['Car and motor', 'For your ride', p => p.cat === 'auto'],
+  hobby: ['Hobbies', 'For your hobbies', p => p.cat === 'hobby']
+};
+const TAGP = { gift: 'gifts', office: 'office', wedding: 'events', church: 'events', eid: 'events', festive: 'events' };
+const CATP = { women: 'women', men: 'men', modest: 'modest', shoes: 'shoes', beauty: 'beauty', home: 'home', kids: 'kids', sports: 'sport', acc: 'acc', tech: 'tech', auto: 'car', hobby: 'hobby' };
+function personaWeights() {
+  const w = {};
+  for (const [c, v] of Object.entries(PZ.cat || {})) { const k = CATP[c]; if (k) w[k] = (w[k] || 0) + v; }
+  for (const [t, v] of Object.entries(PZ.tag || {})) { const k = TAGP[t]; if (k) w[k] = (w[k] || 0) + v * .8; }
+  (PZ.int || []).forEach(k => { w[k] = (w[k] || 0) + 14; });
+  return w;
+}
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+// the shop's own ranking gains tags, brands, price comfort and chosen interests
+const _score21 = score;
+score = function (p) {
+  let s = _score21(p);
+  if (!S.p13nOn || !p) return s;
+  const tags = p.tags || [];
+  s += Math.min(5, tags.reduce((a, t) => a + (PZ.tag[t] || 0), 0) * .12);
+  if (p.brand && PZ.brand[p.brand]) s += Math.min(4, PZ.brand[p.brand] * .35);
+  if (PZ.price.length >= 4 && p.dir === 'tr') { const m = median(PZ.price), r = Math.log(Math.max(.01, unit(p).deal) / Math.max(.01, m)); s += 2.5 * Math.exp(-(r * r) / .6); }
+  if (PZ.int.length) for (const k of PZ.int) { const P0 = PERSONAS[k]; if (P0 && P0[2](p)) { s += 5; break; } }
+  return s;
+};
+// one row per strong interest (up to two), varied by aisle so it never looks like one shelf
+function spread(list, n) { const by = {}, out = []; list.forEach(p => { (by[p.sub] = by[p.sub] || []).push(p); }); const qs = Object.values(by); for (let i = 0; out.length < n && qs.some(q => q.length); i = (i + 1) % qs.length) { const q = qs[i]; if (q.length) out.push(q.shift()); } return out; }
+function personaRails(exclude) {
+  if (!S.p13nOn) return '';
+  const L = live('tr'), w = personaWeights(), keys = Object.keys(w).filter(k => PERSONAS[k] && w[k] >= 8).sort((a, b) => w[b] - w[a]).slice(0, 2);
+  return keys.map(k => { const P0 = PERSONAS[k], items = spread(byScore(L.filter(p => P0[2](p) && !exclude.has(p.id))), 12); items.forEach(p => exclude.add(p.id)); return items.length >= 5 ? `<section class="blk fy-p" data-persona="${k}">${head(`${I('sparkle')}${P0[1]}`, 'Chosen from what you’ve been looking at. It keeps learning as you browse.')}${rail(items)}</section>` : ''; }).join('');
+}
+// little extras: small, happy things that slip into any bag
+function extrasRail(exclude) {
+  const L = live('tr').filter(p => p.dir === 'tr' && !exclude.has(p.id)); if (L.length < 20) return '';
+  const cut = S.region === 'ZW' ? 12 : 10, c = curNow('tr');
+  const small = byScore(L.filter(p => unit(p).deal <= cut)).slice(0, 40), items = spread(small, 12);
+  return items.length >= 6 ? `<section class="blk fy-x">${head(`${I('gift')}Little extras`, `Small things that make a big smile, all under ${fmt(cv(cut, c), c)}.`, '<button class="linkbtn" data-a="fyextras">See more' + I('right') + '</button>')}${rail(items)}</section>` : '';
+}
+H.fyextras = () => { S.q = ''; const cut = S.region === 'ZW' ? 12 : 10; S.filters = { ...(S.filters || {}), max: cut }; nav('deals'); };
+// first visit: a one-tap "what are you shopping for?" so the shop is theirs from the start
+const fykSeen = () => { try { return +localStorage.getItem('ny:fyk') || 0; } catch (e) { return 0; } };
+function interestPicker() {
+  if (!S.p13nOn || hasSignal() || PZ.int.length || Date.now() - fykSeen() < 7 * 864e5) return '';
+  const L = live('tr'), avail = Object.keys(PERSONAS).filter(k => L.filter(PERSONAS[k][2]).length >= 6);
+  if (avail.length < 4) return '';
+  return `<section class="blk fyk" id="fyk"><div class="fyk-h"><span class="eyebrow">${I('sparkle')}Make it yours</span><h2>What are you shopping for?</h2><p>Pick a few and the shop rearranges itself around you. You can change it any time.</p></div>
+    <div class="fyk-c">${avail.map((k, i) => `<button class="chip fyk-b" data-a="fykb" data-v="${k}" aria-pressed="false" style="--i:${i}">${esc(PERSONAS[k][0])}</button>`).join('')}</div>
+    <div class="fyk-a"><button class="btn pri sm press" data-a="fykgo" disabled>${I('check')}Show me my shop</button><button class="linkbtn" data-a="fykno">Not now</button></div></section>`;
+}
+H.fykb = el => { const on = el.getAttribute('aria-pressed') !== 'true'; el.setAttribute('aria-pressed', on); buzz('light'); const go = document.querySelector('[data-a="fykgo"]'); if (go) go.disabled = !document.querySelector('.fyk-b[aria-pressed="true"]'); };
+H.fykgo = () => {
+  const picks = [...document.querySelectorAll('.fyk-b[aria-pressed="true"]')].map(b => b.dataset.v); if (!picks.length) return;
+  PZ.int = picks; picks.forEach(k => { const c = Object.keys(CATP).find(x => CATP[x] === k); if (c) PZ.cat[c] = (PZ.cat[c] || 0) + 4; const t = Object.keys(TAGP).find(x => TAGP[x] === k); if (t) PZ.tag[t] = (PZ.tag[t] || 0) + 6; });
+  mem.set('pz', PZ); try { localStorage.setItem('ny:fyk', String(Date.now())); } catch (e) {}
+  const s = document.getElementById('fyk'); if (s) s.classList.add('fyk-done');
+  buzz('success'); setTimeout(() => { rerender(); toast('Your shop is set. It keeps learning as you browse', 'sparkle'); const f = document.querySelector('.fy-p'); if (f) f.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }); }, reduced() ? 0 : 380);
+};
+H.fykno = () => { try { localStorage.setItem('ny:fyk', String(Date.now())); } catch (e) {} const s = document.getElementById('fyk'); if (s) { s.classList.add('fi-flip'); setTimeout(() => s.remove(), 280); } };
+const _render21c = render;
+render = function () {
+  const r = _render21c.apply(this, arguments);
+  try {
+    if (S.view === 'home' && S.dir === 'tr' && !document.querySelector('.fy-p, .fy-x, #fyk')) {
+      const heads = [...document.querySelectorAll('#main .blk > .sec-head h2')], pick = heads.find(h => /^(Picked for you|Popular in)/.test(h.textContent)), sec = pick && pick.closest('.blk');
+      const exclude = new Set(sec ? [...sec.querySelectorAll('[data-id]')].map(e => e.dataset.id) : []);
+      const pk = interestPicker();
+      // the picker sits near the top on a first visit; the rows made for them follow "Picked for you"
+      const first = document.querySelector('#main .blk'); if (pk && first) first.insertAdjacentHTML('afterend', pk);
+      if (sec) sec.insertAdjacentHTML('afterend', personaRails(exclude) + extrasRail(exclude));
+    }
+  } catch (e) {}
+  return r;
+};
+// account: the interests they picked, editable
+const _acc21b = accountView;
+accountView = function () {
+  let h = _acc21b.apply(this, arguments);
+  if (!S.p13nOn) return h;
+  const L = live('tr'), avail = Object.keys(PERSONAS).filter(k => L.filter(PERSONAS[k][2]).length >= 6);
+  const panel = `<section class="panel fyacc" id="interests"><h3>${I('sparkle')}Your shop is built around</h3><p class="muted small" style="margin:-4px 0 12px">Pick what you shop for. Your home page leads with it, and it keeps learning from what you look at.</p><div class="fyk-c">${avail.map(k => `<button class="chip fyk-a2" data-a="fyka" data-v="${k}" aria-pressed="${PZ.int.includes(k)}">${esc(PERSONAS[k][0])}</button>`).join('')}</div></section>`;
+  const at = h.indexOf('<section class="panel sec21"'); return at > 0 ? h.slice(0, at) + panel + h.slice(at) : h + panel;
+};
+H.fyka = el => { const k = el.dataset.v, on = !PZ.int.includes(k); PZ.int = on ? [...PZ.int, k] : PZ.int.filter(x => x !== k); el.setAttribute('aria-pressed', on); mem.set('pz', PZ); buzz('light'); toast(on ? `More ${PERSONAS[k][0].toLowerCase()} on your home page` : 'Updated', 'check'); };
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 

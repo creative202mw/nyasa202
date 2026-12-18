@@ -256,6 +256,13 @@ The shop installs like an app: on Android and computers people get an **Install*
 - The search box's **Trending now** chips follow what people really searched for this week, as long as the shop has results for it. The home page also gains a **Popular this week** row once there's enough data, ranked by what was bagged, saved and viewed.
 - New items still come from you (Finds) or, later, a supplier feed. The shop just makes sure the right people hear about them.
 
+## A feed for each shopper
+
+- The shop learns from what each person looks at, bags and saves. It tracks departments and aisles, and also tags (gifts, work wear, weddings and events), brands, and the price range they usually buy in. It ranks everything with that, so "Recommended for you" really is.
+- On a first visit, the home page asks **"What are you shopping for?"** with one-tap choices. Then the shop rearranges itself: up to two rows made for their strongest interests, for example "Beauty you'll love" or "For your next big day", followed by **Little extras**, small things under about $10 that slip into any bag. Shoppers can change their choices any time under **Your shop is built around** on the account page.
+- Everything stays on the shopper's own phone, and turning personalisation off in settings switches it off.
+- New departments (Phones and tech, Car and motor, Hobbies) light up automatically once they have items.
+
 ## Day to day
 
 - **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.
