@@ -136,6 +136,15 @@ await step('email code: Turnstile required, wrong codes lock after 5 tries', asy
   err(await call('POST', '/api/auth/email/verify', { email: 'tendai@example.com', code: code2 }, { cookie: '' }), 400, 'code_expired', 'code reuse');
 });
 const tendaiJar = jar; jar = googleJar;
+await step('Google signs in to the account first made with an email code (same email, any case), and links it', async () => {
+  const keep = jar; jar = '';
+  const v = ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, sub: 'g-tendai', email: 'Tendai@Example.com', name: 'tendai', exp: Math.floor(clock / 1000) + 600 }) }, { cookie: '' }), 'google onto email account');
+  const tid = (await env.DB.prepare('SELECT id, google_sub FROM customers WHERE email = ?').bind('tendai@example.com').first());
+  assert.equal(v.me.id, tid.id); assert.equal(tid.google_sub, 'g-tendai');
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM customers WHERE email = ?').bind('tendai@example.com').first()).n, 1);
+  const again = ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, sub: 'g-tendai', email: 'tendai@example.com', exp: Math.floor(clock / 1000) + 600 }) }, { cookie: '' }), 'again'); assert.equal(again.me.id, tid.id);
+  jar = keep;
+});
 
 await step('server prices match the shop to the cent (5 carts, MW and ZW, tiers, door, bus)', async () => {
   const { quote } = await import('../src/pricing.js');
