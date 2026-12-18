@@ -10,7 +10,7 @@ import { offerEmail } from './emails.js';
 import { tellWaiting, waiting } from './wants.js';
 
 const NO_SOURCE = /trendyol|hepsiburada|amazon\.com\.tr|n11\b|\bshein\b|aliexpress|\btemu\b|dsmcdn/i;
-export const CATS = ['women', 'modest', 'men', 'kids', 'shoes', 'beauty', 'acc', 'home', 'sports'];
+export const CATS = ['women', 'modest', 'men', 'kids', 'shoes', 'beauty', 'acc', 'home', 'sports', 'tech', 'auto', 'gifts', 'hobby'];
 const CLOTH = ['women', 'modest', 'men', 'kids', 'sports'];
 const SZS = { W: ['XS', 'S', 'M', 'L', 'XL'], M: ['S', 'M', 'L', 'XL', 'XXL'], WN: ['36', '38', '40', '42', '44'], SH: ['36', '37', '38', '39', '40', '41'], MSH: ['40', '41', '42', '43', '44', '45'], K: ['2–3y', '4–5y', '6–7y', '8–9y', '10–11y'] };
 

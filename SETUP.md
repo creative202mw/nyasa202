@@ -261,7 +261,16 @@ The shop installs like an app: on Android and computers people get an **Install*
 - The shop learns from what each person looks at, bags and saves. It tracks departments and aisles, and also tags (gifts, work wear, weddings and events), brands, and the price range they usually buy in. It ranks everything with that, so "Recommended for you" really is.
 - On a first visit, the home page asks **"What are you shopping for?"** with one-tap choices. Then the shop rearranges itself: up to two rows made for their strongest interests, for example "Beauty you'll love" or "For your next big day", followed by **Little extras**, small things under about $10 that slip into any bag. Shoppers can change their choices any time under **Your shop is built around** on the account page.
 - Everything stays on the shopper's own phone, and turning personalisation off in settings switches it off.
-- New departments (Phones and tech, Car and motor, Hobbies) light up automatically once they have items.
+- The interest picker offers **Phones and tech**, **Car and motor**, **Hobbies** and **Gifts** now that those departments have items.
+
+## New departments (December 2026)
+
+- **Tech and gadgets** (chargers and cables, earbuds and speakers, smartwatches, laptop stands, mice and keyboards, SSDs, flash drives and memory cards, phone stands and tripods, gaming controllers), **Car and motor** (phone holders and car chargers, seat covers, mats, steering wheel covers, organisers, dash cams, car care, motorbike gloves and helmets), **Gifts and cute finds** (charms and plushies, sticker books and 2027 planners, mugs, gift sets, candles, party décor, photo frames) and **Hobbies and play** (crochet kits, jigsaws, chess sets, table games, ukuleles, camp chairs).
+- New aisles: Kids → Toys and building, Home → Small appliances and Storage, Beauty → Straighteners and dryers, and more wigs.
+- 239 items, all best-sellers rated 4.2 or more with 40+ reviews. Left out on purpose: power banks and loose batteries, liquids such as paints and lip gloss, food, and phone cases that fit only one model. Very bulky things (air fryers, pairs of camp chairs) were also left out because air freight charges by size.
+- Kettles, blenders, toastie makers, straighteners and dryers say in their description that they come with a **European two-pin plug**. Malawi uses UK-style three-pin sockets, so shoppers need an adapter.
+- Helmets are priced at 4 kg because the box is big for its weight.
+- The department menu now only lists aisles that have items, so Tech in Shop Turkey shows its own aisles and not the South Africa solar ones.
 
 ## Day to day
 

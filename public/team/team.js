@@ -1087,8 +1087,8 @@
   };
 
   /* ---------- Finds: what shoppers asked for or searched without luck, found and added ---------- */
-  const SUBS = { women: 'dresses, tops, bottoms', modest: 'abayas, hijabs', men: 'shirts, suits, jeans', kids: 'girls, boys, baby', shoes: 'heels, sneakers, bags', beauty: 'skincare, makeup, hair', acc: 'watches, jewellery, tech', home: 'kitchen, bedding, decor', sports: 'gym, outdoor' };
-  const CATL = { women: 'Women', modest: 'Modest wear', men: 'Men', kids: 'Kids and baby', shoes: 'Shoes and bags', beauty: 'Beauty', acc: 'Accessories and tech', home: 'Home and living', sports: 'Sports' };
+  const SUBS = { women: 'dresses, tops, bottoms', modest: 'abayas, hijabs', men: 'shirts, suits, jeans', kids: 'girls, boys, baby', shoes: 'heels, sneakers, bags', beauty: 'skincare, makeup, hair', acc: 'watches, jewellery, eyewear', home: 'kitchen, bedding, decor', sports: 'gym, outdoor', tech: 'chargers, audio, storage', auto: 'holders, interior, care', gifts: 'cute, mugs, party', hobby: 'games, crafts, music' };
+  const CATL = { women: 'Women', modest: 'Modest wear', men: 'Men', kids: 'Kids and baby', shoes: 'Shoes and bags', beauty: 'Beauty', acc: 'Accessories', home: 'Home and living', sports: 'Sports', tech: 'Tech and gadgets', auto: 'Car and motor', gifts: 'Gifts and cute finds', hobby: 'Hobbies and play' };
   const SZL = { '': 'No sizes', W: 'Women XS–XL', M: 'Men S–XXL', WN: 'EU 36–44', SH: 'Shoes 36–41', MSH: 'Shoes 40–45', K: 'Kids 2–11y', custom: 'My own list' };
   const fqOf = r => String(r.descr || '').replace(/^Searched for:\s*/i, '').trim();
   VIEWS.found = {
