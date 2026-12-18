@@ -284,6 +284,36 @@ The shop installs like an app: on Android and computers people get an **Install*
 
 ## For developers
 
-- `npm test` runs 45 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
+- `npm test` runs 52 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
 - `npm run dev` starts the whole store on http://localhost:8787 with fake PayTR and PayChangu pages and email codes printed in the terminal. The team dashboard works at http://localhost:8787/team/. `NO_PAYCHANGU=1` hides mobile money.
 - Node 22.5 or newer. No dependencies.
+
+## Searches: what shoppers look for (December 2026)
+
+- **Team Hub → Searches** shows every search made in the shop, by people who are signed in and people who aren't. For each search it shows: how many times it was searched, how many different people searched it, the share who weren't signed in, its department, whether the shop has it now (nothing, only a few, or found), how many people are waiting to hear, and whether it's going up or down.
+- **By department** shows which departments people search most, and in gold how much of that the shop couldn't answer.
+- Tap **Next round** on any search to put it on the shortlist for the next product round. **Copy the list** copies it out, and **CSV** downloads the full table.
+- "Different people" comes from a random key the shop keeps on each device; only a hash of it is stored, never a name, email or account. Searches that look like a phone number or email are never kept. Nothing is recorded when a shopper turns personalisation off or their browser asks not to be tracked.
+- **Without an account:** when a search finds little, the shopper can leave an email ("Notify me"). Signed-in shoppers are added automatically. Every hour the server checks the current shop against what people are waiting for. When there's more than there was when they searched, each person gets one email (and signed-in shoppers an inbox message), and their request is deleted. Guest emails are kept for 60 days at most.
+- **Problems shoppers hit**, at the bottom of Searches, groups errors the shop showed people (for example a failed Face ID or Touch ID setup) by device and browser. No names or emails are kept.
+
+## Member deals
+
+- Each Monday the server picks a set of items: half from what people view and bag most, half from the rest, with no more than a quarter from one department. For signed-in members those items are a little cheaper all week. Guests see the regular price with a "Members −5%" badge and a "Sign in free" link; members see "Member price". Checkout charges members the member price.
+- The regular price is the real price outside the deal week, so the saving is genuine. The default is 24 items at 5%. Change it in **Team Hub → Store settings → Member deals**; 0 turns it off. A member price never goes below the item's floor price.
+- The account page also has a **Member perks** panel: this week's member deals, price-drop alerts on saved items (items saved at a higher price are flagged), searches the shop is watching for them, and what's new. It greets people by time of day and capitalises their first name.
+
+## New arrivals
+
+- Each product round is a "batch" built into the shop. Returning shoppers see one "New since your last visit" card, with items matching their interests and browsing first, department chips, and "See all new" (the **New in** collection at /#col-new). First-time visitors don't see it. It never opens over checkout, sign-in or another open window.
+
+## Finding Nyasa202 on Google
+
+- Search engines get plain, fast pages: **/shop** (all departments), **/shop/<department>**, **/shop/<department>/<aisle>** and **/p/<item>**. Each has real prices from the same pricing checkout uses, plus Product, Breadcrumb and OnlineStore data for Google. **/sitemap.xml** lists them all, and robots.txt points to it. Every page links back into the shop. None of them name suppliers or exchange rates.
+- The home page has a proper title and description, a share picture (/img/og.jpg) for WhatsApp and Facebook previews, and a search box Google can show (/search?q=… opens the shop's search).
+- The bare domain (creativeincmw.com) now redirects to www.creativeincmw.com, so Google sees one address.
+- **To get listed faster, add the site to Google Search Console** (search.google.com/search-console) with the Creative202 Google account. Choose "URL prefix" with https://www.creativeincmw.com and the "HTML file" check. Put the file name Google gives you (like google1234abcd.html) in the worker setting `GSC_FILE` (Cloudflare → Workers → solitary-firefly-5168 → Settings → Variables), wait a minute, press Verify, then submit `sitemap.xml` under Sitemaps. Do the same in Bing Webmaster Tools, which can import from Google.
+
+## Face ID and Touch ID
+
+- The shop names the right thing for each device: Touch ID on a Mac, Face ID on iPhone and iPad, Windows Hello on a PC, and fingerprint or face on Android. If setting it up fails, the message says what to do, and the failure shows in Searches → Problems with the browser and device, so a pattern is easy to spot.

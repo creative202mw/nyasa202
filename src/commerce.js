@@ -109,7 +109,7 @@ export async function createOrder(env, req, b) {
   // delivery is to a city; on arrival the team arranges collection or paid door delivery with the customer
   const del = 'city', where = pickupName(region, str(b.pickup, 20, { req: true, name: 'pickup' })); if (!where) fail(400, 'bad_pickup');
   const buyer = { name: str(b.name, 80, { req: true, name: 'name' }), phone: cleanPhone(b.phone, true), collector: str(b.collector, 80), email: cust ? cust.email : '' };
-  const q = quote({ region, cur, lines: b.lines, door: false, bus: false, open: openHubs(env) });
+  const q = quote({ region, cur, lines: b.lines, door: false, bus: false, open: openHubs(env), member: !!cust });
   const { rnd, flo, fmt, C } = money(cur);
 
   // a gift bag pays first

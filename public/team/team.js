@@ -15,7 +15,7 @@
   const NEXT = { paid: ['bought', 'Mark bought'], bought: ['checked', 'Mark checked and photographed'], checked: ['on_the_way', 'Mark on the way'], on_the_way: ['ready', 'Mark arrived in the city'], ready: ['collected', 'Mark collected or delivered'] };
   const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'Paused for now. Orders get payment details on WhatsApp'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Cards in GBP/EUR/USD', 'Only matters once card payments are back'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytr', 'paytrFx'];
-  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['found', 'Finds', 'search', 'f'], ['customers', 'Customers', 'user', 'c']]],
+  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['found', 'Finds', 'search', 'f'], ['searches', 'Searches', 'trend', 'w'], ['customers', 'Customers', 'user', 'c']]],
     ['Grow', [['insights', 'Insights', 'trend', 'i'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
     ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['store', 'Store settings', 'truck', 'l'], ['team', 'Team & setup', 'gear', 's']]]];
   const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
@@ -860,7 +860,7 @@
       return `<div class="ph"><div><span class="eyebrow">Run the store</span><h1>Store settings</h1><p class="sub">Delivery costs, prices, shipment days and what shoppers see. Changes reach the shop within a minute, and checkout charges the same.</p></div>${last ? `<span class="muted small">Last change by ${esc(nameOf(last.by))}, ${ago(last.at)}</span>` : ''}</div>
       ${canEdit() ? '' : `<div class="note" style="margin-bottom:14px">${I('lock')}<span>You can look, but only the owner or a manager can change these.</span></div>`}
       ${D.pause.on && d.row.pause && d.row.pause.on ? `<div class="stwarn">${I('clock')}<span><b>New orders are paused${d.row.pause.reg !== 'all' ? ' in ' + ROUTE[d.row.pause.reg] : ''}.</b> Shoppers see: “${esc(d.row.pause.msg)}”</span><button class="btn sm" data-act="stunpause">Open orders again</button></div>` : ''}
-      <section class="card stcard"><div class="stcard-h"><h2>${I('truck')}Prices and delivery</h2>${segBtns('stg', g, [['mw', 'Malawi'], ['zw', 'Zimbabwe'], ['bulk', 'Bulk prices']])}</div>
+      <section class="card stcard"><div class="stcard-h"><h2>${I('truck')}Prices and delivery</h2>${segBtns('stg', g, [['mw', 'Malawi'], ['zw', 'Zimbabwe'], ['bulk', 'Bulk prices'], ['member', 'Member deals']])}</div>
         <div class="stgrid"><div class="stfields">${keys.map(k => stField(d, k)).join('')}
           ${g === 'mw' ? `<p class="muted small" style="margin:4px 0 0">Every Malawi price already includes delivery to the pickup point, so the shop says “Free delivery”. Raise the freight and prices rise with it.</p>` : g === 'zw' ? `<p class="muted small" style="margin:4px 0 0">In Zimbabwe, freight is split: part inside prices, part charged by weight at checkout, the rest from margin.</p>` : `<p class="muted small" style="margin:4px 0 0">Buying many of one item gets these discounts automatically, never below cost.</p>`}</div>
           <div class="stpv" id="stpv" aria-live="polite">${stPreview(d, S.stp)}</div></div>
@@ -1196,6 +1196,56 @@
       el.disabled = false; el.innerHTML = `${I('check')}Save`;
       if (r) { closeDrawer(); delete S.cache.found; S.sum = null; go('found', { force: true }); }
     }
+  });
+  /* ===================== v23: Searches (what shoppers look for, signed in or not), next round, problems ===================== */
+  Object.assign(ERRS, { bad_query: 'Type a search term first' });
+  const DEPT = { women: 'Women', modest: 'Modest wear', men: 'Men', kids: 'Kids and baby', shoes: 'Shoes and bags', beauty: 'Beauty', acc: 'Accessories', home: 'Home and living', sports: 'Sports', tech: 'Tech and gadgets', auto: 'Car and motor', gifts: 'Gifts', hobby: 'Hobbies and play', other: 'Not sure yet' };
+  const sqState = r => r.now === 0 ? ['none', 'Shop has nothing'] : r.now < 3 ? ['few', `Only ${r.now}`] : ['ok', `${r.now} in shop`];
+  const trendOf = r => { if (!r.prev) return r.n >= 3 ? `<span class="sq-up">${I('up')}new</span>` : ''; const d = Math.round((r.n - r.prev) / r.prev * 100); return d >= 20 ? `<span class="sq-up">${I('up')}${d}%</span>` : d <= -20 ? `<span class="sq-down">${I('down')}${-d}%</span>` : ''; };
+  const sqCsv = d => {
+    const rows = [['search', 'department', 'searches', 'previous period', 'people', 'not signed in %', 'shop has now', 'waiting to hear', 'next round']].concat(d.terms.map(r => [r.q, DEPT[r.cat] || r.cat, r.n, r.prev, r.people ?? '', r.guest ?? '', r.now, r.waiting, r.next ? 'yes' : '']));
+    return rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+  };
+  const sqSeg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${esc(l)}</button>`).join('')}</div>`;
+  VIEWS.searches = {
+    load: async () => api('GET', `searches?days=${S.sqd || 30}${S.sqr ? '&reg=' + S.sqr : ''}`),
+    render: d => {
+      S.sqData = d;
+      const f = S.sqf || 'all', dep = S.sqc || '';
+      const terms = d.terms.filter(r => (!dep || r.cat === dep) && (f === 'all' || (f === 'none' && r.now === 0) || (f === 'few' && r.now > 0 && r.now < 3) || (f === 'ok' && r.now >= 3) || (f === 'next' && r.next)));
+      const max = Math.max(1, ...d.depts.map(x => x.n)), t = d.totals;
+      return `<div class="ph"><div><span class="eyebrow">What shoppers look for</span><h1>Searches</h1><p class="sub">Every search in the shop, signed in or not. Mark what to load in the next round; shoppers waiting to hear are told the moment it lands.</p></div>
+        <div class="line sq-ctl">${sqSeg('sqd', String(d.days), [['7', '7 days'], ['30', '30 days'], ['90', '90 days']])}${sqSeg('sqr', d.reg || '', [['', 'Both'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']])}<button class="btn sm" data-act="sqcsv">${I('download')}CSV</button></div></div>
+      <div class="kpis">
+        <div class="kpi"><small>Searches</small><b>${num(t.searches)}</b><span class="muted small">${num(t.terms)} different things</span></div>
+        <div class="kpi"><small>People searching</small><b>${t.people ? num(t.people) : '—'}</b><span class="muted small">${t.guestPct != null ? `${t.guestPct}% not signed in` : 'Counting from today'}</span></div>
+        <div class="kpi ${t.unmet ? 'warn' : ''}"><small>Shop had little or nothing</small><b>${num(t.unmet)}</b><span class="muted small">${t.searches ? Math.round(100 * t.unmet / t.searches) : 0}% of searches</span></div>
+        <div class="kpi"><small>Waiting to hear</small><b>${num(t.waiting)}</b><span class="muted small">Signed in, or by email</span></div>
+      </div>
+      <div class="cols even">
+        <section class="card"><h2>${I('chart')}By department</h2><p class="muted small" style="margin:-6px 0 12px">Dark: searches the shop answered. Gold: searches it couldn’t (fewer than 3 items). Tap one to filter.</p>
+          <div class="sq-deps">${d.depts.length ? d.depts.map(x => `<button class="sq-dep ${dep === x.cat ? 'on' : ''}" data-act="sqc" data-v="${x.cat}"><span class="sq-dl">${esc(DEPT[x.cat] || x.cat)}</span><span class="sq-bar"><i style="width:${Math.round((x.n - x.unmet) / max * 100)}%"></i><i class="u" style="width:${Math.round(x.unmet / max * 100)}%"></i></span><b class="mono">${num(x.n)}</b></button>`).join('') : '<p class="muted">No searches yet in this period.</p>'}</div></section>
+        <section class="card sq-next"><h2>${I('flag')}Next round <span class="tag">${d.next.length}</span></h2><p class="muted small" style="margin:-6px 0 12px">What you’ve marked to add next. Copy it into the product round.</p>
+          ${d.next.length ? `<ul class="sq-nl">${d.next.map(x => `<li><b>${esc(x.q)}</b><span class="muted small">${esc(DEPT[x.cat] || x.cat)} · ${x.now ? `shop has ${x.now} now` : 'not in the shop yet'}</span><button class="ib sm" data-act="sqnext" data-v="${esc(x.q)}" data-on="0" title="Remove">${I('x')}</button></li>`).join('')}</ul><button class="btn sm" data-act="sqcopy">${I('copy')}Copy the list</button>` : '<p class="muted">Tap the flag on any search below to add it here.</p>'}</section>
+      </div>
+      <section class="card"><div class="line" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><h2 style="margin:0">${I('search')}What people searched${dep ? ` · ${esc(DEPT[dep] || dep)} <button class="btn ghost sm" data-act="sqc" data-v="">Show all</button>` : ''}</h2>
+        ${sqSeg('sqf', f, [['all', 'All'], ['none', 'Nothing in shop'], ['few', 'Only a few'], ['ok', 'Found'], ['next', 'Next round']])}</div>
+        ${terms.length ? `<div class="tw"><table class="t sq-t"><thead><tr><th>Search</th><th>Department</th><th class="r">Searches</th><th class="r">People</th><th class="r">Not signed in</th><th>Shop now</th><th class="r">Waiting</th><th></th></tr></thead><tbody>
+          ${terms.slice(0, 200).map(r => { const [k, l] = sqState(r); return `<tr><td data-l="Search"><b>${esc(r.q)}</b> ${trendOf(r)}</td><td data-l="Department">${esc(DEPT[r.cat] || r.cat)}</td><td data-l="Searches" class="r mono">${num(r.n)}</td><td data-l="People" class="r mono">${r.people ?? '—'}</td><td data-l="Not signed in" class="r mono">${r.guest != null ? r.guest + '%' : '—'}</td><td data-l="Shop now"><span class="sq-st ${k}">${l}</span></td><td data-l="Waiting" class="r mono">${r.waiting || ''}</td><td><button class="btn sm ${r.next ? 'dark' : ''}" data-act="sqnext" data-v="${esc(r.q)}" data-on="${r.next ? 0 : 1}" ${canEdit() ? '' : 'disabled'}>${I('flag')}${r.next ? 'In next round' : 'Next round'}</button></td></tr>`; }).join('')}
+        </tbody></table></div>` : '<p class="muted">Nothing here for this filter.</p>'}</section>
+      ${d.oops && d.oops.length ? `<section class="card"><h2>${I('alert')}Problems shoppers hit <span class="muted small">last 14 days</span></h2><p class="muted small" style="margin:-6px 0 12px">Errors the shop showed people, grouped. No names or emails are kept.</p>
+        <div class="tw"><table class="t"><thead><tr><th>Where</th><th>What</th><th>Device</th><th class="r">Times</th><th>Last</th></tr></thead><tbody>${d.oops.map(o => `<tr><td data-l="Where">${esc(o.w)}</td><td data-l="What"><span class="mono small">${esc(o.c || '')}</span>${o.m ? `<br><span class="muted small">${esc(o.m)}</span>` : ''}</td><td data-l="Device">${esc(o.ua || '')}</td><td data-l="Times" class="r mono">${o.n}</td><td data-l="Last">${ago(o.last)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+    }
+  };
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, v = el.dataset.v;
+    if (a === 'sqd') { S.sqd = v; S.cache.searches = null; go('searches', { force: true }); }
+    else if (a === 'sqr') { S.sqr = v; S.cache.searches = null; go('searches', { force: true }); }
+    else if (a === 'sqf') { S.sqf = v; go('searches'); }
+    else if (a === 'sqc') { S.sqc = S.sqc === v ? '' : v; go('searches'); }
+    else if (a === 'sqnext') { el.disabled = true; await act(() => api('POST', 'searches/next', { q: v, on: el.dataset.on === '1' }), el.dataset.on === '1' ? 'Added to the next round' : 'Removed'); S.cache.searches = null; go('searches', { force: true }); }
+    else if (a === 'sqcsv') { const d = S.sqData; if (!d) return; const b = new Blob([sqCsv(d)], { type: 'text/csv' }), u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `nyasa202-searches-${d.days}d.csv`; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+    else if (a === 'sqcopy') { const d = S.sqData; if (!d) return; const txt = d.next.map(x => `${x.q} (${DEPT[x.cat] || x.cat})`).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Copied'); } catch (x) { toast('Couldn’t copy here', true); } }
   });
   /* ---------- start ---------- */
   drawNav();

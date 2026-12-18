@@ -7644,7 +7644,7 @@ function nytAdd(id, k) { if (!id || !nytOn()) return; const r = NYT.p[id] || (NY
 function nytFlush() {
   clearTimeout(NYT.t); NYT.t = null;
   if (!Object.keys(NYT.p).length && !NYT.s.length) return;
-  const body = JSON.stringify({ p: NYT.p, s: NYT.s, reg: S.region || '' }); NYT.p = {}; NYT.s = [];
+  const body = JSON.stringify({ p: NYT.p, s: NYT.s, reg: S.region || '', dv: DV23, m: nytMember() }); NYT.p = {}; NYT.s = [];
   try { if (navigator.sendBeacon && navigator.sendBeacon('/api/t', new Blob([body], { type: 'text/plain' }))) return; } catch (e) {}
   try { fetch('/api/t', { method: 'POST', body, headers: { 'content-type': 'text/plain' }, keepalive: true, credentials: 'same-origin' }).catch(() => {}); } catch (e) {}
 }
@@ -7658,7 +7658,7 @@ track = function (type, x) {
   if (k && x.id && !x.custom) nytAdd(x.id, k);
   if (type === 'search' && typeof x === 'string' && nytOn()) {
     const zero = !P.some(p => !p.oos && !p.custom && matches(p, x));
-    NYT.s.push([x.slice(0, 60), zero ? 1 : 0]); if (NYT.s.length > 8) NYT.s.shift(); if (!NYT.t) NYT.t = setTimeout(nytFlush, 20000);
+    NYT.s.push(nytSearch(x, zero)); if (NYT.s.length > 8) NYT.s.shift(); if (!NYT.t) NYT.t = setTimeout(nytFlush, 20000);
   }
 };
 // "seen in a list": a card at least half on screen, counted once per item per visit
@@ -7679,7 +7679,7 @@ if ('IntersectionObserver' in window) {
   const INT = [['women', 'Women'], ['men', 'Men'], ['kids', 'Kids'], ['shoes', 'Shoes'], ['home', 'Home'], ['beauty', 'Beauty'], ['bags', 'Bags'], ['deals', 'Deals'], ['events', 'Holidays and events']];
   let PREFS = null, INBOX = { items: [], unread: 0 }, lastWish = null, wishT = null;
   const busy = () => document.body.classList.contains('introing') || ($('#scrim') && $('#scrim').classList.contains('on')) || ($('#popwrap') && $('#popwrap').innerHTML.trim()) || $('#nyw') || $('#tour');
-  const pfirst = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const pfirst = n => { const f = String(n || '').trim().split(/\s+/)[0] || ''; return f ? f[0].toUpperCase() + f.slice(1) : ''; };
 
   /* ---------- prefs: saved items on every device, photo, interests, updates ---------- */
   async function loadPrefs() {
@@ -8360,10 +8360,12 @@ document.addEventListener('submit', async e => {
 const PKS = { ok: !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create), plat: null, list: null, ac: null };
 const b64u = { enc: buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); } };
 if (PKS.ok && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => { PKS.plat = v; }).catch(() => { PKS.plat = false; });
-const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent), isAndroid = /Android/.test(navigator.userAgent);
-const pkWord = () => isApple ? 'Face ID or Touch ID' : isAndroid ? 'your fingerprint or face' : 'your fingerprint, face or PIN';
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), isApple = isIOS || /Macintosh/.test(navigator.userAgent), isMacPk = isApple && !isIOS, isAndroid = /Android/.test(navigator.userAgent), isWin = /Windows/.test(navigator.userAgent);
+const pkShort = () => isIOS ? 'Face ID' : isMacPk ? 'Touch ID' : isWin ? 'Windows Hello' : 'Fingerprint';
+const pkBio = () => isMacPk ? 'Your fingerprint' : isWin ? 'Your face, fingerprint or PIN' : 'Your face or fingerprint';
+const pkWord = () => isIOS ? 'Face ID' : isMacPk ? 'Touch ID' : isAndroid ? 'your fingerprint or face' : isWin ? 'Windows Hello' : 'your fingerprint, face or PIN';
 const FACE = '<svg class="pk-face" viewBox="0 0 48 48" aria-hidden="true"><path class="pk-c" d="M6 15V10a4 4 0 0 1 4-4h5M33 6h5a4 4 0 0 1 4 4v5M42 33v5a4 4 0 0 1-4 4h-5M15 42h-5a4 4 0 0 1-4-4v-5"/><path class="pk-f" d="M17 18v3M31 18v3M24 19v7.5c0 .8-.6 1.5-1.5 1.5M18 32c3.5 3 8.5 3 12 0"/><path class="pk-ok" d="M15 25l6.5 6.5L34 18"/></svg>';
-const pkErr = e => { const c = e && (e.code || e.name); if (c === 'NotAllowedError' || c === 'AbortError') return null; return { passkey_unknown: 'That key isn’t on Nyasa202 any more. Use an email code, then set it up again', passkey_expired: 'That took a little long. Try again', InvalidStateError: 'This device is already set up', passkey_exists: 'This device is already set up', SecurityError: 'Passkeys need the shop’s own address. Open it from creativeincmw.com' }[c] || 'That didn’t work. Use an email code instead'; };
+const pkErr = e => { const c = e && (e.code || e.name); if (c === 'NotAllowedError' || c === 'AbortError') return null; oopsSend('passkey', c, e && e.message); return { NotSupportedError: 'This browser can’t save a passkey here. Update it, or try Safari or Chrome', UnknownError: 'Your device couldn’t save it just now. Try again, or set it up on your phone', NotReadableError: 'Your device couldn’t save it just now. Try again, or set it up on your phone', ConstraintError: 'Turn on a screen lock or Touch ID on this device first', passkey_bad: 'That didn’t work. Try again, or use an email code', passkey_used: 'That took a little long. Try again', passkey_unknown: 'That key isn’t on Nyasa202 any more. Use an email code, then set it up again', passkey_expired: 'That took a little long. Try again', InvalidStateError: 'This device is already set up', passkey_exists: 'This device is already set up', SecurityError: 'Passkeys need the shop’s own address. Open it from creativeincmw.com' }[c] || 'That didn’t work. Use an email code instead'; };
 async function pkLogin(conditional) {
   if (!window.NYM) return;
   try {
@@ -8384,7 +8386,7 @@ async function pkLogin(conditional) {
 async function pkAdd(from) {
   if (!window.NYM || !NYM.signedIn()) return false;
   try {
-    const o = (await NYM.API.post('/auth/passkey/options', { kind: 'register' })).publicKey;
+    const o = (await NYM.API.post('/auth/passkey/options', { kind: 'register' })).publicKey; o.hints = ['client-device'];
     o.challenge = b64u.dec(o.challenge); o.user.id = b64u.dec(o.user.id); o.excludeCredentials = (o.excludeCredentials || []).map(x => ({ ...x, id: b64u.dec(x.id) }));
     const c = await navigator.credentials.create({ publicKey: o }); if (!c) return false;
     const r = c.response;
@@ -8426,7 +8428,7 @@ document.addEventListener('ny:me', () => {
 });
 document.addEventListener('ny:me', function first() { if (PK_LAST === null) PK_LAST = !!(window.NYM && NYM.signedIn()); }, { once: true });
 function pkNudge() {
-  document.body.insertAdjacentHTML('beforeend', `<div class="pkn" id="pkn" role="dialog" aria-label="Faster sign-in"><span class="pkn-ic">${FACE}</span><span class="pkn-t"><b>Sign in with ${pkWord()} next time?</b><small>No codes to wait for. Your face or fingerprint never leaves this device.</small></span><span class="pkn-a"><button class="btn pri sm press" data-a="pkyes">Turn on</button><button class="linkbtn" data-a="pkno">Not now</button></span></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="pkn" id="pkn" role="dialog" aria-label="Faster sign-in"><span class="pkn-ic">${FACE}</span><span class="pkn-t"><b>Sign in with ${pkWord()} next time?</b><small>No codes to wait for. ${pkBio()} never leaves this device.</small></span><span class="pkn-a"><button class="btn pri sm press" data-a="pkyes">Turn on</button><button class="linkbtn" data-a="pkno">Not now</button></span></div>`);
   requestAnimationFrame(() => requestAnimationFrame(() => { const n = document.getElementById('pkn'); if (n) n.classList.add('on'); }));
 }
 const pknClose = () => { const n = document.getElementById('pkn'); if (n) { n.classList.remove('on'); setTimeout(() => n.remove(), 400); } };
@@ -8441,7 +8443,7 @@ function securityPanel() {
   const rows = L == null ? '<div class="sec-ld"><span class="spin sm"></span></div>' : L.length ? `<div class="pk-list">${L.map((k, i) => `<div class="pk-it" style="--i:${i}"><span class="pk-dv">${FACE}</span><span><b>${esc(k.name || 'This device')}</b><small>Added ${ago21(k.created)}${k.used && k.used !== k.created ? ' · used ' + ago21(k.used) : ''}</small></span><button class="ib sm" data-a="pkdel" data-v="${esc(k.id)}" aria-label="Remove ${esc(k.name || 'this key')}">${I('trash')}</button></div>`).join('')}</div>` : `<p class="muted small" style="margin:0 0 12px">No devices yet. Set one up and sign in with ${pkWord()} instead of waiting for a code.</p>`;
   return `<section class="panel sec21" id="security"><h3>${I('shield')}Sign-in and security</h3>${rows}
     ${PKS.ok ? `<button class="btn sec sm press" data-a="pkadd">${FACE}${L && L.length ? 'Add another device' : `Set up ${pkWord()}`}</button>` : '<p class="muted small">This browser can’t use passkeys. Email codes still work everywhere.</p>'}
-    <div class="sec-ways"><span>${I('mail')}Email code</span>${(NYM.cfg() || {}).google ? `<span>${I('user')}Google</span>` : ''}${PKS.ok ? `<span>${I('shield')}${isApple ? 'Face ID' : 'Fingerprint'}</span>` : ''}</div></section>`;
+    <div class="sec-ways"><span>${I('mail')}Email code</span>${(NYM.cfg() || {}).google ? `<span>${I('user')}Google</span>` : ''}${PKS.ok ? `<span>${I('shield')}${pkShort()}</span>` : ''}</div></section>`;
 }
 function foundPanel() {
   const L = OFS.mine; if (!L.length) return '';
@@ -8452,7 +8454,7 @@ function foundPanel() {
 const _acc21 = accountView;
 accountView = function () {
   let h = _acc21.apply(this, arguments);
-  h = h.replace('Google or an email code · no password', `${PKS.ok ? (isApple ? 'Face ID' : 'Fingerprint') + ', ' : ''}${window.NYM && (NYM.cfg() || {}).google ? 'Google or ' : ''}an email code · no password`);
+  h = h.replace('Google or an email code · no password', `${PKS.ok ? (pkShort()) + ', ' : ''}${window.NYM && (NYM.cfg() || {}).google ? 'Google or ' : ''}an email code · no password`);
   if (window.NYM && NYM.signedIn()) {
     const extra = foundPanel() + securityPanel() + appPanel();
     const at = h.indexOf('<section class="panel m-up"'); h = at > 0 ? h.slice(0, at) + extra + h.slice(at) : h + extra;
@@ -8724,6 +8726,191 @@ accountView = function () {
   const at = h.indexOf('<section class="panel sec21"'); return at > 0 ? h.slice(0, at) + panel + h.slice(at) : h + panel;
 };
 H.fyka = el => { const k = el.dataset.v, on = !PZ.int.includes(k); PZ.int = on ? [...PZ.int, k] : PZ.int.filter(x => x !== k); el.setAttribute('aria-pressed', on); mem.set('pz', PZ); buzz('light'); toast(on ? `More ${PERSONAS[k][0].toLowerCase()} on your home page` : 'Updated', 'check'); };
+
+window.NY_NEWB = [{"id":"r1","at":"2026-12-18T12:00:00Z","title":"Four new departments: tech, car, gifts and hobbies","ids":["tr-nadzszu","tr-nlhmcrs","tr-nndlmzl","tr-nrzy6li","tr-nelvs30","tr-ngp4jtd","tr-nd0blct","tr-nz0e20y","tr-normtoz","tr-nfq7738","tr-nrf7yph","tr-ngya6uk","tr-nkwqcyd","tr-nkt3str","tr-nrqhyp5","tr-nc5661l","tr-nykbxqh","tr-nnifybd","tr-nzry3bo","tr-ntup03k","tr-ny0v4z8","tr-np1bitb","tr-ny2dfdt","tr-ng3v7gb","tr-nkf725e","tr-nm1pv6l","tr-nvd2ud9","tr-n7lzmcy","tr-nizcxqi","tr-nsttaou","tr-nj2jd2f","tr-nnu07hq","tr-nsg092u","tr-n69m2ja","tr-nt50i7x","tr-nru9wwq","tr-nl2pxyv","tr-nkgok1p","tr-n9ymcv0","tr-nposxj8","tr-nggkdae","tr-n6tl25k","tr-nkrupi7","tr-n5yoaep","tr-n3u5j2k","tr-nr4coch","tr-nwz133a","tr-nh9t6eb","tr-nrqippf","tr-nxtxjub","tr-nyjk3oj","tr-nt06p4a","tr-nscb2d","tr-ngsno80","tr-n1w62nh","tr-nz747db","tr-niiz05r","tr-ny89ktc","tr-nlbzahc","tr-na7980o","tr-nvc8gcy","tr-ngbeeun","tr-ney0773","tr-niv6neu","tr-nzysqjx","tr-ngxqcwc","tr-nwzmwt3","tr-nhilagj","tr-n4yfcoa","tr-newrpzq","tr-nxqjqm6","tr-nf9jxgl","tr-np0wplt","tr-ndf2fm7","tr-n7tlg1r","tr-n2f9lsi","tr-n9yxv0q","tr-n2n40cb","tr-nqrpq3m","tr-nomb7fs","tr-nirm70z","tr-nc6rbr6","tr-nm1my9l","tr-nvw0dks","tr-ncnrjiu","tr-nc2ozh9","tr-nijgy17","tr-nts03cf","tr-nbvkfny","tr-nmco1wn","tr-n70wv16","tr-nsfmjhl","tr-nrjpnu6","tr-n5qsefw","tr-n6wacqc","tr-ndr522o","tr-n4pv4c2","tr-nh545ng","tr-no9a7er","tr-n5q28fw","tr-no3rtdc","tr-nhbgab3","tr-nihhgrk","tr-nqx5zi6","tr-nom1trw","tr-n49kr8d","tr-nmhkm2e","tr-ntherxj","tr-n9oxgnt","tr-n86zv0v","tr-nz9y39c","tr-n7x22oi","tr-nsz0093","tr-nj3p07f","tr-n4d03qu","tr-nthnxwn","tr-nmrje27","tr-n5fkydj","tr-nw3jjec","tr-n5gx9ez","tr-nhj872t","tr-ncgpboi","tr-n1048z6","tr-ngc3huy","tr-n3ddqiq","tr-nquw0ll","tr-nbja389","tr-ni8qmhi","tr-nvpbmt8","tr-n4fh7na","tr-nepeosh","tr-ng91up8","tr-ngga7a6","tr-nrsonu6","tr-nsqhrto","tr-n9n3g38","tr-nqr3n17","tr-nc9rds8","tr-n7mvkh2","tr-njwnol8","tr-n5ra51a","tr-no79hf0","tr-ncanz2s","tr-nnxbvdx","tr-ndnfe29","tr-nsx4w19","tr-nt0cven","tr-nkudr0q","tr-nonr90m","tr-ni4j3ha","tr-nupmg2l","tr-nq6w0tk","tr-ntd9tmk","tr-nhhtem5","tr-ni4qofe","tr-nq3boim","tr-nw0j4xv","tr-nyk6b36","tr-n9bom2y","tr-njf1640","tr-n4amtjn","tr-njdui7q","tr-n6ihzng","tr-n3ijfma","tr-njfyrbo","tr-nb1sida","tr-nt32t0r","tr-nwirggi","tr-n5ioazd","tr-ncxuiqr","tr-n3uf1v4","tr-n5hrjx6","tr-nem2wjm","tr-na4uym8","tr-ndobrvn","tr-nerpxga","tr-namdux5","tr-n8njfcs","tr-ndwwzk9","tr-nbv1jmk","tr-n3gtqpz","tr-n4fkm1h","tr-nn61icl","tr-n3d30f9","tr-nkpcik7","tr-nzv5shg","tr-nu6uint","tr-n4tuvy4","tr-n3w9jwi","tr-nezfrii","tr-nw6pt8o","tr-ntzwvpx","tr-nvtrora","tr-n5q3j0c","tr-nhpjqqa","tr-npm875f","tr-nfrwwrt","tr-nnhu63l","tr-nnt3fzi","tr-nl9euuv","tr-nuxiq60","tr-ne0z599","tr-nhx44i4","tr-nob1sjy","tr-n837mg9","tr-nb8l6ov","tr-n11m071","tr-ncik8r6","tr-nprpnwo","tr-n6i4kr6","tr-nm71v5m","tr-n8ebtuv","tr-nzs07ui","tr-nb8xer","tr-nulqp2p","tr-n1tsk0z","tr-nv21h1","tr-ngx69nf","tr-nheotd3","tr-nld95uh","tr-nf8yiyt","tr-ndaq2zl","tr-nvnmr5q","tr-nya6bs0","tr-nanan74","tr-n4odipd","tr-nckc710","tr-nwxg70f","tr-n1fiyde","tr-nmeohkf","tr-n2gf6fh","tr-n5tyh01","tr-nemavkp","tr-npg0kcn","tr-n3tsn12","tr-nhs3er7","tr-nhyalf3","tr-n366txn","tr-nhocm9"]}];
+/* ===================== v23: searches the team can act on, member perks, new arrivals, clearer passkeys ===================== */
+
+/* 1. Every search tells the team three more things: how much the shop had, which department it belongs to, and
+   (as a random key on this device, never a name) whether it was a different person. Nothing is sent when the shopper
+   turned personalisation off or the browser asks not to be tracked. */
+const DV23 = (() => { try { let d = localStorage.getItem('ny:dv'); if (!d || !/^[a-z0-9]{8,24}$/.test(d)) { d = (Math.random().toString(36).slice(2, 10) + Date.now().toString(36)).replace(/[^a-z0-9]/g, '').slice(0, 20); localStorage.setItem('ny:dv', d); } return d; } catch (e) { return ''; } })();
+function nytSearch(x, zero) {
+  let hits = []; try { hits = live('tr').filter(p => matches(p, x)); } catch (e) {}
+  const c = {}; hits.slice(0, 40).forEach(p => { c[p.cat] = (c[p.cat] || 0) + 1; });
+  const cat = Object.keys(c).sort((a, b) => c[b] - c[a])[0] || '';
+  return [x.slice(0, 60), zero ? 1 : 0, hits.length, cat];
+}
+const nytMember = () => (window.NYM && NYM.signedIn() ? 1 : 0);
+// problems shoppers hit, so the team can see them (Team Hub → Searches → Problems). No names or emails.
+function oopsSend(w, c, m) {
+  try { if (!window.NY_API) return; fetch('/api/oops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ w, c: String(c || '').slice(0, 40), m: String(m || '').slice(0, 140) }), keepalive: true, credentials: 'same-origin' }).catch(() => {}); } catch (e) {}
+}
+
+/* 2. A search address for Google and links: /search?q=… lands here as #q=… */
+const _parseHash23 = parseHash;
+parseHash = function (h) {
+  const k = String(h || '').replace(/^#/, '');
+  if (k.startsWith('q=')) { let q = ''; try { q = decodeURIComponent(k.slice(2)).slice(0, 80); } catch (e) {} if (q) setTimeout(() => doSearch(q), 0); return { view: 'home' }; }
+  return _parseHash23(h);
+};
+
+/* 3. Without an account: "just email me when it's in". Signed-in shoppers are told automatically. */
+const FIM = (() => { try { return JSON.parse(localStorage.getItem('ny:fim') || '{}') || {}; } catch (e) { return {}; } })();
+const _findCard23 = findCard;
+findCard = function () {
+  _findCard23.apply(this, arguments);
+  const fi = document.getElementById('fi'); if (!fi || fi.querySelector('.fim')) return;
+  const q = (S.q || '').trim(), signed = window.NYM && NYM.signedIn(), done = FIM[q.toLowerCase()];
+  if (!q || !window.NY_API) return;
+  const html = signed ? `<p class="fim fim-on">${I('bell')}<span>We’ll also tell you here and by email the moment “${esc(q)}” lands in the shop.</span></p>`
+    : done ? `<p class="fim fim-on">${I('check')}<span>Done. We’ll email you once when “${esc(q)}” lands.</span></p>`
+    : `<form class="fim" data-fim novalidate><span class="fim-t">${I('bell')}<span>Or just tell me when it’s in</span></span><input id="fim-e" type="email" inputmode="email" autocomplete="email" placeholder="Your email" aria-label="Your email"><button class="btn sec sm press" type="submit">Notify me</button></form>`;
+  (fi.querySelector('.fi-copy') || fi).insertAdjacentHTML('beforeend', html);
+};
+document.addEventListener('submit', async e => {
+  const f = e.target.closest && e.target.closest('form[data-fim]'); if (!f) return; e.preventDefault();
+  const q = (S.q || '').trim(), em = ((f.querySelector('#fim-e') || {}).value || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { toast('Type your email address', 'info'); f.querySelector('#fim-e').focus(); return; }
+  const b = f.querySelector('button'); b.disabled = true;
+  try {
+    let n = 0; try { n = live('tr').filter(p => matches(p, q)).length; } catch (x) {}
+    await NYM.API.post('/wants/mail', { email: em, q, n });
+    FIM[q.toLowerCase()] = Date.now(); try { localStorage.setItem('ny:fim', JSON.stringify(FIM)); } catch (x) {}
+    f.outerHTML = `<p class="fim fim-on">${I('check')}<span>Done. We’ll email you once when “${esc(q)}” lands.</span></p>`; buzz('success');
+  } catch (x) { b.disabled = false; toast(x && x.code === 'slow_down' ? 'That’s a lot of requests. Try again in a while' : 'That didn’t send. Try again', 'info'); }
+});
+
+/* 4. Member perks. Each week a set of items is cheaper for signed-in members (the server picks them and charges the same).
+   The regular price is the real price the rest of the time. Saved items that get cheaper are flagged. */
+const MD23 = (() => { const m = window.NY_MDEALS || {}; return { ids: new Set(Array.isArray(m.ids) ? m.ids : []), pct: +m.pct || 0, ends: +m.ends || 0 }; })();
+const mdPct = p => (p && MD23.pct && MD23.ids.has(p.id) && p.dir === 'tr' ? MD23.pct : 0);
+const mdOn = () => !!(window.NYM && NYM.signedIn());
+const _unit23 = unit;
+unit = function (p) {
+  const u = _unit23(p), m = mdPct(p);
+  if (!m || !mdOn()) return u;
+  const d = isZW() ? Math.max(nice99(u.deal * (1 - m / 100)), u.floor) : Math.max(u.deal * (1 - m / 100), u.floor);
+  return { ...u, deal: d, md: m, mdWas: u.deal };
+};
+// the guest price is the regular one; the member price is what a member actually pays this week
+function mdPrice(p) { const m = mdPct(p); if (!m) return null; const u = _unit23(p), c = curNow(p.dir), d = isZW() ? Math.max(nice99(u.deal * (1 - m / 100)), u.floor) : Math.max(u.deal * (1 - m / 100), u.floor); return { m, now: fmt(cv(d, c), c), was: fmt(cv(u.deal, c), c) }; }
+const _badges23 = badges;
+badges = function (p) {
+  const h = _badges23.apply(this, arguments), m = mdPct(p); if (!m) return h;
+  return h + `<span class="md-b ${mdOn() ? 'on' : ''}">${I('sparkle')}${mdOn() ? 'Member price' : `Members −${m}%`}</span>`;
+};
+COLS.push({ id: 'member', name: 'Member deals this week', test: p => !!mdPct(p) });
+COLS.push({ id: 'new', name: 'New in', test: p => NEWIDS23.has(p.id) });
+// product sheet: what members pay, and for guests one tap to join
+const _openProduct23 = openProduct;
+openProduct = function (id) {
+  const r = _openProduct23.apply(this, arguments);
+  try {
+    const p = byId(id), x = p && mdPrice(p), box = document.querySelector('#modal .pm-price');
+    if (x && box && !box.parentNode.querySelector('.md-line')) {
+      box.insertAdjacentHTML('afterend', mdOn() ? `<div class="md-line on">${I('sparkle')}<span><b>Member price this week</b> · you save ${x.m}% (was ${x.was})</span></div>`
+        : `<div class="md-line">${I('sparkle')}<span><b>Members pay ${x.now}</b> this week</span><button class="linkbtn" data-a="mdjoin">Sign in free</button></div>`);
+    }
+  } catch (e) {}
+  return r;
+};
+H.mdjoin = () => { if (typeof openJoin === 'function') openJoin(); };
+// saved items: remember the price when saved; flag ones that got cheaper
+const WPX = (() => { try { return JSON.parse(localStorage.getItem('ny:wpx') || '{}') || {}; } catch (e) { return {}; } })();
+const wpxSave = () => { try { localStorage.setItem('ny:wpx', JSON.stringify(WPX)); } catch (e) {} };
+const _track23 = track;
+track = function (type, x) {
+  _track23.apply(this, arguments);
+  try { if (type === 'save' && x && x.id && S.wish.includes(x.id)) { WPX[x.id] = _unit23(x).deal; wpxSave(); } } catch (e) {}
+};
+function dropped23() {
+  const out = [];
+  for (const id of S.wish || []) { const p = byId(id); if (!p || p.oos || !WPX[id]) continue; const nowD = unit(p).deal; if (nowD < WPX[id] * 0.97) out.push({ p, from: WPX[id], to: nowD }); }
+  return out;
+}
+// a warmer account: hello by time of day, and what being a member gets you, with live numbers
+const greet23 = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+function perksPanel() {
+  const deals = MD23.pct ? live('tr').filter(p => mdPct(p)) : [], drops = dropped23(), waits = (typeof wantsGet === 'function' ? wantsGet() : []).length;
+  const ends = MD23.ends ? Math.max(1, Math.ceil((MD23.ends - Date.now()) / 864e5)) : 0;
+  const tiles = [
+    deals.length ? [`col-member`, 'sparkle', `${deals.length} member deals`, `${MD23.pct}% off this week${ends ? `, ${ends} ${ends === 1 ? 'day' : 'days'} left` : ''}`] : null,
+    ['saved', 'heart', drops.length ? `${drops.length} saved ${drops.length === 1 ? 'item is' : 'items are'} cheaper` : 'Price-drop alerts', drops.length ? 'Since you saved them' : 'Save things and we flag price drops'],
+    ['search', 'bell', waits ? `${waits} ${waits === 1 ? 'search' : 'searches'} we’re watching` : 'It’s-here alerts', waits ? 'You hear the moment they land' : 'Search anything; we tell you when it lands'],
+    ['col-new', 'gift', `${NEWIDS23.size} new things`, 'Fresh in, picked to your taste first']
+  ].filter(Boolean);
+  return `<section class="panel perks" id="perks"><div class="perks-h"><span class="eyebrow">${I('sparkle')}Member perks</span><h3>What your account gets you</h3></div>
+    <div class="perks-g">${tiles.map(([to, ic, b, s], i) => `<button class="perk press" data-a="perkgo" data-v="${to}" style="--i:${i}"><span class="perk-ic">${I(ic)}</span><b>${esc(b)}</b><small>${esc(s)}</small></button>`).join('')}</div></section>`;
+}
+H.perkgo = el => { const v = el.dataset.v; if (v === 'search') { const i = document.querySelector('header input[type=search], #q, .search input'); if (i) { i.focus(); return; } } location.hash = '#' + v; };
+const _accountView23 = accountView;
+accountView = function () {
+  let h = _accountView23.apply(this, arguments);
+  try {
+    if (window.NYM && NYM.signedIn()) {
+      const mark = '<section class="panel m-in" id="m-inbox"';
+      if (h.includes(mark) && !h.includes('id="perks"')) h = h.replace(mark, perksPanel() + mark);
+      h = h.replace(/>Hello, /, `>${greet23()}, `);
+    }
+  } catch (e) {}
+  return h;
+};
+// once per visit: a saved item got cheaper
+setTimeout(() => {
+  try {
+    const d = dropped23(); if (!d.length) return; const k = d.map(x => x.p.id + ':' + Math.round(x.to * 100)).join(); if (sessionStorage.getItem('ny:drop') === k) return; sessionStorage.setItem('ny:drop', k);
+    toast(d.length === 1 ? `${d[0].p.name} is cheaper than when you saved it` : `${d.length} things you saved are cheaper now`, 'sparkle');
+  } catch (e) {}
+}, 5200);
+
+/* 5. New arrivals. When a batch of new items lands, returning shoppers get one "new since your last visit" card,
+   with what matches their interests and browsing first. First-time visitors don't (everything is new to them). */
+const NEWB23 = Array.isArray(window.NY_NEWB) ? window.NY_NEWB : [];
+const NEWIDS23 = new Set(NEWB23.flatMap(b => b.ids || []));
+function newArrivals() {
+  if (!NEWB23.length || !window.localStorage) return;
+  let seen = [], lv = 0; try { seen = JSON.parse(localStorage.getItem('ny:nb') || '[]') || []; lv = +localStorage.getItem('ny:lv') || 0; } catch (e) {}
+  const returning = lv || localStorage.getItem('ny202:toured') || (S.wish && S.wish.length) || (S.cart && S.cart.tr && S.cart.tr.length) || (window.NYM && NYM.signedIn());
+  try { localStorage.setItem('ny:lv', String(Date.now())); } catch (e) {}
+  const fresh = NEWB23.filter(b => !seen.includes(b.id));
+  if (!fresh.length) return;
+  const markSeen = () => { try { localStorage.setItem('ny:nb', JSON.stringify([...new Set([...seen, ...fresh.map(b => b.id)])].slice(-20))); } catch (e) {} };
+  if (!returning) { markSeen(); return; }
+  let tries = 0;
+  const go = () => {
+    if (++tries > 30) return;
+    // only on a quiet shop page: nothing open, not mid-checkout or sign-in
+    const busy = document.getElementById('nyw') || document.getElementById('nwa') || document.querySelector('#modal.open, #cart.open, #sv.open, #peek.open, #deck.open, #cmdk.open, .tour, #appn, #pkn') || document.body.classList.contains('introing')
+      || document.body.style.overflow === 'hidden' || (S.co && S.co.step) || !['home', 'listing'].includes(S.view) || document.visibilityState !== 'visible';
+    if (busy) return setTimeout(go, 1800);
+    const ids = new Set(fresh.flatMap(b => b.ids || [])), items = live('tr').filter(p => ids.has(p.id) && !p.oos);
+    if (items.length < 4) { markSeen(); return; }
+    const top = byScore(items).slice(0, 6), cats = {}; items.forEach(p => { cats[p.cat] = (cats[p.cat] || 0) + 1; });
+    const catL = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 6), b0 = fresh[fresh.length - 1];
+    const el = document.createElement('div'); el.id = 'nwa'; el.className = 'nwa'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'nwa-h');
+    el.innerHTML = `<div class="nwa-scrim" data-a="nwax"></div><div class="nwa-card"><button class="ib nwa-x" data-a="nwax" aria-label="Close">${I('x')}</button>
+      <div class="nwa-hd"><span class="eyebrow">${I('sparkle')}New since your last visit</span><h2 id="nwa-h">${esc(b0.title || 'Fresh in the shop')}</h2><p>${items.length} new things${catL.length > 1 ? ` across ${catL.length} departments` : ''}. We put the ones that match your taste first.</p></div>
+      <div class="nwa-chips">${catL.map(([c, n]) => `<button class="chip press" data-a="nwacat" data-v="${c}">${esc(catOf(c).name)} <b>${n}</b></button>`).join('')}</div>
+      <div class="nwa-g">${top.map((p, i) => { const c = curNow(p.dir), u = unit(p); return `<button class="nwa-i press" data-a="nwaopen" data-id="${p.id}" style="--i:${i}"><span class="nwa-ph">${thumb(p, p.colors[0][1])}</span><span class="nwa-n">${esc(p.name)}</span><b class="num">${fmt(cv(u.deal, c), c)}</b></button>`; }).join('')}</div>
+      <div class="nwa-a"><button class="btn pri press" data-a="nwaall">${I('gift')}See all ${items.length} new things</button><button class="linkbtn" data-a="nwax">Later</button></div></div>`;
+    document.body.appendChild(el); markSeen();
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+    const card = el.querySelector('.nwa-card'); card.tabIndex = -1; setTimeout(() => card.focus({ preventScroll: true }), 300);
+  };
+  setTimeout(go, 3200);
+}
+const nwaClose = () => { const el = document.getElementById('nwa'); if (!el) return; el.classList.remove('on'); setTimeout(() => el.remove(), 380); };
+H.nwax = nwaClose;
+H.nwaall = () => { nwaClose(); location.hash = '#col-new'; };
+H.nwacat = el => { nwaClose(); location.hash = '#c-' + el.dataset.v; };
+H.nwaopen = el => { nwaClose(); setTimeout(() => openProduct(el.dataset.id), 260); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('nwa')) nwaClose(); });
+if (typeof LIVE !== 'undefined' && LIVE) setTimeout(newArrivals, 600); else setTimeout(newArrivals, 600);
+
+/* 6. A way in for search engines from inside the shop too */
+setTimeout(() => {
+  try { const f = document.querySelector('footer'); if (f && !f.querySelector('.seo23')) f.insertAdjacentHTML('beforeend', `<p class="seo23"><a href="/shop">Browse every department</a> · <a href="/sitemap.xml">Site map</a></p>`); } catch (e) {}
+}, 1500);
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

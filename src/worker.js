@@ -31,6 +31,9 @@ import * as IMG from './img.js';
 import * as PK from './passkeys.js';
 import * as OF from './offers.js';
 import * as WANT from './wants.js';
+import * as DEM from './demand.js';
+import * as SEOP from './seo.js';
+import * as MDL from './mdeals.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -46,6 +49,8 @@ async function api(req, env, url) {
   if (m !== 'GET' && m !== 'HEAD' && p !== '/api/paytr/callback' && p !== '/api/paychangu/webhook' && p !== '/api/auth/apple/return' && p !== '/api/unsub' && p !== '/api/ingest/img' && !sameOrigin(req, env)) fail(403, 'bad_origin');
 
   // anonymous shopper signals for smart inventory (sent with sendBeacon as text)
+  if (p === '/api/oops' && m === 'POST') return json(await DEM.oops(env, req, await body(req)));
+  if (p === '/api/wants/mail' && m === 'POST') return json(await DEM.mailWant(env, req, await body(req)));
   if (p === '/api/t' && m === 'POST') { if (!env.DB) return json({ ok: true }); return json(await INV.ingest(env, req, await req.text())); }
   if (p === '/api/fx' && m === 'GET') return json(publicFx(), 200, { 'cache-control': 'no-store' });
   if (p === '/api/ingest/img' && m === 'POST') { if (!(await limit(env, 'ingest:' + (req.headers.get('cf-connecting-ip') || ''), 60, 3600e3))) fail(429, 'slow_down'); return IMG.ingest(env, req); }
@@ -156,6 +161,8 @@ async function api(req, env, url) {
     if ((mm = q.match(/^orders\/(NY-\d{5,8})\/link$/)) && m === 'POST') return json(await T.newLink(env, who, mm[1], await body(req)));
     if (q === 'buylist' && m === 'GET') return json({ items: await T.buyList(env) });
     if (q === 'customers' && m === 'GET') return json({ customers: await T.customers(env) });
+    if (q === 'searches' && m === 'GET') return json(await DEM.report(env, url));
+    if (q === 'searches/next' && m === 'POST') return json(await DEM.setNext(env, who, await body(req)));
     if (q === 'bags' && m === 'GET') return json(await T.bags(env));
     if (q === 'offers' && m === 'GET') { const r = await OF.teamList(env); r.offers.forEach(o => { o.px = offerPx(o); }); return json(r); }
     if (q === 'offers' && m === 'POST') { const r = await OF.save(env, who, await body(req, 3000000)); r.offer.px = offerPx(r.offer); return json(r); }
@@ -284,7 +291,10 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/i/')) return IMG.photo(req, env, ctx, url);
-    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); await OF.loadOffers(env).catch(() => {}); }
+    // one address for search engines: the bare domain moves to www (the shop, passkeys and sign-in work on both)
+    if (url.hostname === 'creativeincmw.com' && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) return Response.redirect('https://www.creativeincmw.com' + url.pathname + url.search, 301);
+    if (/^\/(shop|p\/|search|sitemap\.xml|google[\w-]*\.html)/.test(url.pathname) && req.method === 'GET') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); const r = SEOP.handle(req, env, url); if (r) return r; }
+    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); await MDL.loadDeals(env).catch(e => console.error('mdeals', e && e.stack || e)); await OF.loadOffers(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }
       catch (e) {
@@ -294,11 +304,11 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};window.NY_OFFERS=${JSON.stringify(await OF.publicOffers(env).catch(() => [])).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_MDEALS=${JSON.stringify(MDL.publicDeals())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};window.NY_OFFERS=${JSON.stringify(await OF.publicOffers(env).catch(() => [])).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {
     await loadFx(env).catch(() => {});
-    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), WANT.demandHourly(env).catch(e => console.error('demand', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {}), HX.digestHourly(env).catch(e => console.error('digest', e && e.stack || e))]));
+    ctx.waitUntil(Promise.all([shop.hourly(env).catch(e => console.error('hourly', e && e.stack || e)), WANT.demandHourly(env).catch(e => console.error('demand', e && e.stack || e)), DEM.arrivalsHourly(env).catch(e => console.error('arrivals', e && e.stack || e)), liraHourly(env).then(r => liraAlert(env, r)).catch(e => console.error('lira', e && e.stack || e)), INV.invTidy(env).catch(() => {}), HX.digestHourly(env).catch(e => console.error('digest', e && e.stack || e))]));
   }
 };

@@ -21,7 +21,11 @@ JS = r"""(() => {
     }
   }
   S.region = keep;
-  return { cat: out, src };
+  // what search engines and the search report need: names of departments and aisles, and each item's brand, aisle, words and photo
+  const seo = { cats: {}, subs: {}, list: [], p: {} };
+  for (const c of CAT) { seo.cats[c.id] = c.name; seo.list.push([c.id, c.name, c.subs.map(s => s[0])]); for (const s of c.subs) seo.subs[c.id + '-' + s[0]] = s[1]; }
+  for (const id of Object.keys(out.products)) { const p = byId(id), im = (p.img && p.img[0]) || ''; seo.p[id] = [p.brand || '', p.sub || '', String(p.desc || '').slice(0, 260), im && !/^(https?:)?\/\//.test(im) ? '/' + im.replace(/^\//, '') : '', p.pop || 0]; }
+  return { cat: out, src, seo };
 })()"""
 with sync_playwright() as p:
     b = p.chromium.launch(); m = b.new_page()
@@ -33,4 +37,5 @@ for k, v in cat['set'].items():
     if v is None: raise SystemExit('missing setting ' + k)
 json.dump(cat, open(OUT + 'catalog.json', 'w'), separators=(',', ':'))
 json.dump(d['src'], open(OUT + 'sources.json', 'w'), separators=(',', ':'))
+json.dump(d['seo'], open(OUT + 'seo.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 print('products', len(cat['products']), 'MW', sum('MW' in x['r'] for x in cat['products'].values()), 'ZW', sum('ZW' in x['r'] for x in cat['products'].values()), 'sources', len(d['src']), 'set', cat['set'], 'curs', {k: v['curs'] for k, v in cat['regions'].items()})

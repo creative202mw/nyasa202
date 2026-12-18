@@ -6,6 +6,7 @@ import { rateOf, fxOverride } from './fx.js';
 import { isHidden } from './inv.js';
 import { storeSet, priceOverridden, kgOf } from './store.js';
 import { offerProduct } from './offers.js';
+import { memberDeal } from './mdeals.js';
 // a catalogue item, or one the team found for a shopper (Found for you)
 export const productOf = id => CATALOG.products[id] || offerProduct(id);
 
@@ -47,7 +48,7 @@ export const weightOf = id => kgOf(id) || (productOf(id) || {}).kg || 0;
 
 // which stores take orders right now; OPEN_HUBS in the worker settings, e.g. "TR" or "TR,ZA,IN"
 export const openHubs = env => { const l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => ['TR', 'ZA', 'IN'].includes(k)); return l.length ? l : ['TR']; };
-export function quote({ region, cur, lines, door = false, bus = false, open = ['TR'] }) {
+export function quote({ region, cur, lines, door = false, bus = false, open = ['TR'], member = false }) {
   const R = CATALOG.regions[region]; if (!R) fail(400, 'bad_region');
   if (!R.curs.includes(cur)) fail(400, 'bad_currency');
   if (!Array.isArray(lines) || !lines.length) fail(400, 'empty_bag');
@@ -61,10 +62,13 @@ export function quote({ region, cur, lines, door = false, bus = false, open = ['
     let size = l.size == null || l.size === '' ? null : str(l.size, 20);
     if (p.sizes) { if (!p.sizes.includes(size)) fail(400, 'pick_a_size', id); } else size = null;
     const ci = Math.floor(+l.ci || 0); if (ci < 0 || ci >= Math.max(1, p.colors.length)) fail(400, 'bad_colour');
-    const [deal, floor] = pxOf(p, region, id), pct = tier(qty), each = cv(deal), amt = rnd(Math.max(each * qty * (1 - pct / 100), cv(floor) * qty));
+    const [deal0, floor] = pxOf(p, region, id), md = member ? memberDeal(id) : 0, pct = tier(qty);
+    // a member deal this week: a little off for signed-in shoppers, never below the item's floor
+    const deal = md ? Math.max(region === 'ZW' ? nice99(deal0 * (1 - md / 100)) : deal0 * (1 - md / 100), floor) : deal0;
+    const each = cv(deal), amt = rnd(Math.max(each * qty * (1 - pct / 100), cv(floor) * qty));
     const lu = Math.max(deal * qty * (1 - pct / 100), floor * qty);
     sub += amt; usd += lu; kg += (kgOf(id) || p.kg) * qty; n += qty;
-    items.push({ id, name: p.n, cat: p.cat, qty, size, ci, opt: [p.colors[ci] || '', size || ''].filter(Boolean).join(' · '), amt, amtText: fmt(amt), usd: lu });
+    items.push({ id, name: p.n, cat: p.cat, qty, size, ci, opt: [p.colors[ci] || '', size || ''].filter(Boolean).join(' · '), amt, amtText: fmt(amt), usd: lu, ...(md ? { md } : {}) });
   }
   sub = rnd(sub);
   let delUsd = 0;

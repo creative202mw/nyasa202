@@ -10,7 +10,7 @@ import { sendMail, team } from './notify.js';
 import { offerEmail } from './emails.js';
 
 const DAY = 864e5, KEEP = 60 * DAY;
-const words = q => String(q || '').toLowerCase().split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/s$/, ''));
+const words = q => String(q || '').toLowerCase().split(/\s+/).filter(w => w.length > 1).map(w => w.replace(/([^s])s$/, '$1'));
 export const hits = (q, hay) => { const w = words(q), h = String(hay || '').toLowerCase(); return w.length > 0 && w.every(x => h.includes(x)); };
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
 

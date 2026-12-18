@@ -23,7 +23,9 @@ export const PK = {
   t1q: ['bulk', 'First bulk price from', 'of one item', 2, 500, CS.t1q, ''],
   t1p: ['bulk', 'First bulk discount', '%', 0, 40, CS.t1p, ''],
   t2q: ['bulk', 'Second bulk price from', 'of one item', 3, 1000, CS.t2q, ''],
-  t2p: ['bulk', 'Second bulk discount', '%', 0, 50, CS.t2p, '']
+  t2p: ['bulk', 'Second bulk discount', '%', 0, 50, CS.t2p, ''],
+  memberPct: ['member', 'Member deal discount', '%', 0, 20, 5, 'Extra off this week’s member deals, for shoppers who are signed in. 0 turns member deals off.'],
+  memberN: ['member', 'Member deals each week', 'items', 0, 60, 24, 'How many items are member deals each week. They change every Monday.']
 };
 export const PRICE_KEYS = ['frTr', 'mkTr', 'frZw', 'mkZw', 'zwShow', 'zwBake'];
 // the weekly shipment per route: order by a weekday at 18:00, it departs on a weekday, ready to collect min–max days later

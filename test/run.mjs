@@ -8,7 +8,7 @@ const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.u
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
-const env = { DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', APPLE_SERVICES_ID: 'com.creativeincmw.signin',
+const env = { NO_MEMBER_DEALS: '1', DB: new D1(), ASSETS: { fetch: async () => new Response('asset') }, SITE_URL: SITE, SESSION_SECRET: 'test-session-secret-0123456789abcdef', OPEN_HUBS: 'TR,ZA,IN', WHATSAPP_TOKEN: 'watok', WHATSAPP_PHONE_ID: '1234', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', APPLE_SERVICES_ID: 'com.creativeincmw.signin',
   RESEND_API_KEY: 're_x', TURNSTILE_SECRET: 'ts', TURNSTILE_SITE_KEY: 'tsk', PAYTR_MERCHANT_ID: '123456', PAYTR_MERCHANT_KEY: 'mkey', PAYTR_MERCHANT_SALT: 'msalt',
   TELEGRAM_BOT_TOKEN: 'tg', TELEGRAM_CHAT_ID: '1', PAYCHANGU_SECRET_KEY: 'pcsec', PAYCHANGU_WEBHOOK_SECRET: 'pcwh', ACCESS_TEAM_DOMAIN: 'nyasa.cloudflareaccess.com', ACCESS_AUD: 'aud123', TEAM_EMAILS: 'creative202mw@gmail.com, helper@example.com' };
 
@@ -655,4 +655,65 @@ await step('the shop learns: a search that found little is remembered, and the s
   ok(await call('DELETE', '/api/me'), 'delete'); assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM wants w JOIN customers c ON c.id = w.cid WHERE c.deleted IS NOT NULL").first()).n, 0);
 });
 Date.now = realNow;
+await step('search engines: department, aisle and item pages with real prices, a sitemap, and no supplier names or rates', async () => {
+  const shop = await worker.fetch(new Request(SITE + '/shop', { headers: { 'user-agent': 'Googlebot' } }), env, { waitUntil() {} });
+  assert.equal(shop.status, 200); const sh = await shop.text(); assert.match(sh, /<h1>All departments<\/h1>/); assert.match(sh, /OnlineStore/); assert.match(sh, /href="\/shop\/tech"/);
+  const t = await (await worker.fetch(new Request(SITE + '/shop/tech'), env, { waitUntil() {} })).text(); assert.match(t, /Tech and gadgets delivered to Malawi and Zimbabwe/); assert.match(t, /MK\u00a0[\d,]+/);
+  const id = Object.keys(CAT.products).find(k => CAT.products[k].cat === 'tech' && CAT.products[k].r.includes('MW'));
+  const pr = await (await worker.fetch(new Request(SITE + '/p/' + id), env, { waitUntil() {} })).text();
+  assert.match(pr, /"@type":"Product"/); assert.match(pr, /"priceCurrency":"MWK"/); assert.match(pr, new RegExp('href="/#p-' + id + '"'));
+  for (const h of [sh, t, pr]) { assert.ok(!/trendyol|dsmcdn|usdTry|exchange rate/i.test(h), 'no supplier or rate'); }
+  const q = await worker.fetch(new Request(SITE + '/p/not-a-thing'), env, { waitUntil() {} }); assert.equal(q.status, 404);
+  const sm = await (await worker.fetch(new Request(SITE + '/sitemap.xml'), env, { waitUntil() {} })).text(); assert.match(sm, /<loc>https:\/\/www\.creativeincmw\.com\/p\//); assert.ok(sm.split('<url>').length > 1000);
+  const se = await worker.fetch(new Request(SITE + '/search?q=phone%20holder'), env, { waitUntil() {} }); assert.equal(se.status, 302); assert.match(se.headers.get('location'), /#q=phone%20holder$/);
+  const ap = await worker.fetch(new Request('https://creativeincmw.com/shop/tech?page=2'), env, { waitUntil() {} }); assert.equal(ap.status, 301); assert.equal(ap.headers.get('location'), 'https://www.creativeincmw.com/shop/tech?page=2');
+});
+await step('searches: guests and members are counted as people, with results and department; the team sees what to load next', async () => {
+  const beacon = b => worker.fetch(new Request(SITE + '/api/t', { method: 'POST', headers: { origin: SITE, 'cf-connecting-ip': '9.9.9.' + Math.floor(Math.random() * 200) }, body: JSON.stringify(b) }), env, { waitUntil() {} });
+  for (const dv of ['aaaaaaaa1', 'bbbbbbbb2', 'cccccccc3']) await beacon({ s: [['ps5 games', 1, 0, ''], ['phone holder', 0, 9, 'auto']], reg: 'MW', dv });
+  await beacon({ s: [['ps5 games', 1, 0, '']], reg: 'MW', dv: 'aaaaaaaa1' });
+  await beacon({ s: [['ps5 games', 1, 0, '']], reg: 'MW', dv: 'dddddddd4', m: 1 });
+  const r = ok(await call('GET', '/api/team/searches?days=7', undefined, { cookie: '', headers: team() }), 'report');
+  const ps = r.terms.find(x => x.q === 'ps5 games'); assert.equal(ps.n, 5); assert.equal(ps.people, 4); assert.equal(ps.guest, 80); assert.equal(ps.cat, 'tech'); assert.equal(ps.now, 0); assert.ok(ps.zero);
+  const ph = r.terms.find(x => x.q === 'phone holder'); assert.equal(ph.cat, 'auto'); assert.ok(ph.now >= 3, 'phone holders are in the shop now');
+  assert.ok(r.depts.find(d => d.cat === 'tech').unmet >= 5); assert.ok(r.totals.searches >= 8);
+  ok(await call('POST', '/api/team/searches/next', { q: 'PS5 games', on: true }, { cookie: '', headers: team() }), 'shortlist');
+  const r2 = ok(await call('GET', '/api/team/searches?days=7', undefined, { cookie: '', headers: team() }), 'report 2'); assert.ok(r2.terms.find(x => x.q === 'ps5 games').next); assert.equal(r2.next[0].q, 'ps5 games');
+  // nothing that looks like contact details is ever kept
+  await beacon({ s: [['call me 0991234567', 1, 0, ''], ['me@example.com', 1, 0, '']], reg: 'MW', dv: 'eeeeeeee5' });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM sq WHERE q LIKE '%example%' OR q LIKE '%0991%'").first()).n, 0);
+});
+await step('a guest asks to be emailed when it arrives; the hourly check emails them once, only when the shop has more than before', async () => {
+  ok(await call('POST', '/api/wants/mail', { email: 'Guest.Shopper@Example.com', q: 'ukulele', n: 0 }, { cookie: '' }), 'guest want');
+  ok(await call('POST', '/api/wants/mail', { email: 'guest.shopper@example.com', q: 'flying carpet', n: 0 }, { cookie: '' }), 'guest want 2');
+  err(await call('POST', '/api/wants/mail', { email: 'not an email', q: 'x y' }, { cookie: '' }), 400);
+  const before = sent.mail.length; await env.DB.prepare("DELETE FROM meta WHERE k = 'arrivals'").run();
+  await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(q => setTimeout(q, 60));
+  const m = sent.mail.slice(before).filter(x => String(x.to).includes('guest.shopper@example.com'));
+  assert.equal(m.length, 1); assert.match(m[0].subject, /ukulele/); assert.match(m[0].html, /asked us to email you/);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM want_mail WHERE email = 'guest.shopper@example.com'").first()).n, 1, 'the one still waiting stays');
+  await env.DB.prepare("DELETE FROM meta WHERE k = 'arrivals'").run(); const b2 = sent.mail.length;
+  await worker.scheduled({}, env, { waitUntil: p => p }); await new Promise(q => setTimeout(q, 60));
+  assert.equal(sent.mail.slice(b2).filter(x => String(x.to).includes('guest.shopper')).length, 0, 'told once');
+});
+await step('problems shoppers hit are logged without personal details and shown to the team', async () => {
+  ok(await call('POST', '/api/oops', { w: 'passkey-add', c: 'NotReadableError', m: 'failed for me@example.com' }, { cookie: '', headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' } }), 'oops');
+  const r = ok(await call('GET', '/api/team/searches?days=7', undefined, { cookie: '', headers: team() }), 'report');
+  const o = r.oops.find(x => x.w === 'passkey-add'); assert.equal(o.c, 'NotReadableError'); assert.equal(o.ua, 'Chrome 131 · Mac'); assert.ok(!/example\.com/.test(o.m));
+});
+await step('member deals: this week’s picks cost a little less for signed-in shoppers, in the shop and at checkout', async () => {
+  env.NO_MEMBER_DEALS = '';
+  const boot = await (await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil() {} })).text();
+  const md = JSON.parse(boot.match(/window\.NY_MDEALS=(\{[^;]*\});/)[1]); assert.equal(md.ids.length, 24); assert.equal(md.pct, 5); assert.ok(md.ends > Date.now());
+  const cats = {}; md.ids.forEach(id => { const c = CAT.products[id].cat; cats[c] = (cats[c] || 0) + 1; }); assert.ok(Math.max(...Object.values(cats)) <= 6, 'mixed departments');
+  const again = await (await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil() {} })).text(); assert.equal(again.match(/NY_MDEALS=(\{[^;]*\});/)[1], JSON.stringify(md), 'same all week');
+  const { quote } = await import('../src/pricing.js'); const id = md.ids.find(x => CAT.products[x].r.includes('MW') && !CAT.products[x].sizes) || md.ids.find(x => CAT.products[x].r.includes('MW'));
+  const p = CAT.products[id], line = [{ id, qty: 1, size: p.sizes ? p.sizes[0] : null, ci: 0 }];
+  const guest = quote({ region: 'MW', cur: 'USD', lines: line, open: ['TR'] }), mem = quote({ region: 'MW', cur: 'USD', lines: line, open: ['TR'], member: true });
+  assert.ok(mem.total < guest.total, 'members pay less'); assert.ok(mem.total >= Math.round(p.px.MW[1] * 100) / 100 - 0.01, 'never below the floor'); assert.equal(mem.items[0].md, 5);
+  jar = ''; ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, sub: 'g-member', email: 'member@example.com', exp: Math.floor(Date.now() / 1000) + 600 }) }, { cookie: '' }), 'member signs in');
+  const r = ok(await call('POST', '/api/orders', { agree: true, region: 'MW', cur: 'USD', pickup: 'll', name: 'Grace Banda', phone: '+265 991 234 567', lines: line }), 'member order');
+  assert.equal(r.order.total, mem.total, 'checkout charges the member price');
+  env.NO_MEMBER_DEALS = '1';
+});
 console.log(`\n${passed} checks passed`);

@@ -8,6 +8,7 @@ import { sendMail } from './notify.js';
 import { whatsapp } from './whatsapp.js';
 import { offerEmail } from './emails.js';
 import { tellWaiting, waiting } from './wants.js';
+import { tellGuests } from './demand.js';
 
 const NO_SOURCE = /trendyol|hepsiburada|amazon\.com\.tr|n11\b|\bshein\b|aliexpress|\btemu\b|dsmcdn/i;
 export const CATS = ['women', 'modest', 'men', 'kids', 'shoes', 'beauty', 'acc', 'home', 'sports', 'tech', 'auto', 'gifts', 'hobby'];
@@ -16,7 +17,7 @@ const SZS = { W: ['XS', 'S', 'M', 'L', 'XL'], M: ['S', 'M', 'L', 'XL', 'XXL'], W
 
 let OFF = new Map(), cache = { at: 0 };
 // the shape the pricing code expects for a catalogue item
-const prod = o => ({ n: o.name, cat: o.cat, hub: 'TR', kg: o.kg, sizes: jparse(o.sizes, null), colors: jparse(o.colors, []).map(c => c[0]), r: ['MW', 'ZW'], base: o.base, d: o.deal || 0, cl: CLOTH.includes(o.cat) ? 1 : 0, sh: o.cat === 'shoes' ? 1 : 0, offer: true, scope: o.scope, cid: o.cid });
+const prod = o => ({ n: o.name, cat: o.cat, hub: 'TR', kg: o.kg, sizes: jparse(o.sizes, null), colors: jparse(o.colors, []).map(c => c[0]), r: ['MW', 'ZW'], base: o.base, d: o.deal || 0, cl: CLOTH.includes(o.cat) ? 1 : 0, sh: o.cat === 'shoes' ? 1 : 0, offer: true, scope: o.scope, cid: o.cid, words: [o.name, o.brand, o.q, o.sub, o.cat].join(' ') });
 export async function loadOffers(env, fresh) {
   if (!env.DB) return;
   if (!fresh && Date.now() - cache.at < 15e3) return;
@@ -24,6 +25,7 @@ export async function loadOffers(env, fresh) {
   cache.at = Date.now();
 }
 export const offerProduct = id => OFF.get(id) || null;
+export const liveOffers = () => [...OFF.entries()].filter(([, p]) => p.scope === 'all').map(([id, p]) => ({ id, name: p.words, brand: '', q: '', cat: '', sub: '' }));
 
 // what the shop needs to show one: the same fields as an add() line in the shop
 export const shopShape = o => ({ id: o.id, cat: o.cat, sub: o.sub || '', name: o.name, brand: o.brand || '', base: o.base, kg: o.kg, deal: o.deal || 0, sizes: jparse(o.sizes, null), colors: jparse(o.colors, []), desc: o.descr || '', img: Array.from({ length: Math.max(1, o.photos || 0) }, (_, i) => `/i/${o.id}/${i + 1}.jpg?v=${o.rev || 1}`), q: o.q || '', scope: o.scope, at: o.created });
@@ -92,7 +94,7 @@ export async function save(env, who, b) {
   }
   // newly in the shop for everyone: tell the shoppers who searched for it and found little
   let told = 0;
-  if (scope === 'all' && status === 'live' && (!was || was.scope !== 'all' || was.status !== 'live')) told = await tellWaiting(env, o).catch(() => 0);
+  if (scope === 'all' && status === 'live' && (!was || was.scope !== 'all' || was.status !== 'live')) told = await tellWaiting(env, o).catch(() => 0); told += await tellGuests(env, o).catch(() => 0);
   await log(env, who, was ? 'team.offer_updated' : 'team.offer_added', id, { scope, rq, told });
   return { offer: { ...shopShape(o), link: o.link, status: o.status, rq: o.rq || '' }, told };
 }

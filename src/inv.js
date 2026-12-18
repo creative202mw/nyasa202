@@ -4,6 +4,7 @@
 import CATALOG from './catalog.json';
 import { one, all, run, batch, limit } from './db.js';
 import { fail, now, jparse } from './util.js';
+import { searchStmts } from './demand.js';
 
 let HIDDEN = new Set(), CAP = 0, cache = { at: 0, row: null };
 function apply(row) { HIDDEN = new Set(((row && row.hidden) || []).filter(id => CATALOG.products[id])); CAP = +(row && row.cap) || 0; }
@@ -49,6 +50,7 @@ export async function ingest(env, req, raw) {
     const q = cleanQuery(Array.isArray(s) ? s[0] : s); if (!q || seen.has(q)) continue; seen.add(q);
     stmts.push(['INSERT INTO search_stats (day, q, reg, n, zero) VALUES (?,?,?,1,?) ON CONFLICT(day, q, reg) DO UPDATE SET n = n + 1, zero = excluded.zero', d, q, reg, Array.isArray(s) && s[1] ? 1 : 0]);
   }
+  stmts.push(...(await searchStmts(env, b, d, reg).catch(() => [])));
   if (stmts.length) await batch(env, stmts);
   return { ok: true, n: stmts.length };
 }
