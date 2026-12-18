@@ -584,5 +584,50 @@ await step('sign out everywhere, then delete account', async () => {
   ok(await call('DELETE', '/api/me'), 'delete'); assert.equal(ok(await call('GET', '/api/me'), 'me').me, null);
   const row = await env.DB.prepare('SELECT email, name, deleted FROM customers WHERE google_sub IS NULL AND deleted IS NOT NULL').first(); assert.ok(row && !row.email && !row.name);
 });
+await step('gift bag with no card page: how to pay, I have paid, team confirms, bag goes live', async () => {
+  const keepId = env.PAYTR_MERCHANT_ID; delete env.PAYTR_MERCHANT_ID;
+  try {
+    ok(await call('POST', '/api/auth/google', { credential: jwt(G, 'g1', { ...gclaims, sub: 'g-bagman', email: 'bagman@example.com', exp: Math.floor(clock / 1000) + 600 }) }, { cookie: '' }), 'signin');
+    const T = { cookie: '', headers: team() };
+    ok(await call('POST', '/api/team/store', { payInfo: 'Bank: NBS, 0001\nRef: your bag number' }, T), 'pay info');
+    err(await call('POST', '/api/team/store', { payInfo: 'pay on trendyol' }, T), 400, 'no_supplier_names', 'no supplier');
+    const r = ok(await call('POST', '/api/bags', { region: 'MW', from: 'Tione', cur: 'GBP', amt: 40, freq: 'once', cats: [], to: { name: 'Agnes', rel: 'Gran', wa: '+265 991 000 111', pickup: 'll' } }), 'bag');
+    assert.equal(r.payUrl, null); assert.ok(r.manual.info.includes('NBS')); assert.ok(sent.mail.at(-1).subject.includes('One step left'));
+    const mine = ok(await call('GET', '/api/bags'), 'mine').bags.find(b => b.id === r.bag.id); assert.ok(mine.pay.manual && mine.payInfo.includes('NBS'));
+    ok(await call('POST', `/api/bags/${r.bag.id}/sent`, { ref: 'TX123' }), 'says paid');
+    const tb = ok(await call('GET', '/api/team/bags', undefined, T), 'team bags').bags.find(b => b.id === r.bag.id); assert.equal(tb.waiting.length, 1); assert.equal(tb.waiting[0].says, true); assert.equal(tb.waiting[0].sref, 'TX123');
+    const att = ok(await call('GET', '/api/team/attention', undefined, T), 'att').items; assert.ok(att.some(a => a.ref === r.bag.id && a.level === 'high'));
+    ok(await call('POST', `/api/team/bags/${r.bag.id}/received`, { pay: tb.waiting[0].id, amount: 40 }, T), 'received');
+    err(await call('POST', `/api/team/bags/${r.bag.id}/received`, { pay: tb.waiting[0].id, amount: 40 }, T), 404, 'payment_not_found', 'twice');
+    const v = ok(await call('GET', '/api/bag/' + r.bag.token, undefined, { cookie: '' }), 'live'); assert.equal(v.active, true); assert.ok(Math.abs(v.balanceUsd - 40 / CAT.cur.GBP.rate) < .01);
+    assert.ok(sent.mail.at(-1).subject.includes('bag is ready'));
+    const t = ok(await call('POST', `/api/bags/${r.bag.id}/topup`, { amt: 15 }), 'topup'); assert.equal(t.url, null);
+    assert.equal(ok(await call('GET', '/api/team/bags', undefined, T), 'team bags 2').bags.find(b => b.id === r.bag.id).waiting[0].amount, 15);
+  } finally { env.PAYTR_MERCHANT_ID = keepId; }
+});
+await step('found for you: the team adds an item for a request; it is priced like the shop and can be ordered', async () => {
+  const T = { cookie: '', headers: team() };
+  const rq = ok(await call('POST', '/api/requests', { kind: 'one', desc: 'Searched for: portable ssd 1tb', name: 'Tione Phiri', phone: '+265 991 222 333', region: 'MW' }), 'request');
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  err(await call('POST', '/api/team/offers', { rq: rq.id, name: 'SSD from trendyol', cat: 'acc', base: 2500, kg: .2, photos: [png] }, T), 400, 'no_supplier_names', 'no supplier names');
+  err(await call('POST', '/api/team/offers', { rq: rq.id, name: 'Portable SSD 1TB', cat: 'acc', base: 2500, kg: .2, photos: [] }, T), 400, 'add_a_photo', 'needs a photo');
+  const o = ok(await call('POST', '/api/team/offers', { rq: rq.id, name: 'Portable SSD 1TB', brand: 'SanDisk', cat: 'acc', sub: 'tech', q: 'ssd 1tb', base: 2500, kg: .2, colors: ['Black'], link: 'https://example.com/x', photos: [png] }, T), 'offer').offer;
+  assert.match(o.id, /^tr-f[a-z0-9]{7}$/); assert.ok(o.px && o.px.MW.startsWith('MK'));
+  const pub = await call('GET', '/api/offers/' + o.id, undefined, { cookie: '' }); assert.equal(pub.status, 200); assert.equal(pub.body.offer.link, undefined);
+  const P = await import('../src/pricing.js'), { trPx, liraFor, money } = P, S = (await import('../src/store.js')).storeSet();
+  const want = money('MWK').cv(trPx({ base: 2500, kg: .2, d: 0 }, 'MW', liraFor('MW', S), S)[0]);
+  const ord = ok(await call('POST', '/api/orders', { ...base, key: 'offer-1', lines: [{ id: o.id, qty: 1 }] }), 'order with the find').order;
+  assert.equal(ord.total, want); assert.equal(ord.items[0].name, 'Portable SSD 1TB');
+  const buy = ok(await call('GET', '/api/team/orders/' + ord.no, undefined, T), 'team order'); assert.equal(buy.items[0].source, 'https://example.com/x');
+  const rqs = ok(await call('GET', '/api/team/requests', undefined, T), 'requests').requests.find(x => x.id === rq.id); assert.equal(rqs.status, 'quoted');
+  ok(await call('POST', '/api/team/offers', { id: o.id, name: 'Portable SSD 1TB', cat: 'acc', base: 2500, kg: .2, status: 'off', photos: ['/i/' + o.id + '/1.jpg'] }, T), 'hide');
+  err(await call('POST', '/api/orders', { ...base, key: 'offer-2', lines: [{ id: o.id, qty: 1 }] }), 400, 'item_unavailable', 'hidden find');
+});
+await step('passkeys: options are signed, a bad assertion is refused', async () => {
+  const o = ok(await call('POST', '/api/auth/passkey/options', { kind: 'login' }, { cookie: '' }), 'options').publicKey;
+  assert.ok(o.challenge && o.rpId); err(await call('POST', '/api/auth/passkey/options', { kind: 'register' }, { cookie: '' }), 401, 'signin_required', 'register needs sign-in');
+  const cd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: o.challenge, origin: SITE })).toString('base64url');
+  err(await call('POST', '/api/auth/passkey', { id: 'AAAAAAAAAAAAAAAAAAAAAA', response: { clientDataJSON: cd, authenticatorData: 'AA', signature: 'AA' } }, { cookie: '' }), 401, 'passkey_unknown', 'unknown key');
+});
 Date.now = realNow;
 console.log(`\n${passed} checks passed`);

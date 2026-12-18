@@ -42,6 +42,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS shipment_orders (order_id TEXT PRIMARY KEY, shipment_id TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS shipment_orders_s ON shipment_orders (shipment_id)`,
   `CREATE TABLE IF NOT EXISTS img_map (id TEXT PRIMARY KEY, paths TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, pub TEXT NOT NULL, alg INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0, name TEXT, created INTEGER NOT NULL, used INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS passkeys_c ON passkeys (customer_id)`,
+  `CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, rq TEXT, cid TEXT, q TEXT, name TEXT NOT NULL, brand TEXT, cat TEXT NOT NULL, sub TEXT, base REAL NOT NULL, kg REAL NOT NULL, deal INTEGER DEFAULT 0, sizes TEXT, colors TEXT, descr TEXT, link TEXT, photos INTEGER DEFAULT 0, rev INTEGER DEFAULT 1, scope TEXT NOT NULL DEFAULT 'one', status TEXT NOT NULL DEFAULT 'live', created INTEGER NOT NULL, updated INTEGER NOT NULL, by TEXT)`,
+  `CREATE INDEX IF NOT EXISTS offers_cid ON offers (cid)`,
+  `CREATE TABLE IF NOT EXISTS offer_photos (id TEXT NOT NULL, n INTEGER NOT NULL, ct TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, n))`,
+  `CREATE TABLE IF NOT EXISTS pay_notes (pay_id TEXT PRIMARY KEY, says INTEGER NOT NULL DEFAULT 0, ref TEXT, at INTEGER NOT NULL)`,
 ];
 let ready = null;
 export function db(env) {

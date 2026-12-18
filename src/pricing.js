@@ -5,6 +5,9 @@ import { fail, str } from './util.js';
 import { rateOf, fxOverride } from './fx.js';
 import { isHidden } from './inv.js';
 import { storeSet, priceOverridden, kgOf } from './store.js';
+import { offerProduct } from './offers.js';
+// a catalogue item, or one the team found for a shopper (Found for you)
+export const productOf = id => CATALOG.products[id] || offerProduct(id);
 
 export const catalog = () => CATALOG;
 export function money(cur) {
@@ -36,11 +39,11 @@ export function trPx(p, region, rTRY, s = storeSet()) {
 export const liraFor = (region, s = storeSet()) => fxOverride('TRY') || (region === 'ZW' ? s.zwUsdTry : s.usdTry);
 export function pxOf(p, region, id, over, kgMap) {
   const kg = id ? kgOf(id, kgMap) : 0, live = over !== undefined;
-  if (p.hub === 'TR' && p.base != null && (fxOverride('TRY') || kg || priceOverridden(over) || live)) { const s = storeSet(over); return trPx(kg ? { ...p, kg } : p, region, liraFor(region, s), s); }
+  if (p.hub === 'TR' && p.base != null && (p.offer || fxOverride('TRY') || kg || priceOverridden(over) || live)) { const s = storeSet(over); return trPx(kg ? { ...p, kg } : p, region, liraFor(region, s), s); }
   return p.px[region];
 }
 const tier = q => { const s = storeSet(); return q >= s.t2q ? s.t2p : q >= s.t1q ? s.t1p : 0; };
-export const weightOf = id => kgOf(id) || (CATALOG.products[id] || {}).kg || 0;
+export const weightOf = id => kgOf(id) || (productOf(id) || {}).kg || 0;
 
 // which stores take orders right now; OPEN_HUBS in the worker settings, e.g. "TR" or "TR,ZA,IN"
 export const openHubs = env => { const l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => ['TR', 'ZA', 'IN'].includes(k)); return l.length ? l : ['TR']; };
@@ -52,7 +55,7 @@ export function quote({ region, cur, lines, door = false, bus = false, open = ['
   const { rnd, cv, fmt } = money(cur), s = storeSet();
   let sub = 0, usd = 0, kg = 0, n = 0; const items = [];
   for (const l of lines) {
-    const id = str(l && l.id, 60, { req: true, name: 'item' }), p = CATALOG.products[id];
+    const id = str(l && l.id, 60, { req: true, name: 'item' }), p = productOf(id);
     if (!p || !p.r.includes(region) || !open.includes(p.hub) || isHidden(id)) fail(400, 'item_unavailable', id);
     const qty = Math.floor(+l.qty); if (!(qty >= 1 && qty <= 99)) fail(400, 'bad_qty');
     let size = l.size == null || l.size === '' ? null : str(l.size, 20);

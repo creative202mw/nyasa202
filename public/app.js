@@ -170,7 +170,7 @@ function thumb(p, c, big) {
   if (p.photo) return `<img class="ph" src="${p.photo}" alt="" decoding="async">`;
   if (p.custom) return rqArt();
   if (!p.img) return art(p.art, c || p.colors[0][1]);
-  const m = big || !/^\/i\//.test(p.img[0]) ? p.img[0] : p.img[0] + '?w=400';
+  const m = big || !/^\/i\//.test(p.img[0]) ? p.img[0] : p.img[0] + (p.img[0].includes('?') ? '&' : '?') + 'w=400';
   return big ? `<img class="ph" src="${m}" alt="" decoding="async">` : `<img class="ph" src="${m}" alt="" loading="lazy" decoding="async">`;
 }
 /* mirror layers: shoes become a pair, everything else is the same art without its floor shadow */
@@ -3059,7 +3059,7 @@ function MK0() {
     { id: 'mk-ex2', name: 'Yohane Banda', biz: 'Nkhata Bay Carvers', what: 'Crafts and décor', where: 'Nkhata Bay', wa: '+265 88 220 3311', about: 'Hand-carved bowls, bawo boards and spoons. A group of six carvers.', cap: 'Under 20 a month', at: Date.now() - 5 * 864e5, status: 'approved', example: true }
   ];
 }
-function shortTitle(s) { const t = String(s || 'Custom request').split(/[.,:\n]/)[0].trim() || 'Custom request'; return t.length > 52 ? t.slice(0, 50).trim() + '…' : t; }
+function shortTitle(s) { s = String(s || '').replace(/^Searched for:\s*/i, ''); const t = String(s || 'Custom request').split(/[.,:\n]/)[0].trim() || 'Custom request'; return t.length > 52 ? t.slice(0, 50).trim() + '…' : t; }
 function ago(t) { const m = Math.round((Date.now() - t) / 6e4); return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; }
 function allReqs() { return [...S.requests, ...S.rqx].sort((a, b) => b.at - a.at); }
 function findRq(no) { return allReqs().find(r => r.no === no); }
@@ -6845,7 +6845,7 @@ if (LIVE && window.NY_API) {
     if (!signedIn()) return;
     try {
       const r = await API.get('/bags');
-      S.homebags = r.bags.filter(b => b.status !== 'stopped').map(b => { const rate = CUR[b.cur].rate(); let sp = 0; for (const l of b.ledger || []) { if (l.kind === 'topup') break; sp -= l.usd; } sp = Math.max(0, sp); return { id: b.id, token: b.token, status: b.status, region: b.region, to: b.to, from: b.from, cur: b.cur, amt: b.amt, usd: b.amt / rate, pot: b.balanceUsd + sp, topUsd: 0, spentUsd: sp, freq: b.freq, roll: true, cats: b.cats, ask: b.askUsd, askAmt: b.askAmt, note: b.note, created: b.created, period: b.created, nextDue: b.nextDue, paused: b.paused, pay: b.pay,
+      S.homebags = r.bags.filter(b => b.status !== 'stopped').map(b => { const rate = CUR[b.cur].rate(); let sp = 0; for (const l of b.ledger || []) { if (l.kind === 'topup') break; sp -= l.usd; } sp = Math.max(0, sp); return { id: b.id, token: b.token, status: b.status, region: b.region, to: b.to, from: b.from, cur: b.cur, amt: b.amt, usd: b.amt / rate, pot: b.balanceUsd + sp, topUsd: 0, spentUsd: sp, freq: b.freq, roll: true, cats: b.cats, ask: b.askUsd, askAmt: b.askAmt, note: b.note, created: b.created, period: b.created, nextDue: b.nextDue, paused: b.paused, pay: b.pay, payInfo: b.payInfo || '', waiting: b.waiting || [],
         log: (b.orders || []).filter(o => o.status !== 'cancelled' && o.giftUsd > 0).map(o => ({ no: o.no, usd: o.giftUsd, ids: o.items.map(i => i.id), at: o.created, hold: o.hold === 'ask' })),
         waits: (b.orders || []).filter(o => o.hold === 'ask').map(o => ({ no: o.no, hold: 'ask', gift: { id: b.id, usd: o.giftUsd, from: b.from }, items: o.items.map(i => [i.id, i.qty]), mine: false })) }; });
       hbSave();
@@ -7161,7 +7161,7 @@ if (LIVE && window.NY_API) {
         Object.assign(q, { srv: true, status: x.status, srvQuote: x.quote || '' });
       }
       S.requests.sort((a, b) => b.at - a.at); save();
-      if (ready) toast(`Your quote for “${esc(shortTitle(ready.desc))}” is ready`, 'sparkle', { label: 'See it', a: 'rqsee' });
+      if (ready) toast(/^We found it/.test(ready.srvQuote || '') ? `We found “${esc(shortTitle(ready.desc))}”` : `Your quote for “${esc(shortTitle(ready.desc))}” is ready`, 'sparkle', { label: 'See it', a: /^We found it/.test(ready.srvQuote || '') ? 'fyopen' : 'rqsee' });
     } catch (e) {}
   }
   Object.assign(H, {
@@ -7264,7 +7264,7 @@ if (LIVE && window.NY_API) {
   };
 
   // what the member features (v18) need from here
-  window.NYM = { API, cfg: () => CFG, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout(), loadOrders: () => loadOrders() };
+  window.NYM = { API, siDone: me => siDone(me), loadBags: () => loadBags(), loadRequests: () => loadRequests(), cfg: () => CFG, signedIn: () => signedIn(), resume: next => { if (next === 'checkout') startCheckout(); if (next === 'hbnew') hbNew(); }, signOut: () => H.signout && H.signout(), loadOrders: () => loadOrders() };
   boot();
 }
 
@@ -7915,7 +7915,7 @@ render = function () {
 /* 7. On a computer, resting on a card turns it to its second photo. The photo loads quietly while the card is on
       screen, so the hover is an instant crossfade (no loading shimmer, no wait). */
 const ALT = new Map();
-const altSrc = p => { const s = p && p.img && p.img[1]; return s && !s.startsWith('sheet:') && s !== p.img[0] ? (/^\/i\//.test(s) ? s + '?w=400' : s) : null; };
+const altSrc = p => { const s = p && p.img && p.img[1]; return s && !s.startsWith('sheet:') && s !== p.img[0] ? (/^\/i\//.test(s) ? s + (s.includes('?') ? '&' : '?') + 'w=400' : s) : null; };
 function altPrep(card) {
   if (!card || card.dataset.alt) return; card.dataset.alt = 1;
   const p = byId(card.dataset.id), src = altSrc(p), art = card.querySelector('.art'); if (!src || !art) return;
@@ -8006,6 +8006,294 @@ openCart = function () {
   _openCart20.apply(this, arguments);
   document.querySelectorAll('#toasts .toast').forEach(t => { if (t.querySelector('[data-a="cart"],[data-a="opencart"]') || /^Added /.test(t.innerText)) { t.classList.add('out'); setTimeout(() => t.remove(), 320); } });
 };
+
+/* ===================== v21: found for you, a search that never dead-ends, passkeys, gift-bag payments, the app ===================== */
+
+/* 1. Found for you: items the team found for shoppers. They join the shop like any other item (same prices, same
+   bag, same checkout). Public finds come in /boot.js; a shopper's own finds load once they're signed in. */
+const OFS = { mine: [], ids: new Set() };
+const ofSz = a => { if (!Array.isArray(a) || !a.length) return [null, null]; const k = Object.keys(SZ).find(k => SZ[k].join('|') === a.join('|')); return [k || null, a]; };
+function addOffer(o, mine) {
+  if (!o || !/^tr-f[a-z0-9]{7}$/.test(o.id)) return null;
+  let p = byId(o.id);
+  if (!p) {
+    const [k, sizes] = ofSz(o.sizes);
+    add(o.id, o.cat, o.sub || 'found', o.name, ({ women: 'dress', modest: 'abaya', men: 'shirt', kids: 'tee', shoes: 'shoe', beauty: 'bottle', acc: 'bag', home: 'box', sports: 'tee' })[o.cat] || 'bag', (o.colors && o.colors.length ? o.colors : [['As shown', '#8A8F98']]), k, o.base, o.kg,
+      { brand: o.brand || '', img: o.img, desc: o.desc || '', deal: o.deal || 0, tags: ['found'].concat(String(o.q || '').split(/[\s,]+/).filter(w => w.length > 1)), pop: 72, found: true, foundAt: o.at || 0 });
+    p = byId(o.id); if (p && sizes && !k) p.sizes = sizes;
+  }
+  if (p && mine && !OFS.ids.has(o.id)) { OFS.ids.add(o.id); OFS.mine.push(p); p.mineFound = true; }
+  return p;
+}
+(window.NY_OFFERS || []).forEach(o => addOffer(o));
+// a shopper's own finds are remembered on this device, so a bag holding one still works before sign-in finishes
+try { (JSON.parse(localStorage.getItem('ny:found') || '[]') || []).forEach(o => addOffer(o, true)); } catch (e) {}
+async function loadMyOffers() {
+  if (!window.NYM || !NYM.signedIn()) return;
+  try {
+    const r = await NYM.API.get('/me/offers'); let fresh = 0;
+    r.offers.forEach(o => { if (!byId(o.id)) fresh++; addOffer(o, true); });
+    try { localStorage.setItem('ny:found', JSON.stringify(r.offers.slice(0, 20))); } catch (e) {}
+    if (fresh && ['home', 'account'].includes(S.view)) rerender();
+  } catch (e) {}
+}
+document.addEventListener('ny:me', loadMyOffers);
+// a link to a find that isn't loaded yet (from the email, or someone else's): fetch it, then open it
+const _parseHash21 = parseHash;
+parseHash = function (h) {
+  const m = String(h || location.hash).match(/^#?p-(tr-f[a-z0-9]{7})/);
+  if (m && !byId(m[1]) && window.NYM) {
+    NYM.API.get('/offers/' + m[1]).then(r => { if (addOffer(r.offer)) { route(); } }).catch(() => toast('That item isn’t available any more', 'info'));
+    return { view: 'home' };
+  }
+  return _parseHash21.apply(this, arguments);
+};
+function foundRail() {
+  const L = OFS.mine.filter(p => p && !p.oos);
+  if (!L.length) return '';
+  return `<section class="blk fy" id="fyrail">${head(`${I('sparkle')}Found for you`, L.length === 1 ? 'You asked, we found it. Ready to add to your bag.' : 'You asked, we found them. Ready to add to your bag.')}${rail(L.slice(0, 10))}</section>`;
+}
+const _render21 = render;
+render = function () {
+  const r = _render21.apply(this, arguments);
+  try {
+    if (S.view === 'home' && S.dir === 'tr' && !document.getElementById('fyrail')) { const h = foundRail(), at = document.querySelector('#main .blk'); if (h && at) at.insertAdjacentHTML('beforebegin', h); }
+    if (S.view === 'listing' && S.dir === 'tr') findCard();
+  } catch (e) {}
+  return r;
+};
+const _badges21 = badges;
+badges = function (p) { const h = _badges21.apply(this, arguments); return p && p.mineFound ? h + '<span class="tbadge fy-b">Found for you</span>' : h; };
+
+/* 2. A search never ends at "no matches": a personal shopper card that sends the search to the team in one tap.
+   They find it, add it to the shop, and the shopper gets a message and a "Found for you" row. */
+const FI = { sent: {} };
+function fiResults() { return document.querySelectorAll('#main .grid .card[data-id]').length || (document.querySelector('#main .grid') ? document.querySelector('#main .grid').children.length : 0); }
+function findCard() {
+  const q = (S.q || '').trim(); if (!q || document.getElementById('fi')) return;
+  const crumbSearch = document.querySelector('#main .crumbs span:last-child'); if (!crumbSearch || !/Search/.test(crumbSearch.textContent)) return;
+  const n = (document.querySelector('#main .lhead .meta') || {}).textContent || ''; const count = parseInt(n, 10) || 0;
+  if (count >= 12) return;
+  const me = S.me || {}, signed = window.NYM && NYM.signedIn(), need = !signed || !me.name || !me.phone, done = FI.sent[q.toLowerCase()];
+  const cc = S.region === 'ZW' ? '+263 ' : '+265 ';
+  const html = `<section class="fi ${count ? 'fi-some' : 'fi-none'} ${done ? 'fi-done' : ''}" id="fi" aria-live="polite">
+    <div class="fi-radar" aria-hidden="true"><i></i><i></i><i></i><span>${I(done ? 'check' : 'search')}</span></div>
+    <div class="fi-copy">${done ? `<span class="eyebrow">${I('sparkle')}On it</span><h3>We’re finding “${esc(q)}”</h3><p>Our team is looking now. When it’s ready it shows up here and under <b>Found for you</b>, and we message you on WhatsApp.</p>` : `<span class="eyebrow">${I('sparkle')}Personal shopper</span>
+      <h3>${count ? 'Not quite what you want?' : `We’ll find “${esc(q)}” for you`}</h3>
+      <p>${count ? 'Tell us what you’re after and our team finds it, prices it and adds it here for you.' : 'Our team looks for it today and adds it here, priced and ready to order. Most finds land within a few hours.'}</p>
+      <form class="fi-f" data-fi novalidate>
+        <div class="fi-row"><input id="fi-d" class="fi-in" maxlength="300" value="${esc(q)}" aria-label="What you’re looking for" placeholder="What are you looking for?"><input id="fi-b" class="fi-in fi-sm" maxlength="40" aria-label="Size, colour or budget (optional)" placeholder="Size, colour or budget (optional)"></div>
+        ${need ? `<div class="fi-row"><input id="fi-n" class="fi-in" maxlength="80" autocomplete="name" placeholder="Your name" value="${esc(me.name || '')}" aria-label="Your name"><input id="fi-p" class="fi-in" type="tel" inputmode="tel" autocomplete="tel" placeholder="WhatsApp ${cc}" value="${esc(me.phone || '')}" aria-label="WhatsApp number"></div>` : ''}
+        <button class="btn pri press fi-go" type="submit">${I('sparkle')}Find it for me</button><small class="meta">Free to ask. You only pay if you order it.</small>
+      </form>`}</div></section>`;
+  const grid = document.querySelector('#main .grid'), empty = document.querySelector('#main .empty');
+  if (empty && !count) { empty.insertAdjacentHTML('beforebegin', html); empty.classList.add('fi-quiet'); if (![...empty.children].some(c => !c.matches('h3, p, [data-a="request"]'))) empty.hidden = true; }
+  else if (grid) (document.querySelector('#main .gq-more') || grid).insertAdjacentHTML('afterend', html);
+  // the older "request anything" strip says the same thing: one card is enough
+  const mc = document.querySelector('#main .minicta'); if (mc && document.getElementById('fi')) (mc.closest('section') || mc).hidden = true;
+}
+document.addEventListener('submit', async e => {
+  const f = e.target.closest && e.target.closest('form[data-fi]'); if (!f) return; e.preventDefault();
+  const v = id => ((f.querySelector('#' + id) || {}).value || '').trim(), q = (S.q || '').trim(), me = S.me || {};
+  const desc = v('fi-d'), extra = v('fi-b'), name = v('fi-n') || me.name || '', phone = v('fi-p') || me.phone || '';
+  if (desc.length < 3) { toast('Tell us a little more about it', 'info'); return; }
+  if (!name || phone.replace(/\D/g, '').length < 9) { toast('Add your name and WhatsApp number so we can tell you when it’s found', 'info'); (f.querySelector(name ? '#fi-p' : '#fi-n') || {}).focus && f.querySelector(name ? '#fi-p' : '#fi-n').focus(); return; }
+  if (!window.NYM) { toast('Message us on WhatsApp and we’ll find it', 'info'); return; }
+  const b = f.querySelector('.fi-go'); b.disabled = true; b.innerHTML = '<span class="spin sm"></span>Sending…'; f.closest('.fi').classList.add('fi-busy');
+  try {
+    await NYM.API.post('/requests', { kind: 'one', desc: `Searched for: ${desc}`, budget: extra, name, phone, region: S.region, hub: S.hub || 'TR' });
+    FI.sent[q.toLowerCase()] = 1; buzz('success');
+    const card = document.getElementById('fi'); if (card) { card.classList.add('fi-flip'); setTimeout(() => { card.remove(); findCard(); }, reduced() ? 0 : 280); }
+    toast('Sent. We’ll message you when it’s found', 'sparkle');
+    if (NYM.loadRequests) NYM.loadRequests();
+  } catch (x) { b.disabled = false; b.innerHTML = `${I('sparkle')}Find it for me`; f.closest('.fi').classList.remove('fi-busy'); toast(x && x.code === 'slow_down' ? 'You’ve sent a few already. Give us a moment' : 'That didn’t send. Try again', 'info'); }
+});
+
+/* 3. Passkeys: sign in with Face ID, a fingerprint or the phone's screen lock. Set up once, then one tap. */
+const PKS = { ok: !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create), plat: null, list: null, ac: null };
+const b64u = { enc: buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); } };
+if (PKS.ok && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => { PKS.plat = v; }).catch(() => { PKS.plat = false; });
+const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent), isAndroid = /Android/.test(navigator.userAgent);
+const pkWord = () => isApple ? 'Face ID or Touch ID' : isAndroid ? 'your fingerprint or face' : 'your fingerprint, face or PIN';
+const FACE = '<svg class="pk-face" viewBox="0 0 48 48" aria-hidden="true"><path class="pk-c" d="M6 15V10a4 4 0 0 1 4-4h5M33 6h5a4 4 0 0 1 4 4v5M42 33v5a4 4 0 0 1-4 4h-5M15 42h-5a4 4 0 0 1-4-4v-5"/><path class="pk-f" d="M17 18v3M31 18v3M24 19v7.5c0 .8-.6 1.5-1.5 1.5M18 32c3.5 3 8.5 3 12 0"/><path class="pk-ok" d="M15 25l6.5 6.5L34 18"/></svg>';
+const pkErr = e => { const c = e && (e.code || e.name); if (c === 'NotAllowedError' || c === 'AbortError') return null; return { passkey_unknown: 'That key isn’t on Nyasa202 any more. Use an email code, then set it up again', passkey_expired: 'That took a little long. Try again', InvalidStateError: 'This device is already set up', passkey_exists: 'This device is already set up', SecurityError: 'Passkeys need the shop’s own address. Open it from creativeincmw.com' }[c] || 'That didn’t work. Use an email code instead'; };
+async function pkLogin(conditional) {
+  if (!window.NYM) return;
+  try {
+    if (PKS.ac) PKS.ac.abort(); const ac = PKS.ac = new AbortController();
+    const o = (await NYM.API.post('/auth/passkey/options', { kind: 'login' })).publicKey; o.challenge = b64u.dec(o.challenge);
+    const btn = document.querySelector('.si-pk'); if (btn && !conditional) btn.classList.add('pk-wait');
+    const c = await navigator.credentials.get({ publicKey: o, signal: ac.signal, ...(conditional ? { mediation: 'conditional' } : {}) });
+    if (!c) return; const r = c.response;
+    if (btn) { btn.classList.remove('pk-wait'); btn.classList.add('pk-yes'); }
+    const res = await NYM.API.post('/auth/passkey', { id: c.id, response: { clientDataJSON: b64u.enc(r.clientDataJSON), authenticatorData: b64u.enc(r.authenticatorData), signature: b64u.enc(r.signature), userHandle: r.userHandle ? b64u.enc(r.userHandle) : null } });
+    try { localStorage.setItem('ny:pk', '1'); } catch (x) {}
+    buzz('success'); setTimeout(() => NYM.siDone(res.me), reduced() ? 0 : 520);
+  } catch (e) {
+    const b = document.querySelector('.si-pk'); if (b) b.classList.remove('pk-wait', 'pk-yes');
+    const m = pkErr(e); if (m && !conditional) toast(m, 'info');
+  }
+}
+async function pkAdd(from) {
+  if (!window.NYM || !NYM.signedIn()) return false;
+  try {
+    const o = (await NYM.API.post('/auth/passkey/options', { kind: 'register' })).publicKey;
+    o.challenge = b64u.dec(o.challenge); o.user.id = b64u.dec(o.user.id); o.excludeCredentials = (o.excludeCredentials || []).map(x => ({ ...x, id: b64u.dec(x.id) }));
+    const c = await navigator.credentials.create({ publicKey: o }); if (!c) return false;
+    const r = c.response;
+    if (typeof r.getPublicKey !== 'function' || !r.getPublicKey()) { toast('This browser can’t do it yet. Try Chrome or Safari', 'info'); return false; }
+    const out = await NYM.API.post('/me/passkeys', { id: c.id, response: { clientDataJSON: b64u.enc(r.clientDataJSON), authenticatorData: b64u.enc(r.getAuthenticatorData()), publicKey: b64u.enc(r.getPublicKey()), publicKeyAlgorithm: r.getPublicKeyAlgorithm() } });
+    PKS.list = [out.passkey, ...(PKS.list || [])]; try { localStorage.setItem('ny:pk', '1'); } catch (x) {}
+    buzz('success'); return true;
+  } catch (e) { const m = pkErr(e); if (m) toast(m, 'info'); return false; }
+}
+async function pkLoad() { if (!window.NYM || !NYM.signedIn()) return []; try { PKS.list = (await NYM.API.get('/me/passkeys')).passkeys; } catch (e) { PKS.list = PKS.list || []; } return PKS.list; }
+// on the sign-in sheet: Face ID first, Google when it's set up, then the email code
+function siMethods() {
+  const co = document.querySelector('#sheet .co.si.sx-start:not([data-pk])'); if (!co || !window.NYM) return; co.dataset.pk = 1;
+  const form = co.querySelector('form.si-f[data-si="start"]'); if (!form) return;
+  const g = co.querySelector('.si-g');
+  const pk = PKS.ok ? `<button type="button" class="si-pk press" data-a="pklogin"><span class="si-pk-ic">${FACE}</span><span class="si-pk-t"><b>Sign in with ${pkWord()}</b><small>One tap on a device you’ve set up</small></span>${I('right')}</button>` : '';
+  const box = `<div class="si-ways">${pk}${g ? '' : ''}</div>`;
+  if (g) { g.classList.add('si-g21'); if (pk) g.insertAdjacentHTML('beforebegin', box); } else if (pk) form.insertAdjacentHTML('beforebegin', box);
+  const was = co.querySelector('.si-or');
+  if (was) { was.innerHTML = '<span>or get a code by email</span>'; was.classList.add('si-or21'); if (was.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_PRECEDING) form.insertAdjacentElement('beforebegin', was); }
+  else if (pk || g) form.insertAdjacentHTML('beforebegin', '<div class="si-or si-or21"><span>or get a code by email</span></div>');
+  const em = form.querySelector('#si-email'); if (em) em.setAttribute('autocomplete', 'email webauthn');
+  // passkeys offered right in the email box's autofill, where the browser supports it
+  if (PKS.ok && PublicKeyCredential.isConditionalMediationAvailable) PublicKeyCredential.isConditionalMediationAvailable().then(v => { if (v && document.body.contains(co)) pkLogin(true); }).catch(() => {});
+}
+const _siEnhance21 = siEnhance;
+siEnhance = function () { _siEnhance21(); try { siMethods(); } catch (e) {} };
+H.pklogin = () => pkLogin(false);
+// after a fresh sign-in by email or Google: offer Face ID for next time (once per device, only where it works)
+let PK_LAST = null;
+document.addEventListener('ny:me', () => {
+  const now = !!(window.NYM && NYM.signedIn()), was = PK_LAST; PK_LAST = now;
+  if (!now || was !== false || !PKS.ok || !PKS.plat) return;
+  let seen = null; try { seen = localStorage.getItem('ny:pk') || localStorage.getItem('ny:pkno'); } catch (e) {}
+  if (seen) return;
+  // wait until the welcome moment, any sheet and the tour are out of the way
+  let tries = 0; const go = async () => { if (++tries > 40) return; if (document.getElementById('nyw') || document.querySelector('#modal.open, #cart.open, .tour, #appn') || document.body.classList.contains('introing')) return setTimeout(go, 1500); const l = await pkLoad(); if (l.length || document.getElementById('pkn')) return; pkNudge(); };
+  setTimeout(go, 2600);
+});
+document.addEventListener('ny:me', function first() { if (PK_LAST === null) PK_LAST = !!(window.NYM && NYM.signedIn()); }, { once: true });
+function pkNudge() {
+  document.body.insertAdjacentHTML('beforeend', `<div class="pkn" id="pkn" role="dialog" aria-label="Faster sign-in"><span class="pkn-ic">${FACE}</span><span class="pkn-t"><b>Sign in with ${pkWord()} next time?</b><small>No codes to wait for. Your face or fingerprint never leaves this device.</small></span><span class="pkn-a"><button class="btn pri sm press" data-a="pkyes">Turn on</button><button class="linkbtn" data-a="pkno">Not now</button></span></div>`);
+  requestAnimationFrame(() => requestAnimationFrame(() => { const n = document.getElementById('pkn'); if (n) n.classList.add('on'); }));
+}
+const pknClose = () => { const n = document.getElementById('pkn'); if (n) { n.classList.remove('on'); setTimeout(() => n.remove(), 400); } };
+H.pkyes = async el => { el.disabled = true; const ok = await pkAdd('nudge'); const n = document.getElementById('pkn'); if (ok && n) { n.classList.add('done'); n.querySelector('.pkn-t').innerHTML = `<b>All set</b><small>Next time, tap “Sign in with ${pkWord()}”.</small>`; n.querySelector('.pkn-a').innerHTML = ''; confetti(); setTimeout(pknClose, 2600); } else el.disabled = false; };
+H.pkno = () => { try { localStorage.setItem('ny:pkno', '1'); } catch (e) {} pknClose(); };
+
+/* 4. Account: Found for you, sign-in and security, the app */
+const ago21 = t => { if (!t) return ''; const d = Math.round((Date.now() - t) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 30 ? d + ' days ago' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+function securityPanel() {
+  if (!window.NYM || !NYM.signedIn()) return '';
+  const L = PKS.list;
+  const rows = L == null ? '<div class="sec-ld"><span class="spin sm"></span></div>' : L.length ? `<div class="pk-list">${L.map((k, i) => `<div class="pk-it" style="--i:${i}"><span class="pk-dv">${FACE}</span><span><b>${esc(k.name || 'This device')}</b><small>Added ${ago21(k.created)}${k.used && k.used !== k.created ? ' · used ' + ago21(k.used) : ''}</small></span><button class="ib sm" data-a="pkdel" data-v="${esc(k.id)}" aria-label="Remove ${esc(k.name || 'this key')}">${I('trash')}</button></div>`).join('')}</div>` : `<p class="muted small" style="margin:0 0 12px">No devices yet. Set one up and sign in with ${pkWord()} instead of waiting for a code.</p>`;
+  return `<section class="panel sec21" id="security"><h3>${I('shield')}Sign-in and security</h3>${rows}
+    ${PKS.ok ? `<button class="btn sec sm press" data-a="pkadd">${FACE}${L && L.length ? 'Add another device' : `Set up ${pkWord()}`}</button>` : '<p class="muted small">This browser can’t use passkeys. Email codes still work everywhere.</p>'}
+    <div class="sec-ways"><span>${I('mail')}Email code</span>${(NYM.cfg() || {}).google ? `<span>${I('user')}Google</span>` : ''}${PKS.ok ? `<span>${I('shield')}${isApple ? 'Face ID' : 'Fingerprint'}</span>` : ''}</div></section>`;
+}
+function foundPanel() {
+  const L = OFS.mine; if (!L.length) return '';
+  const c = curNow('tr');
+  return `<section class="panel fyp" id="found"><h3>${I('sparkle')}Found for you <span class="tag acc">${L.length}</span></h3><p class="muted small" style="margin:-4px 0 12px">Things you asked us to find. Each one is ready to add to your bag.</p>
+    <div class="sv-row">${L.slice(0, 12).map(p => `<button class="sv-it" data-a="open" data-id="${p.id}"><span class="th">${photo(p, 0)}</span><b>${esc(p.name)}</b><small class="num">${fmt(cv(unit(p).deal, c), c)}</small></button>`).join('')}</div></section>`;
+}
+const _acc21 = accountView;
+accountView = function () {
+  let h = _acc21.apply(this, arguments);
+  h = h.replace('Google or an email code · no password', `${PKS.ok ? (isApple ? 'Face ID' : 'Fingerprint') + ', ' : ''}${window.NYM && (NYM.cfg() || {}).google ? 'Google or ' : ''}an email code · no password`);
+  if (window.NYM && NYM.signedIn()) {
+    const extra = foundPanel() + securityPanel() + appPanel();
+    const at = h.indexOf('<section class="panel m-up"'); h = at > 0 ? h.slice(0, at) + extra + h.slice(at) : h + extra;
+    if (PKS.list == null) pkLoad().then(() => { const s = document.getElementById('security'); if (s && S.view === 'account') s.outerHTML = securityPanel(); });
+  }
+  return h;
+};
+H.pkadd = async el => { el.disabled = true; const ok = await pkAdd('account'); el.disabled = false; if (ok) { const s = document.getElementById('security'); if (s) { s.outerHTML = securityPanel(); const n = document.getElementById('security'); if (n) n.classList.add('sec-yes'); } toast(`Done. Sign in with ${pkWord()} next time`, 'check'); confetti(); } };
+H.pkdel = async el => {
+  if (!el.dataset.sure) { el.dataset.sure = 1; toast('Tap the bin again to remove this device', 'info'); setTimeout(() => { delete el.dataset.sure; }, 3500); return; }
+  try { await NYM.API.del('/me/passkeys/' + el.dataset.v); PKS.list = (PKS.list || []).filter(k => k.id !== el.dataset.v); const s = document.getElementById('security'); if (s) s.outerHTML = securityPanel(); toast('Removed. It can’t sign in any more', 'check'); } catch (e) { toast('That didn’t work. Try again', 'info'); }
+};
+
+/* 5. Gift bags while payments are by hand: the sender sees how to pay, can say "I've paid", and the bag switches on
+   as soon as the team confirms. No dead "Pay" button. */
+const hbPayPanel = b => {
+  const pay = b.pay || {}, says = !!pay.says, info = b.payInfo || '', amt = fmt(pay.amount || b.amt, b.cur), top = b.status === 'active', who = esc(first(b.to && b.to.name));
+  const wa = waDigits() ? `https://wa.me/${waDigits()}?text=${encodeURIComponent(`Hello ${SL.brand}, I ${top ? 'want to top up' : 'set up'} bag ${b.id} for ${b.to && b.to.name} (${amt}). ${says ? 'I’ve sent the money.' : 'How do I pay?'}`)}` : '';
+  return `<div class="hbh ${says ? 'says' : ''}" data-hb="${b.id}">
+    <div class="hbh-steps" aria-hidden="true"><span class="on"><i>${I('check')}</i>${top ? 'Top-up asked' : 'Bag set up'}</span><span class="${says ? 'on' : 'now'}"><i>${says ? I('check') : '2'}</i>You pay</span><span class="${says ? 'now' : ''}"><i>3</i>We confirm</span><span><i>${I('gift')}</i>${top ? 'Added' : 'Live'}</span></div>
+    <div class="hbh-h"><b>${says ? `Thanks. We’re looking out for ${amt}` : `${top ? 'Top-up' : 'One step left'}: pay ${amt}`}</b><small>${says ? `As soon as it lands, ${top ? `it’s added to ${who}’s bag` : `${who}’s bag goes live`} and we email you.` : `Use <b class="mono">${esc(b.id)}</b> as the reference. ${top ? 'It’s added' : `${who}’s bag goes live`} as soon as the money lands.`}</small></div>
+    ${info ? `<div class="hbh-info"><span class="lbl">How to pay</span><p>${esc(info).replace(/\n/g, '<br>')}</p><button class="linkbtn" data-a="hbcopy" data-v="${esc(info + '\nReference: ' + b.id)}">${I('copy')}Copy details</button></div>` : `<p class="hbh-none">We’ve emailed you how to pay. Need it now? Ask us on WhatsApp.</p>`}
+    <div class="hbh-a">${says ? '' : `<button class="btn pri sm press" data-a="hbsent" data-id="${b.id}">${I('check')}I’ve paid</button>`}${wa ? `<a class="btn sec sm" href="${wa}" target="_blank" rel="noopener">${I('wa')}${info ? 'Ask us' : 'Get the details'}</a>` : ''}</div></div>`;
+};
+const _hbCard21 = hbCard;
+hbCard = function (b) {
+  let h = _hbCard21.apply(this, arguments);
+  if (b && b.pay && b.pay.manual) {
+    if (b.status === 'awaiting_payment') h = h.replace(/<div class="hb-due">[\s\S]*?<\/div><div class="hb-bal">/, hbPayPanel(b) + '<div class="hb-bal">');
+    else h = h.replace('<div class="hb-bal">', hbPayPanel(b) + '<div class="hb-bal">');
+  }
+  return h;
+};
+if (typeof H.hbtop === 'function') {
+  const _hbtop21 = H.hbtop;
+  H.hbtop = async el => {
+    const C = window.NYM ? NYM.cfg() || {} : {}; if (C.payments) return _hbtop21(el);
+    const id = el.dataset.id || (el.closest('[data-hb]') || {}).dataset && el.closest('[data-hb]').dataset.hb;
+    const b = (S.homebags || []).find(x => x.id === id); if (!b) return _hbtop21(el);
+    el.disabled = true;
+    try { await NYM.API.post(`/bags/${b.id}/topup`, { amt: +el.dataset.v || b.amt }); await NYM.loadBags(); rerender(); toast('Noted. Here’s how to pay, and we’ve emailed it too', 'gift'); setTimeout(() => { const p = document.querySelector(`.hbh[data-hb="${b.id}"]`); if (p) p.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }); }, 120); }
+    catch (e) { el.disabled = false; toast(e && e.code === 'slow_down' ? 'You’ve asked a few times today. Message us on WhatsApp' : 'That didn’t work. Try again', 'info'); }
+  };
+}
+H.hbsent = async el => {
+  const id = el.dataset.id; el.disabled = true; el.innerHTML = '<span class="spin sm"></span>Telling the team…';
+  try { await NYM.API.post(`/bags/${id}/sent`, {}); await NYM.loadBags(); rerender(); buzz('success'); toast('Thanks. We’ll switch it on as soon as it lands', 'check'); }
+  catch (e) { el.disabled = false; el.innerHTML = `${I('check')}I’ve paid`; toast('That didn’t send. Message us on WhatsApp instead', 'info'); }
+};
+H.hbcopy = async el => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Payment details copied', 'copy'); } catch (e) { toast('Select the details to copy them', 'info'); } };
+// right after setting up a bag with no card page: the same panel, in the sheet
+if (typeof hbRender === 'function') {
+  const _hbRender21 = hbRender;
+  hbRender = function () {
+    const r = _hbRender21.apply(this, arguments), f = S.hbf;
+    if (f && f.step === 5 && f.awaitPay && !f.payUrl) {
+      const b = (S.homebags || []).find(x => x.id === f.bag), done = document.querySelector('#sheet .hb-done');
+      if (b && done && !done.querySelector('.hbh')) { const a = done.querySelector('.hb-done-a'); if (a) a.outerHTML = hbPayPanel(b); const pm = done.querySelector('.pay-marks, .paymarks'); if (pm) pm.remove(); const h2 = done.querySelector('h2'); if (h2) h2.textContent = `${first(f.name)}’s bag is set up`; const p = done.querySelector('.hb-done-p'); if (p) p.textContent = 'Pay with the details below and it goes live as soon as the money lands.'; }
+    }
+    return r;
+  };
+}
+
+/* 6. The app: install Nyasa202 to the home screen, open instantly, and keep browsing on a weak signal */
+const APP = { evt: null, standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, ios: /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream };
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.pathname.startsWith('/team')) addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); APP.evt = e; setTimeout(appNudge, 1200); });
+addEventListener('appinstalled', () => { APP.evt = null; APP.standalone = true; const n = document.getElementById('appn'); if (n) n.remove(); toast('Nyasa202 is on your home screen', 'check'); });
+if (APP.standalone) document.documentElement.classList.add('app-mode');
+const appSeen = () => { try { return +localStorage.getItem('ny:appn') || 0; } catch (e) { return 0; } };
+function appNudge(force) {
+  if (APP.standalone || document.getElementById('appn') || (!APP.evt && !APP.ios)) return;
+  let visits = 0; try { visits = +(localStorage.getItem('ny:visits') || 0); } catch (e) {}
+  if (!force && (visits < 2 || Date.now() - appSeen() < 14 * 864e5 || innerWidth > 900)) return;
+  try { localStorage.setItem('ny:appn', String(Date.now())); } catch (e) {}
+  document.body.insertAdjacentHTML('beforeend', `<div class="appn" id="appn" role="dialog" aria-label="Get the app"><span class="appn-ic"><img src="/apple-touch-icon.png" alt=""></span><span class="appn-t"><b>Get the Nyasa202 app</b><small>${APP.ios ? 'Tap Share, then “Add to Home Screen”.' : 'Opens instantly, works on a weak signal, no app store needed.'}</small></span><span class="appn-a">${APP.evt ? '<button class="btn pri sm press" data-a="appget">Install</button>' : ''}<button class="ib sm" data-a="appx" aria-label="Close">${I('x')}</button></span>${APP.ios ? '<span class="appn-ios" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></span>' : ''}</div>`);
+  requestAnimationFrame(() => requestAnimationFrame(() => { const n = document.getElementById('appn'); if (n) n.classList.add('on'); }));
+}
+try { localStorage.setItem('ny:visits', String(+(localStorage.getItem('ny:visits') || 0) + (sessionStorage.getItem('ny:v') ? 0 : 1))); sessionStorage.setItem('ny:v', '1'); } catch (e) {}
+if (APP.ios && !APP.standalone) setTimeout(() => appNudge(false), 9000);
+H.appget = async () => { if (!APP.evt) { appNudge(true); return; } APP.evt.prompt(); try { await APP.evt.userChoice; } catch (e) {} APP.evt = null; const n = document.getElementById('appn'); if (n) { n.classList.remove('on'); setTimeout(() => n.remove(), 400); } };
+H.appx = () => { const n = document.getElementById('appn'); if (n) { n.classList.remove('on'); setTimeout(() => n.remove(), 400); } };
+H.appopen = () => { if (APP.evt) H.appget(); else { try { localStorage.removeItem('ny:appn'); } catch (e) {} appNudge(true); } };
+function appPanel() {
+  if (APP.standalone || (!APP.evt && !APP.ios && !/Android/.test(navigator.userAgent))) return '';
+  return `<section class="panel app21"><div class="app21-t"><span class="appn-ic"><img src="/apple-touch-icon.png" alt=""></span><span><b>Nyasa202 on your home screen</b><small>Opens in a tap like any app. Light on data, no app store.</small></span></div><button class="btn sec sm press" data-a="appopen">${I('download')}${APP.ios ? 'Show me how' : 'Install the app'}</button></section>`;
+}
+H.fyopen = async () => { await loadMyOffers(); const p = [...OFS.mine].sort((a, b) => (b.foundAt || 0) - (a.foundAt || 0))[0]; if (p) nav('p-' + p.id); else nav('account'); };
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

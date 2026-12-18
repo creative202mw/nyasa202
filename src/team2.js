@@ -95,6 +95,10 @@ export async function attention(env) {
     if (r.status === 'awaiting_payment' && t - r.created > 30 * 36e5) add('low', r.id, `${r.id} unpaid for ${h(r.created)} h`, 'Cancels itself at 48 h. A reminder on WhatsApp may save it.', r.created, 'orders');
     if (r.status === 'awaiting_ok' && age > 24 * 36e5) add('mid', r.id, `${r.id} waiting for the gift-bag owner`, 'Remind the sender to approve it.', r.updated, 'orders');
   }
+  for (const p of await all(env, "SELECT p.ref, p.amount, p.currency, p.created, b.sender, n.says FROM payments p JOIN bags b ON b.id = p.ref LEFT JOIN pay_notes n ON n.pay_id = p.id WHERE p.link_id = 'manual' AND p.status = 'open' AND p.kind = 'bag_topup'")) {
+    const who = jparse(p.sender, {}).name || 'A sender';
+    add(p.says || t - p.created > 24 * 36e5 ? 'high' : 'mid', p.ref, p.says ? `${who} says they paid ${p.currency} ${p.amount} for bag ${p.ref}` : `Bag ${p.ref}: ${p.currency} ${p.amount} waiting for payment`, p.says ? 'Check the account, then tap Payment received to switch it on.' : 'When the money lands, tap Payment received. Or send them how to pay again.', p.created, 'bags');
+  }
   for (const r of await all(env, "SELECT id, name, created, status FROM requests WHERE status IN ('new','looking')")) if (t - r.created > 12 * 36e5) add(t - r.created > 36 * 36e5 ? 'high' : 'mid', r.id, `Request ${r.id} from ${r.name} has no quote`, `${h(r.created)} h old. Quote it or say it can't be found.`, r.created, 'requests');
   for (const r of await all(env, "SELECT id, order_id, created FROM returns WHERE status = 'requested'")) add(t - r.created > DAY ? 'high' : 'mid', r.id, `Return ${r.id} for ${r.order_id} needs an answer`, 'Customers are promised a reply within one working day.', r.created, 'returns');
   const tg = await one(env, "SELECT v FROM meta WHERE k = 'telegram'"), tgv = tg ? jparse(tg.v, null) : null;

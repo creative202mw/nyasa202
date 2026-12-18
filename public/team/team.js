@@ -15,7 +15,7 @@
   const NEXT = { paid: ['bought', 'Mark bought'], bought: ['checked', 'Mark checked and photographed'], checked: ['on_the_way', 'Mark on the way'], on_the_way: ['ready', 'Mark arrived in the city'], ready: ['collected', 'Mark collected or delivered'] };
   const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'Paused for now. Orders get payment details on WhatsApp'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Cards in GBP/EUR/USD', 'Only matters once card payments are back'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytr', 'paytrFx'];
-  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['customers', 'Customers', 'user', 'c']]],
+  const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['found', 'Finds', 'search', 'f'], ['customers', 'Customers', 'user', 'c']]],
     ['Grow', [['insights', 'Insights', 'trend', 'i'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
     ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['store', 'Store settings', 'truck', 'l'], ['team', 'Team & setup', 'gear', 's']]]];
   const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
@@ -1054,6 +1054,148 @@
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pcode') { const b = document.querySelector('[data-act=codechk]'); if (b) b.click(); } });
   addEventListener('beforeunload', e => { const d = S.cache.store; if (S.tab === 'store' && d && S.sd && stDirty(d).n) { e.preventDefault(); e.returnValue = ''; } });
 
+  /* ===================== v21: gift-bag payments by hand, and Finds (what shoppers couldn't find, found) ===================== */
+  Object.assign(ERRS, {
+    payment_not_found: 'That payment was already confirmed or cancelled', already_done: 'Already confirmed', no_email: 'This sender has no email on their account',
+    add_a_photo: 'Add at least one photo', bad_photo: 'Upload the photo, or paste an image address from the shop you found it in', bad_price: 'Type the lira price, e.g. 1249.90',
+    bad_category: 'Pick a category', offer_not_found: 'That item was removed', request_not_found: 'That request was removed'
+  });
+  const _counts21 = counts;
+  counts = function () { const c = _counts21(); c.bags = (S.sum && S.sum.bagsWaiting) || 0; return c; };
+
+  /* ---------- Gift bags ---------- */
+  const bagWa = (b, w, info) => wa(b.phone, `Hello ${first(b.from)}, thanks for setting up a Nyasa202 bag for ${b.to.name}. To pay ${w.cur} ${w.amount}:${info ? '\n' + info : ' reply here and we’ll send the details.'}\nPlease use ${b.id} as the reference. We switch the bag on as soon as it lands.`);
+  VIEWS.bags = {
+    load: async () => { const r = await api('GET', 'bags'); return { bags: r.bags, payInfo: r.payInfo || '', rates: (S.sum && S.sum.rates) || {} }; },
+    render: ({ bags, payInfo, rates }) => {
+      const wait = []; bags.forEach(b => (b.waiting || []).forEach(w => wait.push({ b, w })));
+      wait.sort((x, y) => (y.w.says - x.w.says) || (x.w.created - y.w.created));
+      const waitHtml = wait.length ? `<section class="card bw"><h2>${I('clock')}Waiting for payment <span class="tag">${wait.length}</span></h2><p class="muted small" style="margin:-6px 0 14px">Check the money landed, then tap Payment received. The bag switches on and the sender gets the link by email.</p>
+        <div class="bw-list">${wait.map(({ b, w }, i) => { const link = bagWa(b, w, payInfo); return `<div class="bw-row ${w.says ? 'says' : ''}" style="--i:${i}">
+          <div class="bw-amt"><b class="mono">${esc(w.cur)} ${num(w.amount, 2)}</b><small>${b.status === 'active' ? 'Top-up' : 'New bag'}</small></div>
+          <div class="bw-who"><b>${esc(b.from)} → ${esc(b.to.name)}</b><small><span class="mono">${esc(b.id)}</span> · asked ${ago(w.created)}${b.email ? ' · ' + esc(b.email) : ''}</small>${w.says ? `<span class="st ready">${I('check')}Says they paid${w.sat ? ' ' + ago(w.sat) : ''}${w.sref ? ' · ref ' + esc(w.sref) : ''}</span>` : ''}</div>
+          <div class="bw-acts"><label class="bw-in"><span class="muted small">Got</span><input class="in mono" type="number" step="0.01" min="1" data-bwamt="${esc(w.id)}" value="${esc(w.amount)}" aria-label="Amount received"><span class="muted small">${esc(w.cur)}</span></label>
+            <button class="btn pri sm" data-act="bwok" data-v="${esc(b.id)}" data-p="${esc(w.id)}">${I('check')}Payment received</button>
+            <span class="bw-more">${b.email ? `<button class="btn sm" data-act="bwmail" data-v="${esc(b.id)}" title="Email them how to pay again">${I('mail')}How to pay</button>` : ''}${link ? `<a class="btn sm" href="${link}" target="_blank" rel="noopener" title="Message on WhatsApp">${I('wa')}</a>` : ''}<button class="btn ghost sm" data-act="bwno" data-v="${esc(b.id)}" data-p="${esc(w.id)}" title="It isn't coming">${I('x')}</button></span></div></div>`; }).join('')}</div></section>` : '';
+      const infoHtml = `<section class="card bpi ${payInfo ? '' : 'warn'}"><h2>${I('card')}How senders pay you</h2><p class="muted small" style="margin:-6px 0 12px">${payInfo ? 'Senders see this right after they set up a bag, and in their email.' : 'Not set yet, so senders are told to message you on WhatsApp. Add your bank, Wise or mobile money details and they can pay straight away.'}</p>
+        <textarea id="bpi" class="in" rows="4" maxlength="600" placeholder="Bank transfer: Nyasa202, Bank name, account number&#10;Or Wise / Mukuru / Airtel Money: number&#10;Use your bag number as the reference" ${canEdit() ? '' : 'disabled'}>${esc(payInfo)}</textarea>
+        <div class="line" style="margin-top:10px;justify-content:space-between"><span class="muted small" id="bpin">${payInfo.length}/600</span>${canEdit() ? `<button class="btn pri sm" data-act="bpisave">${I('check')}Save</button>` : '<span class="muted small">Only the owner or a manager can change this</span>'}</div></section>`;
+      return `<div class="ph"><div><span class="eyebrow">Send a bag home</span><h1>Gift bags</h1><p class="sub">${wait.length ? `${wait.length} waiting for payment. ` : ''}Balances in dollars. A payout records money you sent back to the sender by hand.</p></div></div>
+      ${waitHtml}${infoHtml}
+      ${bags.length ? `<div class="tw"><table class="t"><thead><tr><th>Bag</th><th>From → to</th><th>Allowance</th><th>Balance</th><th>Status</th><th></th></tr></thead><tbody>${bags.map(b => `<tr><td data-l="Bag"><span class="mono">${esc(b.id)}</span><br><small class="muted">${dt(b.created)}</small></td><td data-l="From → to">${esc(b.from)} → <b>${esc(b.to.name)}</b><br><small class="muted">${esc(b.to.rel || '')} · ${esc(b.to.wa || '')}</small></td><td data-l="Allowance">${esc(b.cur)} ${esc(b.amt)} ${b.freq === 'month' ? 'monthly' : 'once'}${b.paused ? ' · paused' : ''}</td><td data-l="Balance"><b class="mono">$${b.balanceUsd.toFixed(2)}</b>${rates[b.cur] && b.cur !== 'USD' ? `<br><small class="muted">≈ ${esc(b.cur)} ${(b.balanceUsd * rates[b.cur]).toFixed(2)}</small>` : ''}</td><td data-l="Status">${pill(b.status === 'awaiting_payment' ? 'awaiting_payment' : b.status === 'active' ? 'ready' : b.status, b.status === 'awaiting_payment' ? 'Waiting for payment' : b.status === 'active' ? 'Live' : b.status.replace('_', ' '))}</td><td data-l="Payout">${b.balanceUsd > 0 ? `<span class="line"><input class="in mono" style="width:90px" type="number" step="0.01" min="0" max="${b.balanceUsd}" data-payout="${esc(b.id)}" placeholder="$"><button class="btn sm" data-act="payout" data-v="${esc(b.id)}">Pay out</button></span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('gift')}<b>No gift bags yet</b><span>When someone abroad sets up a bag for family, it shows here.</span></div>`}`;
+    }
+  };
+
+  /* ---------- Finds: what shoppers asked for or searched without luck, found and added ---------- */
+  const SUBS = { women: 'dresses, tops, bottoms', modest: 'abayas, hijabs', men: 'shirts, suits, jeans', kids: 'girls, boys, baby', shoes: 'heels, sneakers, bags', beauty: 'skincare, makeup, hair', acc: 'watches, jewellery, tech', home: 'kitchen, bedding, decor', sports: 'gym, outdoor' };
+  const CATL = { women: 'Women', modest: 'Modest wear', men: 'Men', kids: 'Kids and baby', shoes: 'Shoes and bags', beauty: 'Beauty', acc: 'Accessories and tech', home: 'Home and living', sports: 'Sports' };
+  const SZL = { '': 'No sizes', W: 'Women XS–XL', M: 'Men S–XXL', WN: 'EU 36–44', SH: 'Shoes 36–41', MSH: 'Shoes 40–45', K: 'Kids 2–11y', custom: 'My own list' };
+  const fqOf = r => String(r.descr || '').replace(/^Searched for:\s*/i, '').trim();
+  VIEWS.found = {
+    load: async () => { const [o, rq] = await Promise.all([api('GET', 'offers'), api('GET', 'requests')]); return { ...o, requests: (rq.requests || []).filter(r => ['new', 'looking'].includes(r.status)) }; },
+    render: d => {
+      const asks = d.requests, zero = (d.zero || []).filter(z => !d.offers.some(o => { const hay = ((o.q || '') + ' ' + o.name + ' ' + (o.brand || '')).toLowerCase(); return z.q.split(/\s+/).every(w => hay.includes(w)); }));
+      return `<div class="ph"><div><span class="eyebrow">Never a dead end</span><h1>Finds</h1><p class="sub">What shoppers asked for or searched without luck. Find it, add it here, and they get a message with a photo and a link. Add the good ones to the shop for everyone.</p></div><div><button class="btn pri" data-act="ofnew">${I('plus')}Add an item</button></div></div>
+        <div class="cols">
+          <div>
+            <section class="card"><h2>${I('sparkle')}Asked for <span class="tag">${asks.length}</span></h2>${asks.length ? `<div class="list">${asks.map((r, i) => `<div class="row fq" style="--i:${i}"><span class="fq-ic">${r.photo ? `<img src="${safeImg(r.photo)}" alt="">` : I('search')}</span><span><span class="t"><b>${esc(fqOf(r) || 'See the link')}</b></span><span class="m" style="display:block">${esc(r.name)} · <span class="mono">${esc(r.id)}</span> · ${ago(r.created)}${r.budget ? ' · ' + esc(r.budget) : ''}${r.size ? ' · size ' + esc(r.size) : ''}${r.link ? ` · <a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener">their link</a>` : ''}</span></span><span class="r"><button class="btn pri sm" data-act="offor" data-v="${esc(r.id)}">${I('check')}Found it</button></span></div>`).join('')}</div>` : `<div class="empty sm">${I('check')}<b>Nothing waiting</b><span>When a shopper taps “Find it for me”, it lands here.</span></div>`}</section>
+            <section class="card"><h2>${I('search')}Searched, found nothing <span class="muted small">last 14 days</span></h2>${zero.length ? `<div class="fz">${zero.map(z => `<button class="chip-f fz-c" data-act="ofzero" data-v="${esc(z.q)}"><b>${esc(z.q)}</b><span class="tag">${z.n}×</span></button>`).join('')}</div><p class="muted small" style="margin:12px 0 0">Tap one to add an item for it. It goes straight into the shop and comes up for that search.</p>` : `<p class="muted small">Every search found something. Nice.</p>`}</section>
+          </div>
+          <section class="card"><h2>${I('tag')}Added <span class="tag">${d.offers.length}</span></h2>${d.offers.length ? `<div class="ofl">${d.offers.map((o, i) => `<button class="ofc ${o.status === 'off' ? 'off' : ''}" data-act="ofedit" data-v="${esc(o.id)}" style="--i:${i}"><span class="ofc-ph"><img src="${esc(o.img[0])}&w=400" alt="" loading="lazy"></span><span class="ofc-t"><b>${esc(o.name)}</b><small>${o.px ? esc(o.px.MW) + ' · ' + esc(o.px.ZW) : ''}</small><span class="ofc-m">${pill(o.scope === 'all' ? 'ready' : 'quoted', o.scope === 'all' ? 'In the shop' : 'For one shopper')}${o.status === 'off' ? pill('cancelled', 'Hidden') : ''}${o.sold ? `<span class="tag">${o.sold} sold</span>` : ''}</span></span></button>`).join('')}</div>` : `<div class="empty sm">${I('tag')}<b>Nothing added yet</b><span>Items you add show up in the shop like any other.</span></div>`}</section>
+        </div>`;
+    }
+  };
+  // the editor: photos, name, price in lira and weight; the shop price shows as you type
+  function ofForm(o) {
+    S.of = { id: o.id || '', rq: o.rq || '', photos: (o.img || []).slice(0, 4), scope: o.scope || 'all', status: o.status || 'live' };
+    const szk = o.sizes ? (Object.keys(SZL).find(k => k && k !== 'custom' && (S.sizeSets || {})[k] && S.sizeSets[k].join('|') === o.sizes.join('|')) || 'custom') : '';
+    const v = (k, d = '') => esc(o[k] != null ? o[k] : d);
+    openDrawer(`<div class="dh"><div class="top-l"><span class="no">${o.id ? esc(o.id) : o.rq ? 'For ' + esc(o.rq) : 'New item'}</span><button class="x" data-act="close" aria-label="Close">${I('x')}</button></div><h3>${o.id ? 'Edit item' : o.rq ? 'You found it' : 'Add an item'}</h3>${o.who ? `<p class="muted small" style="margin:4px 0 0">${esc(o.who)} asked for: <b>${esc(o.q || '')}</b></p>` : ''}</div>
+      <div class="dsec enter of-f">
+        <section class="card"><h2>${I('camera')}Photos <span class="muted small">up to 4, first one leads</span></h2><div class="of-ph" id="ofph"></div>
+          <div class="line" style="gap:8px;flex-wrap:wrap"><label class="btn sm">${I('upload')}Upload<input type="file" accept="image/*" multiple id="ofup" hidden></label><input class="in" id="ofurl" placeholder="…or paste an image address" style="flex:1;min-width:180px"><button class="btn sm" data-act="ofurl">${I('plus')}Add</button></div></section>
+        <section class="card">
+          <div class="fld"><label for="of-n">Name shoppers see</label><input id="of-n" class="in" maxlength="80" value="${v('name')}" placeholder="SanDisk 1TB portable SSD"></div>
+          <div class="cols even"><div class="fld"><label for="of-b">Brand <span class="muted">(optional)</span></label><input id="of-b" class="in" maxlength="40" value="${v('brand')}"></div>
+            <div class="fld"><label for="of-c">Category</label><select id="of-c" class="in">${Object.keys(CATL).map(k => `<option value="${k}" ${o.cat === k ? 'selected' : ''}>${CATL[k]}</option>`).join('')}</select></div></div>
+          <div class="cols even"><div class="fld"><label for="of-s">Aisle <span class="muted">(optional)</span></label><input id="of-s" class="in" maxlength="30" value="${v('sub')}" placeholder="tech"></div>
+            <div class="fld"><label for="of-q">Comes up when people search <span class="muted">(words)</span></label><input id="of-q" class="in" maxlength="80" value="${v('q')}" placeholder="ssd 1tb sandisk storage"></div></div>
+          <div class="cols even"><div class="fld"><label for="of-p">Price in lira (₺)</label><input id="of-p" class="in mono" type="number" step="0.01" min="20" value="${v('base')}" placeholder="2499.90"></div>
+            <div class="fld"><label for="of-k">Weight packed (kg)</label><input id="of-k" class="in mono" type="number" step="0.01" min="0.02" value="${v('kg', '0.3')}"></div></div>
+          <div class="of-px" id="ofpx"><span class="muted small">Type the price and weight to see the shop price</span></div>
+          <div class="cols even"><div class="fld"><label for="of-d">Deal % <span class="muted">(optional)</span></label><input id="of-d" class="in mono" type="number" min="0" max="60" value="${v('deal', '')}" placeholder="0"></div>
+            <div class="fld"><label for="of-z">Sizes</label><select id="of-z" class="in">${Object.keys(SZL).map(k => `<option value="${k}" ${szk === k ? 'selected' : ''}>${SZL[k]}</option>`).join('')}</select></div></div>
+          <div class="fld" id="of-zc" ${szk === 'custom' ? '' : 'hidden'}><label for="of-zl">Sizes, separated by commas</label><input id="of-zl" class="in" value="${esc((o.sizes || []).join(', '))}" placeholder="128GB, 256GB"></div>
+          <div class="fld"><label for="of-col">Colours, separated by commas <span class="muted">(optional)</span></label><input id="of-col" class="in" value="${esc((o.colors || []).map(c => Array.isArray(c) ? c[0] : c).filter(c => c !== 'As shown').join(', '))}" placeholder="Black, Grey"></div>
+          <div class="fld"><label for="of-de">Short description <span class="muted">(optional)</span></label><textarea id="of-de" class="in" rows="2" maxlength="300">${v('desc')}</textarea></div>
+          <div class="fld"><label for="of-l">Where you found it <span class="muted">(team only, never shown in the shop)</span></label><input id="of-l" class="in" value="${v('link')}" placeholder="https://…"></div>
+        </section>
+        <section class="card"><label class="row shrow" style="cursor:pointer"><span><b>Add to the shop for everyone</b><small class="muted" style="display:block">Off: only ${o.rq ? 'the shopper who asked' : 'people with the link'} see it.</small></span><button type="button" class="tgl" role="switch" aria-checked="${S.of.scope === 'all'}" data-act="ofscope"></button></label>
+          ${o.id ? `<label class="row shrow" style="cursor:pointer;margin-top:10px"><span><b>Show it</b><small class="muted" style="display:block">Off hides it everywhere. Bags that hold it can't check out.</small></span><button type="button" class="tgl" role="switch" aria-checked="${S.of.status === 'live'}" data-act="ofstatus"></button></label>` : ''}</section>
+        <div class="of-bar"><button class="btn pri" data-act="ofsave">${I('check')}${o.id ? 'Save' : o.rq ? 'Add it and tell them' : 'Add to the shop'}</button>${o.id ? `<a class="btn" href="/#p-${esc(o.id)}" target="_blank" rel="noopener">${I('eye')}See it in the shop</a>` : ''}</div>
+      </div>`, 'of');
+    ofPhotos(); ofPrice();
+  }
+  function ofPhotos() {
+    const el = $('#ofph'); if (!el) return;
+    el.innerHTML = S.of.photos.length ? S.of.photos.map((u, i) => `<span class="of-pi" style="--i:${i}"><img src="${esc(u.startsWith('/i/') ? u + (u.includes('?') ? '&' : '?') + 'w=400' : u)}" alt="">${i ? `<button class="of-up" data-act="ofleft" data-v="${i}" aria-label="Move left">${I('left')}</button>` : '<span class="of-lead">Cover</span>'}<button class="of-x" data-act="ofrm" data-v="${i}" aria-label="Remove">${I('x')}</button></span>`).join('') : `<span class="muted small">No photos yet</span>`;
+  }
+  let ofT = null;
+  function ofPrice() {
+    clearTimeout(ofT); ofT = setTimeout(async () => {
+      const b = +($('#of-p') || {}).value, k = +($('#of-k') || {}).value, el = $('#ofpx'); if (!el) return;
+      if (!(b > 0 && k > 0)) { el.innerHTML = '<span class="muted small">Type the price and weight to see the shop price</span>'; return; }
+      try { const r = await api('POST', 'offers/preview', { base: b, kg: k, deal: +($('#of-d') || {}).value || 0, cat: ($('#of-c') || {}).value }); if (r.px) el.innerHTML = `<span class="ofpx-l">Shop price</span><b class="mono">${esc(r.px.MW)}</b><span class="muted">Malawi</span><b class="mono">${esc(r.px.ZW)}</b><span class="muted">Zimbabwe</span>`; } catch (e) {}
+    }, 280);
+  }
+  // photos are shrunk in the browser before upload so the database stays light
+  const shrink = f => new Promise((res, rej) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const s = Math.min(1, 1000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .84)); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src = u; });
+  document.addEventListener('change', async e => {
+    if (e.target.id === 'ofup') { for (const f of [...e.target.files].slice(0, 4 - S.of.photos.length)) { try { S.of.photos.push(await shrink(f)); } catch (x) { toast('That file isn’t a photo', true); } } e.target.value = ''; ofPhotos(); }
+    if (e.target.id === 'of-z') { const c = $('#of-zc'); if (c) c.hidden = e.target.value !== 'custom'; }
+    if (['of-c', 'of-d'].includes(e.target.id)) ofPrice();
+  });
+  document.addEventListener('input', e => {
+    if (['of-p', 'of-k', 'of-d'].includes(e.target.id)) ofPrice();
+    if (e.target.id === 'bpi') { const n = $('#bpin'); if (n) n.textContent = e.target.value.length + '/600'; }
+  });
+  const ofOpen = async (seed) => { if (!S.sizeSets) S.sizeSets = { W: ['XS', 'S', 'M', 'L', 'XL'], M: ['S', 'M', 'L', 'XL', 'XXL'], WN: ['36', '38', '40', '42', '44'], SH: ['36', '37', '38', '39', '40', '41'], MSH: ['40', '41', '42', '43', '44', '45'], K: ['2–3y', '4–5y', '6–7y', '8–9y', '10–11y'] }; ofForm(seed); };
+
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, v = el.dataset.v;
+    /* gift bags */
+    if (a === 'bwok') {
+      const inp = document.querySelector(`[data-bwamt="${el.dataset.p}"]`), amt = +(inp && inp.value);
+      if (!(amt > 0)) { toast('Type the amount that arrived', true); return; }
+      if (!sure(el, `Confirm ${amt.toFixed(2)} arrived?`)) return;
+      el.disabled = true; const r = await act(() => api('POST', `bags/${v}/received`, { pay: el.dataset.p, amount: amt }), 'Done. The bag is on and the sender has the link');
+      if (r) { const row = el.closest('.bw-row'); if (row) row.classList.add('bw-done'); S.sum = null; setTimeout(refresh, 650); } else el.disabled = false;
+    }
+    if (a === 'bwmail') { el.disabled = true; await act(() => api('POST', `bags/${v}/remind`), 'Emailed them how to pay'); el.disabled = false; }
+    if (a === 'bwno') { if (!sure(el, 'Not coming?')) return; const r = await act(() => api('POST', `bags/${v}/pays/${el.dataset.p}/cancel`), 'Cleared'); if (r) { S.sum = null; refresh(); } }
+    if (a === 'bpisave') { const t = $('#bpi').value; el.disabled = true; const r = await act(() => api('POST', 'store', { payInfo: t }), 'Saved. Senders see it from now on'); el.disabled = false; if (r) { delete S.cache.store; refresh(); } }
+    /* finds */
+    if (a === 'ofnew') ofOpen({});
+    if (a === 'ofzero') ofOpen({ q: v, name: v.replace(/^./, c => c.toUpperCase()), scope: 'all' });
+    if (a === 'offor') { const d = S.cache.found, r = d && d.requests.find(x => x.id === v); ofOpen({ rq: v, q: r ? fqOf(r) : '', who: r ? r.name : '', name: r ? fqOf(r).replace(/^./, c => c.toUpperCase()).slice(0, 80) : '', scope: 'one' }); }
+    if (a === 'ofedit') { const d = S.cache.found, o = d && d.offers.find(x => x.id === v); if (o) ofOpen(o); }
+    if (a === 'ofscope') { S.of.scope = S.of.scope === 'all' ? 'one' : 'all'; el.setAttribute('aria-checked', S.of.scope === 'all'); }
+    if (a === 'ofstatus') { S.of.status = S.of.status === 'live' ? 'off' : 'live'; el.setAttribute('aria-checked', S.of.status === 'live'); }
+    if (a === 'ofurl') { const i = $('#ofurl'), u = i.value.trim(); if (!/^https:\/\//.test(u)) { toast('Paste a full image address starting with https://', true); return; } if (S.of.photos.length >= 4) { toast('Four photos at most', true); return; } S.of.photos.push(u); i.value = ''; ofPhotos(); }
+    if (a === 'ofrm') { S.of.photos.splice(+v, 1); ofPhotos(); }
+    if (a === 'ofleft') { const i = +v, p = S.of.photos; [p[i - 1], p[i]] = [p[i], p[i - 1]]; ofPhotos(); }
+    if (a === 'ofsave') {
+      const g = id => ($('#' + id) || {}).value || '', z = g('of-z');
+      const body = { id: S.of.id || undefined, rq: S.of.rq || undefined, name: g('of-n'), brand: g('of-b'), cat: g('of-c'), sub: g('of-s'), q: g('of-q'), base: +g('of-p'), kg: +g('of-k'), deal: +g('of-d') || 0,
+        sizes: z === 'custom' ? g('of-zl').split(',').map(s => s.trim()).filter(Boolean) : z || null, colors: g('of-col').split(',').map(s => s.trim()).filter(Boolean), desc: g('of-de'), link: g('of-l'), scope: S.of.scope, status: S.of.status, photos: S.of.photos };
+      if (!body.name) { toast('Give it a name', true); $('#of-n').focus(); return; }
+      if (!body.photos.length) { toast('Add at least one photo', true); return; }
+      el.disabled = true; el.innerHTML = '<span class="spin"></span>Saving…';
+      const r = await act(() => api('POST', 'offers', body), S.of.rq && !S.of.id ? 'Added. They’ve been told it’s ready' : 'Saved. It’s in the shop');
+      el.disabled = false; el.innerHTML = `${I('check')}Save`;
+      if (r) { closeDrawer(); delete S.cache.found; S.sum = null; go('found', { force: true }); }
+    }
+  });
   /* ---------- start ---------- */
   drawNav();
   api('GET', 'whoami?page=' + S.tab).then(async r => {

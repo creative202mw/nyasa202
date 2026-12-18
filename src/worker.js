@@ -24,10 +24,12 @@ import * as INV from './inv.js';
 import * as HX from './hubx.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
-import { catalog, pickupName, openHubs, pricePreview } from './pricing.js';
+import { catalog, pickupName, openHubs, pricePreview, trPx, liraFor, money } from './pricing.js';
 import * as ST from './store.js';
 import * as OPS from './ops.js';
 import * as IMG from './img.js';
+import * as PK from './passkeys.js';
+import * as OF from './offers.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -60,6 +62,13 @@ async function api(req, env, url) {
     try { const ck = await appleSignIn(env, req, f.id_token, f.state, nm); return new Response(null, { status: 303, headers: { location: site + '/?signedin=apple', 'set-cookie': ck, 'cache-control': 'no-store' } }); }
     catch (e) { return new Response(null, { status: 303, headers: { location: site + '/?signin=failed', 'cache-control': 'no-store' } }); }
   }
+  if (p === '/api/auth/passkey/options' && m === 'POST') return json(await PK.options(env, req, await body(req)));
+  if (p === '/api/auth/passkey' && m === 'POST') { const { cookie } = await PK.login(env, req, await body(req, 16384)); return json({ me: meOut(await meFromCookie(env, cookie)) }, 200, { 'set-cookie': cookie }); }
+  if (p === '/api/me/offers' && m === 'GET') { const c = await requireCustomer(env, req); return json({ offers: await OF.mine(env, c.id) }); }
+  { const om = p.match(/^\/api\/offers\/(tr-f[a-z0-9]{7})$/); if (om && m === 'GET') { const o = await one(env, "SELECT * FROM offers WHERE id = ? AND status = 'live'", om[1]); if (!o) fail(404, 'not_found'); return json({ offer: OF.shopShape(o) }); } }
+  if (p === '/api/me/passkeys' && m === 'GET') return json({ passkeys: await PK.list(env, req) });
+  if (p === '/api/me/passkeys' && m === 'POST') return json(await PK.register(env, req, await body(req, 16384)));
+  { const pm = p.match(/^\/api\/me\/passkeys\/([A-Za-z0-9_-]{16,512})$/); if (pm && m === 'DELETE') return json(await PK.remove(env, req, pm[1])); }
   if (p === '/api/auth/email/start' && m === 'POST') { const b = await body(req); await turnstile(env, req, b.turnstile); return json(await emailStart(env, req, b.email)); }
   if (p === '/api/auth/email/verify' && m === 'POST') { const b = await body(req); const ck = await emailVerify(env, req, b.email, b.code); return json({ me: meOut(await meFromCookie(env, ck)) }, 200, { 'set-cookie': ck }); }
   if (p === '/api/auth/logout' && m === 'POST') { const b = await body(req); await endSession(env, req, b.everywhere === true); return json({ ok: true }, 200, { 'set-cookie': clearCookie() }); }
@@ -130,6 +139,7 @@ async function api(req, env, url) {
   if (p === '/api/bags' && m === 'POST') return json(await shop.createBag(env, req, await body(req)));
   if ((mm = p.match(/^\/api\/me\/orders\/(NY-\d{5,8})\/rate$/)) && m === 'POST') { const c = await requireCustomer(env, req); if (!(await limit(env, 'rate:' + c.id, 30, 3600e3))) fail(429, 'slow_down'); return json(await OPS.rateOrder(env, c, mm[1], await body(req))); }
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})$/)) && m === 'PATCH') return json(await shop.updateBag(env, req, mm[1], await body(req)));
+  if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})\/sent$/)) && m === 'POST') return json(await shop.bagSent(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})\/topup$/)) && m === 'POST') return json(await shop.topUpBag(env, req, mm[1], await body(req)));
   if ((mm = p.match(/^\/api\/bags\/(B[A-Z0-9]{10})\/orders\/(NY-\d{5,8})\/(approve|decline)$/)) && m === 'POST') return json(await shop.decideBagOrder(env, req, mm[1], mm[2], mm[3] === 'approve'));
   if ((mm = p.match(/^\/api\/bag\/([A-Za-z0-9_-]{16,64})$/)) && m === 'GET') return json(await shop.bagByToken(env, req, mm[1]));
@@ -143,7 +153,13 @@ async function api(req, env, url) {
     if ((mm = q.match(/^orders\/(NY-\d{5,8})\/link$/)) && m === 'POST') return json(await T.newLink(env, who, mm[1], await body(req)));
     if (q === 'buylist' && m === 'GET') return json({ items: await T.buyList(env) });
     if (q === 'customers' && m === 'GET') return json({ customers: await T.customers(env) });
-    if (q === 'bags' && m === 'GET') return json({ bags: await T.bags(env) });
+    if (q === 'bags' && m === 'GET') return json(await T.bags(env));
+    if (q === 'offers' && m === 'GET') { const r = await OF.teamList(env); r.offers.forEach(o => { o.px = offerPx(o); }); return json(r); }
+    if (q === 'offers' && m === 'POST') { const r = await OF.save(env, who, await body(req, 3000000)); r.offer.px = offerPx(r.offer); return json(r); }
+    if (q === 'offers/preview' && m === 'POST') { const b = await body(req); return json({ px: offerPx({ base: +b.base, kg: +b.kg, deal: +b.deal || 0, cat: String(b.cat || '') }) }); }
+    if ((mm = q.match(/^bags\/(B[A-Z0-9]{10})\/received$/)) && m === 'POST') return json(await T.bagReceived(env, who, mm[1], await body(req)));
+    if ((mm = q.match(/^bags\/(B[A-Z0-9]{10})\/remind$/)) && m === 'POST') return json(await T.bagRemind(env, who, mm[1]));
+    if ((mm = q.match(/^bags\/(B[A-Z0-9]{10})\/pays\/(M[A-Za-z0-9]{11})\/cancel$/)) && m === 'POST') return json(await T.bagPayCancel(env, who, mm[1], mm[2]));
     if ((mm = q.match(/^bags\/(B[A-Z0-9]{10})\/payout$/)) && m === 'POST') return json(await T.bagRefund(env, who, mm[1], await body(req)));
     if (q === 'requests' && m === 'GET') return json({ requests: await T.requestsList(env) });
     if ((mm = q.match(/^requests\/(RQ\d{6})$/)) && m === 'POST') return json(await T.updateRequest(env, who, mm[1], await body(req)));
@@ -244,11 +260,18 @@ async function api(req, env, url) {
   }
   fail(404, 'not_found');
 }
+// what an item the team found would cost in the shop: kwacha for Malawi, dollars for Zimbabwe
+function offerPx(o) {
+  if (!(o.base > 0 && o.kg > 0)) return null;
+  const p = { base: o.base, kg: o.kg, d: o.deal || 0, cl: ['women', 'modest', 'men', 'kids', 'sports'].includes(o.cat) ? 1 : 0, sh: o.cat === 'shoes' ? 1 : 0 };
+  const s = ST.storeSet(), mw = trPx(p, 'MW', liraFor('MW', s), s)[0], zw = trPx(p, 'ZW', liraFor('ZW', s), s)[0];
+  return { MW: money('MWK').fmt(money('MWK').cv(mw)), ZW: money('USD').fmt(money('USD').cv(zw)) };
+}
 async function storeView(env) {
   await ST.loadStore(env, true);
   const C = catalog(), items = Object.entries(C.products).filter(([, p]) => p.hub === 'TR' && p.base != null).map(([id, p]) => [id, p.n, p.kg, p.cat]);
   const row = ST.storeRow();
-  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, spot: row.spot || null, badges: ST.BADGES, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
+  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, spot: row.spot || null, payInfo: row.payInfo || '', badges: ST.BADGES, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
 }
 async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].split('=')[1]; return one(env, 'SELECT c.* FROM sessions s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', await sha256hex(t)); }
 
@@ -258,7 +281,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/i/')) return IMG.photo(req, env, ctx, url);
-    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); }
+    if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); await OF.loadOffers(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
       try { const r = await api(req, env, url); for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v); return r; }
       catch (e) {
@@ -268,7 +291,7 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};window.NY_OFFERS=${JSON.stringify(await OF.publicOffers(env).catch(() => [])).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {

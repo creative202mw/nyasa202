@@ -587,3 +587,41 @@ label.buy input { width: 22px; height: 22px; accent-color: var(--leaf); } label.
 .spr select.in { padding: 6px 8px; font-size: 13px; }
 @media (max-width: 640px) { .spr { grid-template-columns: minmax(0, 1fr) auto; } .spr select { grid-column: 1 / -1; } }
 main[tabindex="-1"]:focus,#main:focus{outline:none}
+
+/* ===================== v21: gift-bag payments, Finds ===================== */
+.bw { border-color: rgba(242,183,5,.35); }
+.bw-list { display: grid; gap: 10px; }
+.bw-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; background: var(--tile); animation: rise .4s calc(var(--i, 0) * 50ms) both; transition: opacity .4s, transform .4s; }
+.bw-row.says { background: color-mix(in oklab, #1F9D63 10%, var(--tile)); box-shadow: inset 0 0 0 1px color-mix(in oklab, #1F9D63 35%, transparent); }
+.bw-row.bw-done { opacity: .35; transform: scale(.98); }
+.bw-amt b { display: block; font-size: 17px; } .bw-amt small, .bw-who small { color: var(--soft); font-size: 12.5px; }
+.bw-who b { display: block; } .bw-who .st { margin-top: 6px; }
+.bw-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.bw-in { display: inline-flex; align-items: center; gap: 6px; } .bw-in .in { width: 96px; padding: 8px 10px; }
+.bw-more { display: inline-flex; gap: 6px; }
+@media (max-width: 760px) { .bw-row { grid-template-columns: 1fr; } .bw-acts { justify-content: flex-start; } }
+.bpi.warn { border-color: rgba(242,183,5,.45); }
+.bpi textarea { font: 14px/1.5 var(--body); resize: vertical; min-height: 96px; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* finds */
+.fq .fq-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--tile); color: var(--acc); overflow: hidden; flex: none; }
+.fq .fq-ic img { width: 100%; height: 100%; object-fit: cover; }
+.fz { display: flex; flex-wrap: wrap; gap: 8px; }
+.fz-c b { font-weight: 650; } .fz-c .tag { margin-left: 4px; }
+.ofl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ofc { display: grid; gap: 8px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: left; cursor: pointer; overflow: hidden; animation: rise .4s calc(var(--i, 0) * 40ms) both; transition: transform .2s, box-shadow .2s; }
+.ofc:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.ofc.off { opacity: .55; }
+.ofc-ph { aspect-ratio: 4/5; background: var(--tile); overflow: hidden; } .ofc-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ofc-t { display: grid; gap: 4px; padding: 0 12px 12px; } .ofc-t b { font-size: 13.5px; line-height: 1.3; } .ofc-t small { color: var(--soft); font: 500 12px var(--mono); }
+.ofc-m { display: flex; flex-wrap: wrap; gap: 4px; } .ofc-m .st { font-size: 11px; padding: 3px 8px; }
+.of-f .card { margin-bottom: 12px; }
+.of-ph { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; min-height: 40px; align-items: center; }
+.of-pi { position: relative; width: 92px; height: 116px; border-radius: 14px; overflow: hidden; background: var(--tile); animation: rise .35s calc(var(--i, 0) * 40ms) both; }
+.of-pi img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.of-pi .of-x, .of-pi .of-up { position: absolute; top: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
+.of-pi .of-x { right: 6px; } .of-pi .of-up { left: 6px; } .of-pi .i { width: 14px; height: 14px; }
+.of-lead { position: absolute; left: 6px; bottom: 6px; padding: 3px 7px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 10.5px; font-weight: 700; }
+.of-px { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin: -2px 0 14px; padding: 12px 14px; border-radius: 14px; background: color-mix(in oklab, var(--acc) 8%, var(--tile)); }
+.of-px b { font-size: 17px; } .ofpx-l { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin-right: 4px; }
+.of-bar { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg, var(--surface)) 30%); }

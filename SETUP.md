@@ -221,6 +221,34 @@ Every price on the store already includes delivery to the pickup point (and, in 
 - If you ever add a delivery fee, take these lines out first (v18/promo18.js), so the store never promises free delivery and then charges for it.
 - While card payments are paused, no page promises "pay by card". Malawi shows Airtel Money, TNM Mpamba or bank transfer; everyone else is told the payment details come on WhatsApp.
 
+## Gift bags while payments are by hand (Team Hub → Gift bags)
+
+There's no card page yet, so a new bag (or a top-up) waits for the money to arrive in your account:
+
+- The sender sees **One step left: pay £50**, with your payment details, the bag number to use as the reference and an **I've paid** button. They get the same details by email.
+- Write your details once in **Team Hub → Gift bags → How senders pay you** (bank transfer, Wise, Mukuru, mobile money). Supplier names are refused.
+- Bags waiting for money sit at the top of Gift bags and on **Today**. They turn urgent when the sender taps I've paid, or after a day. When the money lands, type the amount that arrived and press **Payment received**. The bag goes live, the sender gets the link by email and in their account, and the sidebar badge clears.
+- **How to pay** emails the details again. **×** clears a payment that isn't coming.
+
+## Finds: a search never dead-ends (Team Hub → Finds)
+
+When a search finds little or nothing, the shop shows a **Find it for me** card. One tap sends the search to you; signed-in shoppers don't retype anything.
+
+- **Asked for** lists those requests. Press **Found it**, add a photo (upload it, or paste the image address from where you found it), the name, the lira price and the packed weight. The shop price for Malawi and Zimbabwe shows as you type, using the same numbers as every other Turkey item.
+- Saving tells the shopper by email, WhatsApp and their account inbox. The item shows on their home page under **Found for you**, ready to add to their bag. It checks out like any other item, and your source link shows in the order and the Buy list. Shoppers never see the source.
+- Switch on **Add to the shop for everyone** to make it a normal shop item that comes up for its search words. **Searched, found nothing** lists the last 14 days of searches that came up empty. Tap one to add an item for it.
+- To hide an item, open it and switch **Show it** off.
+
+## Sign-in: Face ID / fingerprint, Google, email code
+
+- **Passkeys (Face ID, Touch ID, fingerprint, screen lock)** work now with nothing to set up. After someone signs in with an email code, the shop offers "Sign in with Face ID next time?". Their account page lists their devices, under **Sign-in and security**, where they can add or remove one. Only a public key is stored on our side.
+- **Google** shows up on its own once `GOOGLE_CLIENT_ID` is set. To set it up: Google Cloud console → APIs & Services → OAuth consent screen (External, app name Nyasa202, support email creative202mw@gmail.com) → Credentials → Create OAuth client ID → Web application. Under Authorised JavaScript origins add `https://www.creativeincmw.com` and `https://creativeincmw.com`. Copy the Client ID into Cloudflare → Workers → solitary-firefly-5168 → Settings → Variables as `GOOGLE_CLIENT_ID`, then deploy.
+- **Apple** needs a paid Apple Developer account (`APPLE_SERVICES_ID`, `APPLE_TEAM_ID`); the code is ready for it.
+
+## The app (home screen)
+
+The shop installs like an app: on Android and computers people get an **Install** card from their second visit, and on iPhone a short "Share → Add to Home Screen" hint. Installed, it opens full screen. Pages and photos are kept on the phone, so it opens fast, saves data, and keeps browsing on a weak signal. Prices, the bag and checkout always come live from the server. The account page has a **Nyasa202 on your home screen** card too.
+
 ## Day to day
 
 - **Today:** the first screen. What to buy, what's unpaid, requests to quote and returns, the order pipeline, setup status and the last 30 days. Tap any number to jump to that list.
@@ -233,6 +261,6 @@ Every price on the store already includes delivery to the pickup point (and, in 
 
 ## For developers
 
-- `npm test` runs 37 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
+- `npm test` runs 45 end-to-end checks of the server with fake Google, Apple, PayTR, PayChangu, Resend, Telegram, WhatsApp and Access.
 - `npm run dev` starts the whole store on http://localhost:8787 with fake PayTR and PayChangu pages and email codes printed in the terminal. The team dashboard works at http://localhost:8787/team/. `NO_PAYCHANGU=1` hides mobile money.
 - Node 22.5 or newer. No dependencies.

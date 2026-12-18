@@ -3,7 +3,7 @@ import { one, all, run, batch, log, limit } from './db.js';
 import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip } from './util.js';
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { pickupCode, ratingsFor } from './ops.js';
-import { pausedFor } from './store.js';
+import { pausedFor, storeRow } from './store.js';
 import { createLink, checkCallback, paytrReady } from './paytr.js';
 import { pcReady, pcCreate, pcVerify, pcSignatureOk } from './paychangu.js';
 import { rateOf, fxVersion } from './fx.js';
@@ -53,6 +53,22 @@ async function issueLink(env, { kind, ref, cur, display, usd, name, email }) {
     await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, link_id, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)', l.callbackId, kind, ref, ch.amount, ch.currency, usd, l.id, l.url, 'open', now(), now() + 47.5 * 3600e3);
     return l.url;
   } catch (e) { await log(env, 'system', 'paytr.link_failed', ref, { msg: String(e.message).slice(0, 200) }); await team(env, `⚠️ Couldn't create a card payment link for ${ref}. Send payment details on WhatsApp instead.`); return null; }
+}
+// No card page yet (or it failed): a gift-bag payment the team confirms by hand in Team Hub → Gift bags.
+// It sits in payments as link_id 'manual' with no url, so the same bagPaid() runs when it's confirmed.
+export const payInfo = () => String((storeRow() || {}).payInfo || '');
+async function manualPay(env, { ref, cur, amt, usd }) {
+  const same = await one(env, "SELECT id FROM payments WHERE ref = ? AND link_id = 'manual' AND status = 'open' AND amount = ?", ref, amt);
+  if (same) return same.id;
+  const open = await all(env, "SELECT id FROM payments WHERE ref = ? AND link_id = 'manual' AND status = 'open' ORDER BY created ASC", ref);
+  for (const o of open.slice(0, Math.max(0, open.length - 2))) await run(env, "UPDATE payments SET status = 'replaced' WHERE id = ?", o.id);
+  const id = 'M' + alnum(11);
+  await run(env, 'INSERT INTO payments (id, kind, ref, amount, currency, usd, link_id, url, status, created, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, 'bag_topup', ref, amt, cur, usd, 'manual', '', 'open', now(), now() + 45 * DAY);
+  return id;
+}
+async function howToPay(env, bag, amt, top) {
+  const c = await one(env, 'SELECT email FROM customers WHERE id = ?', bag.customer_id), r = jparse(bag.recipient, {});
+  if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'howto', { to: r.name || 'family', id: bag.id, amount: `${bag.cur} ${amt}`, info: payInfo(), top }) }).catch(() => {});
 }
 // kwacha by mobile money on PayChangu: exactly the shop price, no conversion. Its checkout pages are short-lived,
 // so a stored link counts as open for 40 minutes and "Pay now" after that makes a fresh one.
@@ -297,8 +313,10 @@ export async function createBag(env, req, b) {
     id, tok, c.id, region, 'awaiting_payment', JSON.stringify({ name: v.from }), JSON.stringify(v.to), v.cur, v.amt, v.freq, JSON.stringify(v.cats), v.askUsd, v.askAmt, v.note, t, t);
   await log(env, c.id, 'bag.created', id, { cur: v.cur, amt: v.amt });
   const payUrl = await issueLink(env, { kind: 'bag_topup', ref: id, cur: v.cur, display: v.amt, usd: v.usd, name: `Nyasa202 bag for ${v.to.name}`, email: c.email });
-  await team(env, `🎁 New bag ${id}: ${v.from} → ${v.to.name} (${v.to.rel || 'family'}), ${v.cur} ${v.amt} ${v.freq === 'month' ? 'monthly' : 'once'}. ${payUrl ? 'Waiting for payment.' : 'No payment link: email them how to pay.'}`);
-  return { bag: bagOut(await one(env, 'SELECT * FROM bags WHERE id = ?', id), 0), payUrl };
+  const row = await one(env, 'SELECT * FROM bags WHERE id = ?', id);
+  if (!payUrl) { await manualPay(env, { ref: id, cur: v.cur, amt: v.amt, usd: v.usd }); await howToPay(env, row, v.amt, false); }
+  await team(env, `🎁 New bag ${id}: ${v.from} → ${v.to.name} (${v.to.rel || 'family'}), ${v.cur} ${v.amt} ${v.freq === 'month' ? 'monthly' : 'once'}. ${payUrl ? 'Waiting for the card payment.' : 'We emailed them how to pay. When the money lands: Team Hub → Gift bags → Payment received.'}`);
+  return { bag: bagOut(row, 0), payUrl, manual: payUrl ? null : { info: payInfo() } };
 }
 async function ownBag(env, req, id) { const c = await requireCustomer(env, req), b = await one(env, 'SELECT * FROM bags WHERE id = ? AND customer_id = ?', str(id, 20), c.id); if (!b) fail(404, 'bag_not_found'); return { c, b }; }
 export async function myBags(env, req) {
@@ -306,8 +324,9 @@ export async function myBags(env, req) {
   for (const b of rows) {
     const bal = await bagBalance(env, b.id), ledger = await all(env, 'SELECT kind, usd, ref, at FROM bag_ledger WHERE bag_id = ? ORDER BY at DESC LIMIT 30', b.id);
     const orders = await all(env, 'SELECT id, status, items, gift_usd, hold, created FROM orders WHERE bag_id = ? ORDER BY created DESC LIMIT 20', b.id);
-    const pays = await all(env, "SELECT url, amount, currency, expires FROM payments WHERE ref = ? AND status = 'open' AND expires > ? ORDER BY created DESC LIMIT 1", b.id, now());
-    out.push(bagOut(b, bal, { ledger, pay: pays[0] || null, orders: orders.map(o => ({ no: o.id, status: o.status, hold: o.hold, giftUsd: o.gift_usd, created: o.created, items: jparse(o.items, []).map(i => ({ id: i.id, name: i.name, qty: i.qty })) })) }));
+    const pays = await all(env, "SELECT p.id, p.url, p.amount, p.currency, p.expires, p.link_id, n.says FROM payments p LEFT JOIN pay_notes n ON n.pay_id = p.id WHERE p.ref = ? AND p.status = 'open' AND p.expires > ? ORDER BY p.created DESC LIMIT 3", b.id, now());
+    const pay = pays[0] ? { url: pays[0].link_id === 'manual' ? '' : pays[0].url, amount: pays[0].amount, currency: pays[0].currency, expires: pays[0].expires, manual: pays[0].link_id === 'manual', says: !!pays[0].says } : null;
+    out.push(bagOut(b, bal, { ledger, pay, payInfo: pay && pay.manual ? payInfo() : '', waiting: pays.filter(x => x.link_id === 'manual').map(x => ({ amount: x.amount, says: !!x.says })), orders: orders.map(o => ({ no: o.id, status: o.status, hold: o.hold, giftUsd: o.gift_usd, created: o.created, items: jparse(o.items, []).map(i => ({ id: i.id, name: i.name, qty: i.qty })) })) }));
   }
   return out;
 }
@@ -316,7 +335,21 @@ export async function topUpBag(env, req, id, b) {
   const rate = rateOf(bag.cur), amt = Math.round(+b.amt * 100) / 100, usd = amt / rate;
   if (!(usd >= 5 && usd <= 2000)) fail(400, 'bad_amount');
   const url = await issueLink(env, { kind: 'bag_topup', ref: bag.id, cur: bag.cur, display: amt, usd, name: `Nyasa202 top-up for ${jparse(bag.recipient, {}).name || 'family'}`, email: c.email });
-  if (!url) fail(503, 'payments_not_ready'); return { url };
+  if (url) return { url };
+  if (!(await limit(env, 'bm:' + bag.id, 6, 86400e3))) fail(429, 'slow_down');
+  await manualPay(env, { ref: bag.id, cur: bag.cur, amt, usd }); await howToPay(env, bag, amt, bag.status === 'active');
+  await team(env, `🎁 ${jparse(bag.sender, {}).name} wants to ${bag.status === 'active' ? 'top up' : 'pay for'} bag ${bag.id}: ${bag.cur} ${amt}. Confirm it in Team Hub → Gift bags when the money lands.`);
+  return { url: null, manual: { info: payInfo() } };
+}
+// the sender says they've sent the money: the team sees it flagged, and gets a ping
+export async function bagSent(env, req, id, b) {
+  const { b: bag } = await ownBag(env, req, id);
+  if (!(await limit(env, 'bs:' + bag.id, 6, 86400e3))) fail(429, 'slow_down');
+  const p = await one(env, "SELECT * FROM payments WHERE ref = ? AND link_id = 'manual' AND status = 'open' ORDER BY created DESC LIMIT 1", bag.id); if (!p) fail(404, 'nothing_to_pay');
+  const ref = str(b && b.ref, 60);
+  await run(env, 'INSERT INTO pay_notes (pay_id, says, ref, at) VALUES (?,1,?,?) ON CONFLICT(pay_id) DO UPDATE SET says = 1, ref = excluded.ref, at = excluded.at', p.id, ref || null, now());
+  await team(env, `💸 ${jparse(bag.sender, {}).name} says they've paid ${p.currency} ${p.amount} for bag ${bag.id}${ref ? ` (ref: ${ref})` : ''}. Check the account, then tap Payment received in Team Hub → Gift bags.`);
+  await log(env, bag.customer_id, 'bag.says_paid', bag.id, { pay: p.id }); return { ok: true };
 }
 export async function updateBag(env, req, id, b) {
   const { c, b: bag } = await ownBag(env, req, id);
@@ -347,12 +380,13 @@ export async function bagByToken(env, req, tok) {
   return { active: true, from: s.name, name: r.name, rel: r.rel, pickup: r.pickup, region: b.region, balanceUsd: await bagBalance(env, b.id), cats: jparse(b.cats, []), askUsd: b.ask_usd, note: b.note || '',
     orders: orders.map(o => ({ no: o.id, status: o.status, label: LABEL[o.status], hold: o.hold, totalText: money(o.cur).fmt(o.total), created: o.created })) };
 }
-async function bagPaid(env, p) {
+export async function bagPaid(env, p) {
   const b = await one(env, 'SELECT * FROM bags WHERE id = ?', p.ref); if (!b) return;
   const first = b.status === 'awaiting_payment', next = b.freq === 'month' ? now() + 30 * DAY : null;
   await batch(env, [['INSERT INTO bag_ledger (bag_id, kind, usd, ref, at) VALUES (?,?,?,?,?)', b.id, 'topup', p.usd, p.id, now()], ["UPDATE bags SET status = CASE WHEN status = 'awaiting_payment' THEN 'active' ELSE status END, next_due = COALESCE(?, next_due), updated = ? WHERE id = ?", next, now(), b.id]]);
   const r = jparse(b.recipient, {}), s = jparse(b.sender, {});
   await team(env, `🎁 Bag ${b.id} ${first ? 'is live' : 'topped up'}: ${p.currency} ${p.amount} for ${r.name}.`);
+  await notify(env, b.customer_id, 'bag', first ? `${r.name}’s bag is live` : `Top-up received for ${r.name}`, first ? `Send ${firstName(r.name)} the link so they can start choosing.` : `${p.currency} ${p.amount} added. ${firstName(r.name)} can spend it now.`, b.id).catch(() => {});
   const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id), site = env.SITE_URL || '';
   if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'live', { first, to: r.name, id: b.id, token: b.token, amount: `${p.currency} ${p.amount}` }) }).catch(() => {});
 }
@@ -370,13 +404,13 @@ export async function hourly(env) {
   for (const r of await all(env, "SELECT * FROM orders WHERE status = 'awaiting_payment' AND created < ? LIMIT 50", t - 48 * 3600e3)) {
     const paid = await one(env, "SELECT id FROM payments WHERE ref = ? AND status = 'paid'", r.id); if (!paid) await cancel(env, r, 'system', 'unpaid_48h');
   }
-  if (paytrReady(env)) for (const b of await all(env, "SELECT * FROM bags WHERE status = 'active' AND freq = 'month' AND paused = 0 AND next_due IS NOT NULL AND next_due <= ? LIMIT 20", t)) {
+  for (const b of await all(env, "SELECT * FROM bags WHERE status = 'active' AND freq = 'month' AND paused = 0 AND next_due IS NOT NULL AND next_due <= ? LIMIT 20", t)) {
     const rate = rateOf(b.cur), rcp = jparse(b.recipient, {});
-    const url = await issueLink(env, { kind: 'bag_topup', ref: b.id, cur: b.cur, display: b.amt, usd: b.amt / rate, name: `Nyasa202 monthly top-up for ${rcp.name || 'family'}` });
-    if (!url) continue;
+    const url = paytrReady(env) ? await issueLink(env, { kind: 'bag_topup', ref: b.id, cur: b.cur, display: b.amt, usd: b.amt / rate, name: `Nyasa202 monthly top-up for ${rcp.name || 'family'}` }) : null;
+    if (!url) await manualPay(env, { ref: b.id, cur: b.cur, amt: b.amt, usd: b.amt / rate });
     await run(env, 'UPDATE bags SET next_due = ? WHERE id = ?', t + 30 * DAY, b.id);
     const c = await one(env, 'SELECT email FROM customers WHERE id = ?', b.customer_id);
-    if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'month', { to: rcp.name, id: b.id, amount: `${b.cur} ${b.amt}`, url }) }).catch(() => {});
+    if (c && c.email) await sendMail(env, { to: c.email, ...bagEmail(env, 'month', { to: rcp.name, id: b.id, amount: `${b.cur} ${b.amt}`, url, info: payInfo() }) }).catch(() => {});
   }
   for (const r of await all(env, "SELECT * FROM orders WHERE parts IS NOT NULL AND status NOT IN ('cancelled') LIMIT 200")) {
     const p = jparse(r.parts, {}); if (p.paidRest || !p.paidToday || p.reminded || p.due - t > 3 * DAY) continue;

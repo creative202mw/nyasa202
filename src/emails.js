@@ -88,6 +88,13 @@ export function orderMail(env, o, kind, extra = {}) {
   return { subject: kind === 'placed' ? `Order ${o.id}: ${extra.payUrl ? 'pay securely to confirm' : 'we have it'}` : kind === 'paid' ? `Payment received for ${o.id}` : kind === 'return' ? `Return request for ${o.id}` : `${o.id}: ${extra.label || 'update'}`, html: layout(env, { pre: K.pre, eyebrow: K.eyebrow, title: K.title, body }), text };
 }
 
+// the team found what a shopper asked for: a photo, the name and one button straight to the item
+export function offerEmail(env, d) {
+  const s = site(env), url = `${s}/#p-${d.id}`, img = `${s}${d.photo}`;
+  const body = p(`Hello ${esc(d.name || 'there')}, good news: we found it.`) + `<a href="${url}" style="display:block;margin:6px 0 16px;text-decoration:none"><img src="${img}" alt="" width="240" style="display:block;width:240px;max-width:100%;border-radius:16px;border:0"></a>`
+    + p(`<b style="color:${C.ink}">${esc(d.item)}</b> is ready for you. Choose your size or colour and add it to your bag.`) + button('See it and add to bag', url) + p('It’s saved in your account too, under Found for you.', 'font-size:13.5px');
+  return { subject: `We found it: ${d.item}`, html: layout(env, { pre: `${d.item} is ready to add to your bag.`, eyebrow: 'Found for you', title: 'We found it', body }), text: textOf('We found it', [`${d.item} is ready for you.`, url]) };
+}
 export function quoteEmail(env, r, quote) {
   const s = site(env), S = seller(env), wa = `https://wa.me/${S.wa.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello Nyasa202, I accept the quote for my request ${r.id}.`)}`;
   const body = p(`Hello ${esc(r.name)}, we found it.`) + callout(esc(quote).replace(/\n/g, '<br>'), C.acc)
@@ -108,7 +115,18 @@ export function bagEmail(env, kind, d) {
     const body = p(`${esc(d.to)} picked something that’s over the limit you set, so it waits for your OK.`) + items(env, d.items) + button('OK it or say not this time', `${s}/#send-home`);
     return { subject: `${d.to} wants to use the bag`, html: layout(env, { pre: `${d.to} picked ${d.items.map(i => i.name).join(', ')}.`, eyebrow: 'Send a bag home', title: `${d.to} wants to use the bag`, body }), text: textOf(`${d.to} wants to use the bag`, [d.items.map(i => i.name).join(', '), `OK it or say not this time: ${s}/#send-home`]) };
   }
+  if (kind === 'howto') {
+    // no card page yet: the team confirms the money by hand, then the bag goes live
+    const lines = String(d.info || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const how = lines.length ? `<div style="background:${C.tile};border-radius:14px;padding:14px 16px;margin:4px 0 14px;font:500 14.5px/1.6 ${SANS};color:${C.ink}">${lines.map(esc).join('<br>')}</div>` : '';
+    const waN = seller(env).wa.replace(/\D/g, ''), wa = waN ? button('Ask us on WhatsApp', `https://wa.me/${waN}?text=${encodeURIComponent(`Hello Nyasa202, I set up bag ${d.id} for ${d.to} (${d.amount}). How do I pay?`)}`, C.leaf) : '';
+    const body = p(d.top ? `Here’s how to pay the ${esc(d.amount)} top-up for ${esc(d.to)}’s bag.` : `Thanks for setting up a bag for ${esc(d.to)}. One step left: pay ${esc(d.amount)}.`) + kv([['Bag', d.id], ['For', d.to], ['To pay', d.amount], ['Reference', d.id]]) + how
+      + (lines.length ? '' : p('Reply to this email or message us and we’ll send you the payment details straight away.')) + wa
+      + p(`Use <b>${esc(d.id)}</b> as the reference. As soon as the money lands we switch the bag on and email you the link for ${esc(d.to)}.`, 'font-size:13.5px') + p(`You can also tap “I’ve paid” in <a href="${s}/#send-home" style="color:${C.acc};font-weight:700">Send a bag home</a> so we look out for it.`, 'font-size:13.5px');
+    return { subject: d.top ? `How to pay the top-up for ${d.to}` : `One step left: pay for ${d.to}’s bag`, html: layout(env, { pre: `Pay ${d.amount} with reference ${d.id}.`, eyebrow: 'Send a bag home', title: d.top ? `Top up ${d.to}’s bag` : `One step left for ${d.to}’s bag`, body }), text: textOf(`Pay ${d.amount} for ${d.to}’s bag`, [`Reference: ${d.id}`, ...lines, `Manage it: ${s}/#send-home`]) };
+  }
   // monthly top-up
+  if (!d.url) return bagEmail(env, 'howto', { ...d, top: true });
   const body = p(`It’s time for this month’s top-up for ${esc(d.to)}. Anything unspent stays in the bag.`) + kv([['Bag', d.id], ['This month', d.amount]]) + button(`Pay ${d.amount} securely`, d.url) + p('The link works for 48 hours. Pause or stop any time in Send a bag home.', 'font-size:13.5px');
   return { subject: `Top up ${d.to}’s bag for this month`, html: layout(env, { pre: `${d.amount} for ${d.to}’s bag. The link works for 48 hours.`, eyebrow: 'Send a bag home', title: `This month’s top-up for ${d.to}`, body }), text: textOf(`This month’s top-up for ${d.to}`, [d.amount, `Pay securely: ${d.url}`, 'The link works for 48 hours.']) };
 }

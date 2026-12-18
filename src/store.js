@@ -122,6 +122,13 @@ export function validate(b, row = ROW) {
     const was = out.pause || {}; if (p.on !== !!was.on || p.msg !== (was.msg || '') || p.reg !== (was.reg || 'all')) changes.push(['pause', '', p.on ? 'on: ' + p.msg : 'off']);
     out.pause = p;
   }
+  if (typeof b.payInfo === 'string') {
+    // how senders abroad pay for a gift bag while there's no card page: shown only to the sender and in their email
+    const v = String(b.payInfo).replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 600);
+    if (NO_SOURCE.test(v)) fail(400, 'no_supplier_names');
+    if (v !== (out.payInfo || '')) changes.push(['payInfo', '', v ? 'updated' : 'cleared']);
+    out.payInfo = v;
+  }
   if (b.spot && typeof b.spot === 'object') {
     // the shop's spotlight: a "team picks" rail on the home page and small badges on chosen items
     const ok = id => { const p = CATALOG.products[id]; return p && p.hub === 'TR'; };
@@ -143,4 +150,4 @@ export async function saveStore(env, who, b) {
   await saveRow(env, row);
   return { row, changes };
 }
-export const labelOf = k => k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'spot' ? 'Spotlight' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;
+export const labelOf = k => k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'spot' ? 'Spotlight' : k === 'payInfo' ? 'How senders pay' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;
