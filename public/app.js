@@ -9391,8 +9391,9 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   const _route28 = route;
   route = function () {
     const key = location.hash, product = /^#p-/.test(key), changed = key !== lastKey; lastKey = key;
+    if (changed && !product) pendCasc = true;
     const r = _route28.apply(this, arguments);
-    if (changed) { pulse(); if (!product) pendCasc = true; }
+    if (changed) pulse();
     return r;
   };
   const _render28 = render;
