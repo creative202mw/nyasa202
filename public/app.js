@@ -9322,6 +9322,14 @@ badges = function (p) {
 // "Genel Markalar" is the marketplace's word for no brand: show who sells it instead
 P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
 
+// "New in" shows the latest arrivals: the newest round wears the New badge, and the collection holds every round
+(() => {
+  const latest = NEWB23[0] && NEWB23[0].ids || [];
+  latest.forEach(id => { const p = byId(id); if (p) p.isNew = true; });
+  const all = COLS.filter(c => c.id === 'new');
+  if (all.length) { all[0].test = p => NEWIDS23.has(p.id) || !!p.isNew; for (const c of all.slice(1)) COLS.splice(COLS.indexOf(c), 1); }
+})();
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
