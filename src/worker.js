@@ -305,7 +305,10 @@ export default {
     // Service-Worker header when it checks for updates): answer with one that clears the old copy, removes itself and
     // reloads the tab, so nobody stays stuck on an old version
     if (req.headers.get('service-worker') === 'script' && url.pathname !== '/sw.js') return new Response(CLEAN_SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'service-worker-allowed': '/' } });
-    if (url.hostname === 'creativeincmw.com' && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) return Response.redirect('https://www.creativeincmw.com' + url.pathname + url.search, 301);
+    // The bare domain and plain http move to https://www. Never /boot.js: the page's security policy only runs scripts
+    // from its own address, so a boot.js sent to www was blocked and the shop fell back to its old offline mode (no
+    // accounts, Taste of Home switch showing) for anyone who arrived from Google's http://creativeincmw.com link.
+    if ((url.hostname === 'creativeincmw.com' || (url.protocol === 'http:' && url.hostname === 'www.creativeincmw.com')) && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/') && url.pathname !== '/boot.js') return new Response(null, { status: 301, headers: { location: 'https://www.creativeincmw.com' + url.pathname + url.search, 'cache-control': 'no-store' } });
     if (/^\/(shop|p\/|search|sitemap\.xml|google[\w-]*\.html)/.test(url.pathname) && req.method === 'GET') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); const r = SEOP.handle(req, env, url); if (r) return r; }
     if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); await MDL.loadDeals(env).catch(e => console.error('mdeals', e && e.stack || e)); await OF.loadOffers(env).catch(() => {}); }
     if (url.pathname.startsWith('/api/')) {
