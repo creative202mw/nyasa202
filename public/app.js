@@ -9251,7 +9251,6 @@ window.addEventListener('click', e => {
     const d = document.getElementById('deliver'); if (!d) return;
     let b = document.getElementById('curbtn');
     const list = opts(), c = curNow();
-    if (list.length < 2) { if (b) b.hidden = true; return; }
     if (!b) { b = document.createElement('button'); b.id = 'curbtn'; b.className = 'curchip press'; b.dataset.a = 'curpop'; b.setAttribute('aria-haspopup', 'dialog'); d.insertAdjacentElement('afterend', b); }
     b.hidden = false;
     b.setAttribute('aria-label', `Prices in ${CUR[c].name}. Change currency`);
@@ -9263,7 +9262,7 @@ window.addEventListener('click', e => {
     const b = document.getElementById('curbtn'); if (!b) return;
     const c = curNow(), r = b.getBoundingClientRect();
     const el = document.createElement('div'); el.className = 'pop curpop'; el.id = 'curpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Show prices in');
-    el.innerHTML = `<h4>Show prices in</h4><div class="reg">${opts().map(k => `<button data-a="setcur" data-v="${k}" aria-pressed="${k === c}"><span class="cs">${esc(sym(k))}</span><span><b>${CUR[k].name}</b><small>${k}</small></span>${k === c ? I('check') : ''}</button>`).join('')}</div>`;
+    el.innerHTML = `<h4>Show prices in</h4><div class="reg">${opts().map(k => `<button data-a="setcur" data-v="${k}" aria-pressed="${k === c}"><span class="cs">${esc(sym(k))}</span><span><b>${CUR[k].name}</b><small>${k}</small></span>${k === c ? I('check') : ''}</button>`).join('')}</div>${opts().length < 2 ? `<p class="meta" style="margin:0">Prices for ${esc(REG[S.region] ? REG[S.region].name : 'here')} are in ${CUR[opts()[0]].name}, the currency you pay in.</p>` : ''}`;
     closePop(); document.getElementById('popwrap').appendChild(el);
     const w = el.offsetWidth;
     el.style.top = (r.bottom + 8) + 'px';
