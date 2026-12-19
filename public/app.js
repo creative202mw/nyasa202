@@ -9427,6 +9427,17 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
 // the soft fade under the header shows only while something is scrolled underneath it
 (() => { let on = null; const f = () => { const v = scrollY > 6; if (v !== on) { on = v; document.documentElement.classList.toggle('scrolled', v); } }; addEventListener('scroll', f, { passive: true }); f(); })();
 
+// back to top: a small round button above Ask Nyasa once you are well down a page
+(() => {
+  const b = document.createElement('button'); b.id = 'totop'; b.type = 'button'; b.setAttribute('aria-label', 'Back to top'); b.title = 'Back to top';
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+  document.body.appendChild(b);
+  let on = false;
+  const f = () => { const v = scrollY > innerHeight * 1.1; if (v !== on) { on = v; b.classList.toggle('on', v); b.tabIndex = v ? 0 : -1; } };
+  addEventListener('scroll', f, { passive: true }); addEventListener('resize', f, { passive: true }); f();
+  b.addEventListener('click', () => { try { buzz('light'); } catch (e) {} scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); const h = document.querySelector('header.top'); if (h) h.classList.remove('hide'); });
+})();
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
