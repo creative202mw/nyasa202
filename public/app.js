@@ -9425,6 +9425,9 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   watchCards(); watchBlocks(); kick(400);
 })();
 
+// the soft fade under the header shows only while something is scrolled underneath it
+(() => { let on = null; const f = () => { const v = scrollY > 6; if (v !== on) { on = v; document.documentElement.classList.toggle('scrolled', v); } }; addEventListener('scroll', f, { passive: true }); f(); })();
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
