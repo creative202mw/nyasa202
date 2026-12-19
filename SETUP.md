@@ -334,3 +334,25 @@ The shop installs like an app: on Android and computers people get an **Install*
 - Left out on purpose: nail polish and other liquids, battery-powered nail drills and toys that need loose batteries, personalised items (with a printed name), and bulky cookware sets.
 - Returning shoppers see these in the "New since your last visit" card. The shop now has 2,022 items from Turkey.
 
+
+## Round three of products (19 December 2026)
+
+- 79 more best-sellers (rated 4.2+ with 40+ reviews), found signed out:
+  - Tech: iPhone cables, 20–65W chargers (European plug, so the description points to the UK plug adapters), Redmi Watch 6 Active, Smart Band 11 Active, earbuds, gamepads, scientific calculators (Casio FX-82MS for exams).
+  - Car: vent and grille phone holders, seat-back and boot organisers, headrest hooks, universal seat covers, microfibre cloths.
+  - Gifts: a silver "I love you in 100 languages" necklace, candles, handmade 3D mugs, photo frames.
+  - Hobbies and sport: camping chair, ukuleles, 1000-piece puzzles, gym bags, pilates balls.
+  - Modest wear: velvet, padded and children's prayer mats, tunics. Travel pillows. A cot canopy net. Storage boxes. Educational toys.
+  - Beauty: Grundig and Philips straighteners, makeup sponges. Men's pyjamas, party dresses, leather shoes, handbags.
+- Left out on purpose: power banks (not allowed as air cargo), personalised items, perfume sets and other liquids, car-model-specific seat covers.
+- They are batch "r2" in NY_NEWB, so returning shoppers get them in "New since your last visit"; the newest round wears the New badge. The shop has 2,101 items from Turkey.
+- How a round is added now that the old build folder is gone: the product lines go into public/app.js after the last `add("tr-n…` line; src/catalog.json, src/seo.json and src/sources.json get the new items merged in (run tools/gen_catalog.py against a local copy of public/ for the prices, then merge, because the local copy leaves out the South Africa and India items); after deploying, the photo paths are sent once to /api/ingest/img.
+
+## Fixes (19 December 2026)
+
+- iPhone and iPad: the haptic tick is made by tapping a hidden switch, and that tap reached the page, so anything that closes when you tap elsewhere (Deliver to, menus) closed as it opened. The page no longer hears it.
+- Currency switch beside Deliver to (beside the search bar on phones).
+- Profile photos: the server refused requests over 32 KB, and iPhones can't make the small WebP pictures computers make, so their photos were too big. The limit is higher and the picture is shrunk until it fits. Same for Team Hub photos.
+- Product photos show whole on tablets too, with the card's photo shown at once while the sharp one loads.
+- Deal badges show the real saving (a deal never goes below the floor price, so some said −35% when the price was 16% lower).
+- Light mode has a soft colour wash and gradient buttons; dark mode a fainter one.
