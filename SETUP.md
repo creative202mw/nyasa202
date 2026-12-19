@@ -356,3 +356,4 @@ The shop installs like an app: on Android and computers people get an **Install*
 - Product photos show whole on tablets too, with the card's photo shown at once while the sharp one loads.
 - Deal badges show the real saving (a deal never goes below the floor price, so some said −35% when the price was 16% lower).
 - Light mode has a soft colour wash and gradient buttons; dark mode a fainter one.
+- Light mode depth (later the same day): the page colour is a porcelain tinted by the theme colour with golden-hour warmth (no more peach, mint and violet), and surfaces sit at three heights: cards, tiles, chips and the header rest on soft shadows and lift when you point at them; the hero floats on a deep shadow with a glow of the theme colour; department photos have a white ring like prints on a table. All of it is light mode only, in the "v27" block at the end of index.html's styles.
