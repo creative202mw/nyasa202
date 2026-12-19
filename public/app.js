@@ -9333,6 +9333,98 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   H.nwacat = el => { nwaClose(); location.hash = '#col-new-' + el.dataset.v; };
 })();
 
+/* ===================== v28: motion. The shop moves with you: light that drifts as you scroll, products that sway on a
+   spring when you scroll fast, a hero with depth, pages that rise into place, and taps that ripple ===================== */
+(() => {
+  if (reduced()) return;
+  const de = document.documentElement;
+  const low = (navigator.deviceMemory && navigator.deviceMemory < 3) || (typeof SAVER !== 'undefined' && SAVER);
+  const aura = document.getElementById('aura');
+  let blobs = [];
+  if (aura && !low) { aura.innerHTML = '<i class="ab a1"></i><i class="ab a2"></i><i class="ab a3"></i>'; blobs = [...aura.children]; de.classList.add('mo'); }
+
+  // cards on screen sway on a spring with scroll speed: the further right, the more they lag, like a soft wave
+  const vis = new Map();
+  const CIO = 'IntersectionObserver' in window && !low ? new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) vis.set(e.target, Math.max(0, Math.min(1, e.boundingClientRect.left / Math.max(1, innerWidth))));
+    else { vis.delete(e.target); e.target.style.translate = ''; }
+  }), { rootMargin: '80px 0px' }) : null;
+  const watchCards = () => { if (CIO) document.querySelectorAll('#main .card:not([data-mo])').forEach(c => { c.dataset.mo = 1; CIO.observe(c); }); };
+
+  let y = scrollY, vy = 0, sk = 0, raf = 0, last = performance.now(), until = 0, swirl = 0, swirlT = 0, swirlDir = 1;
+  const tick = now => {
+    const dt = Math.max(.5, Math.min(4, (now - last) / 16.67)); last = now;
+    const ny = scrollY, d = ny - y; y = ny;
+    vy += (d / dt - vy) * .3;
+    sk += (Math.max(-1, Math.min(1, vy / 36)) - sk) * Math.min(1, .16 * dt);
+    if (Math.abs(sk) < .003 && !d) sk = 0;
+    if (CIO) vis.forEach((lag, c) => { c.style.translate = sk ? `0 ${(-sk * (5 + lag * 11)).toFixed(2)}px` : ''; });
+    // hero: the photo sinks slower than the page, so the words float above it
+    const st = ny < innerHeight * 1.2 ? document.querySelector('#main .hero3 .hstage') : null;
+    if (st) st.style.translate = `0 ${(ny * .24).toFixed(1)}px`;
+    // the light: three soft glows orbit with your place on the page, and swirl when a new page opens
+    if (blobs.length) {
+      const s = ny / Math.max(1, de.scrollHeight - innerHeight), t = now / 1000;
+      if (swirlT) { const k = Math.min(1, (now - swirlT) / 1100); swirl = Math.sin(k * Math.PI) * swirlDir; if (k >= 1) { swirlT = 0; swirl = 0; } }
+      blobs.forEach((b, i) => {
+        const a = s * Math.PI * (1.1 + i * .4) + i * 2.1 + swirl * (i % 2 ? -.8 : .8) + Math.sin(t * .2 + i * 1.7) * .1;
+        const R = 5 + i * 3;
+        b.style.transform = `translate3d(${(Math.cos(a) * R).toFixed(2)}vw, ${(Math.sin(a) * R - s * 6).toFixed(2)}vh, 0) scale(${(1 + Math.abs(sk) * .08 + Math.abs(swirl) * .06).toFixed(3)})`;
+      });
+    }
+    if (sk || d || swirlT || now < until) raf = requestAnimationFrame(tick); else raf = 0;
+  };
+  const kick = (ms = 600) => { until = Math.max(until, performance.now() + ms); if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  addEventListener('scroll', () => kick(), { passive: true });
+  addEventListener('resize', () => kick(), { passive: true });
+
+  // a new page: a light sweeps under the header, the glows swirl, and the first products rise in one after another
+  const bar = document.createElement('i'); bar.id = 'nyprog'; bar.setAttribute('aria-hidden', 'true');
+  const top = document.querySelector('header.top'); if (top) top.appendChild(bar);
+  const cascade = (root, n = 16) => {
+    const h = innerHeight; let i = 0;
+    root.querySelectorAll('.card').forEach(c => { if (i >= n) return; const r = c.getBoundingClientRect(); if (r.top < h && r.bottom > 0) c.style.setProperty('--ci', i++); });
+    if (!i) return; root.classList.add('casc'); clearTimeout(root._casc); root._casc = setTimeout(() => root.classList.remove('casc'), 1400);
+  };
+  let lastKey = location.hash, pendCasc = false;
+  const pulse = () => {
+    bar.classList.remove('go'); void bar.offsetWidth; bar.classList.add('go');
+    swirlT = performance.now(); swirlDir = (typeof wasBack !== 'undefined' && wasBack) ? -1 : 1; kick(1200);
+  };
+  const _route28 = route;
+  route = function () {
+    const key = location.hash, product = /^#p-/.test(key), changed = key !== lastKey; lastKey = key;
+    if (changed && !product) pendCasc = true;
+    const r = _route28.apply(this, arguments);
+    if (changed) pulse();
+    return r;
+  };
+  const _render28 = render;
+  render = function () { const r = _render28.apply(this, arguments); const c = pendCasc; pendCasc = false; requestAnimationFrame(() => { if (c) { const m = document.getElementById('main'); if (m) cascade(m); } watchCards(); watchBlocks(); kick(200); }); return r; };
+
+  // sections that fade up as you reach them bring their products in one by one
+  const BIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { BIO.unobserve(e.target); cascade(e.target, 12); } }), { rootMargin: '0px 0px -12% 0px' }) : null;
+  const watchBlocks = () => { if (BIO) document.querySelectorAll('#main .blk:not([data-mb])').forEach(b => { b.dataset.mb = 1; if (b.getBoundingClientRect().top > innerHeight * .9) BIO.observe(b); }); };
+  new MutationObserver(() => { if (document.querySelector('#main .card:not([data-mo])')) { watchCards(); watchBlocks(); } }).observe(document.getElementById('main') || document.body, { childList: true, subtree: true });
+
+  // taps ripple out from the finger in the theme colour
+  const RIP = '.card, .btn, .chip, .seasons .sn, .trust > *, .deliver, .curchip, .dept .ci';
+  document.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    const el = e.target.closest && e.target.closest(RIP); if (!el || el.disabled) return;
+    // stop any sway so the thing under the finger stays exactly where it is
+    if (sk) { sk = 0; vy = 0; vis.forEach((l, c) => { c.style.translate = ''; }); }
+    const cs = getComputedStyle(el);
+    // a ripple only where it can sit without moving anything; elsewhere a soft ring of light
+    if (cs.position === 'static' || cs.overflow === 'visible') { el.classList.remove('nytap'); void el.offsetWidth; el.classList.add('nytap'); setTimeout(() => el.classList.remove('nytap'), 650); return; }
+    const r = el.getBoundingClientRect(), s = document.createElement('span'); s.className = 'nyrip';
+    s.style.setProperty('--x', (e.clientX - r.left) + 'px'); s.style.setProperty('--y', (e.clientY - r.top) + 'px');
+    el.appendChild(s); setTimeout(() => s.remove(), 720);
+  }, { passive: true });
+
+  watchCards(); watchBlocks(); kick(400);
+})();
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
