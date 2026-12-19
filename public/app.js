@@ -9229,6 +9229,16 @@ fitSheetPhotos = function () {
   document.addEventListener('touchstart', warm, { passive: true });
 })();
 
+// Deal badges show the saving a shopper really gets. A deal never takes a price below its floor, so a "−35%" deal on an
+// item that can only drop 16% now says −16%, and a saving under 3% shows no badge at all.
+const realDeal26 = p => { if (!p || !p.deal || p.dir !== 'tr') return p && p.deal || 0; const u = _unit23(p); return u.price ? Math.round((1 - u.deal / u.price) * 100) : 0; };
+const _badges26 = badges;
+badges = function (p) {
+  let h = _badges26.apply(this, arguments);
+  if (p && p.deal && p.dir === 'tr') { const r = realDeal26(p); h = h.replace(`<span class="bdg deal">−${p.deal}%</span>`, r >= 3 ? `<span class="bdg deal">−${r}%</span>` : ''); }
+  return h;
+};
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
