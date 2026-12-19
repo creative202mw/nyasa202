@@ -287,13 +287,13 @@ async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].
 
 export const accountsReady = env => !!(env.DB && env.SESSION_SECRET && String(env.SESSION_SECRET).length >= 24 && (env.RESEND_API_KEY || env.GOOGLE_CLIENT_ID));
 
-const BARE_SW = `self.addEventListener('install', () => self.skipWaiting());
+const CLEAN_SW = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
   try { for (const k of await caches.keys()) await caches.delete(k); } catch (x) {}
   try { await self.clients.claim(); } catch (x) {}
   const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   try { await self.registration.unregister(); } catch (x) {}
-  for (const c of cs) { try { const u = new URL(c.url); await c.navigate('https://www.creativeincmw.com' + u.pathname + u.search + u.hash); } catch (x) {} }
+  for (const c of cs) { try { await c.navigate(c.url); } catch (x) {} }
 })()));`;
 
 export default {
@@ -301,10 +301,10 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/i/')) return IMG.photo(req, env, ctx, url);
     // one address for search engines: the bare domain moves to www (the shop, passkeys and sign-in work on both)
-    // phones and computers that visited the bare domain before it moved still have an old offline copy of the shop there,
-    // which kept opening an old version from Google links. This replacement clears that copy, removes itself and moves the
-    // open tab to www, the next time such a device opens the bare domain.
-    if (url.hostname === 'creativeincmw.com' && /^\/sw[\w.-]*\.js$/.test(url.pathname)) return new Response(BARE_SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'service-worker-allowed': '/' } });
+    // an offline helper from an older version of the shop that lives at another address (the browser asks for it with a
+    // Service-Worker header when it checks for updates): answer with one that clears the old copy, removes itself and
+    // reloads the tab, so nobody stays stuck on an old version
+    if (req.headers.get('service-worker') === 'script' && url.pathname !== '/sw.js') return new Response(CLEAN_SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'service-worker-allowed': '/' } });
     if (url.hostname === 'creativeincmw.com' && (req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) return Response.redirect('https://www.creativeincmw.com' + url.pathname + url.search, 301);
     if (/^\/(shop|p\/|search|sitemap\.xml|google[\w-]*\.html)/.test(url.pathname) && req.method === 'GET') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); const r = SEOP.handle(req, env, url); if (r) return r; }
     if (url.pathname.startsWith('/api/') || url.pathname === '/boot.js') { await loadFx(env).catch(() => {}); await INV.loadInv(env).catch(() => {}); await ST.loadStore(env).catch(() => {}); await MDL.loadDeals(env).catch(e => console.error('mdeals', e && e.stack || e)); await OF.loadOffers(env).catch(() => {}); }

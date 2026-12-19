@@ -2,12 +2,15 @@
    Pages and code: network first (always the newest when online), the last copy when not.
    Photos: kept on the phone after the first view, so lists fill in at once and save data.
    Never touches the API, payments or the team area. */
-const SHELL = 'ny-shell-v26', IMG = 'ny-img-v1', FONT = 'ny-font-v1';
+const SHELL = 'ny-shell-v27', IMG = 'ny-img-v1', FONT = 'ny-font-v1';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/apple-touch-icon.png', '/img/icon/icon-192.png']).catch(() => {})).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('ny-shell-') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // drop every cache this version doesn't use, including ones left by much older versions of the shop, then tell open
+  // tabs that were showing an old copy to load the new one
+  e.waitUntil(caches.keys().then(ks => { const old = ks.filter(k => ![SHELL, IMG, FONT].includes(k)); return Promise.all(old.map(k => caches.delete(k))).then(() => old.filter(k => !/^ny-(shell|img|font)-/.test(k)).length); })
+    .then(n => self.clients.claim().then(() => n)).then(n => { if (!n) return; return self.clients.matchAll({ type: 'window' }).then(cs => cs.forEach(c => { try { c.navigate(c.url); } catch (x) {} })); }));
 });
 const timeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('slow')), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 async function netFirst(e, key, wait) {
