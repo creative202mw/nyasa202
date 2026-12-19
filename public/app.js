@@ -7956,7 +7956,7 @@ if ('IntersectionObserver' in window) {
     const i = h.indexOf('<section class="panel'); return i < 0 ? top2 + h : h.slice(0, i) + top2 + h.slice(i);
   };
   const ago18 = t => { const m = (Date.now() - t) / 6e4; return m < 60 ? Math.max(1, Math.round(m)) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d'; };
-  function photoFrom(file) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k; c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h); URL.revokeObjectURL(u); let d = c.toDataURL('image/webp', .84); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/jpeg', .84); res(d); }; img.onerror = rej; img.src = u; }); }
+  function photoFrom(file) { return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const k = Math.max(s / img.width, s / img.height), w = img.width * k, h = img.height * k; c.getContext('2d').drawImage(img, (s - w) / 2, (s - h) / 2, w, h); URL.revokeObjectURL(u); let d = c.toDataURL('image/webp', .84); if (!d.startsWith('data:image/webp')) { d = c.toDataURL('image/jpeg', .82); for (const q of [.7, .58, .46]) { if (d.length < 60000) break; d = c.toDataURL('image/jpeg', q); } } res(d); }; img.onerror = rej; img.src = u; }); }
   document.addEventListener('change', async e => {
     const t = e.target;
     if (t.id === 'm-pic' && t.files[0]) { try { const d = await photoFrom(t.files[0]); if (await setPrefs({ photo: d }, 'Looking good')) { renderHeader(); rerender(); } } catch (x) { toast('Couldn’t read that picture', 'info'); } }
@@ -9154,6 +9154,80 @@ function fitSheetPhotos() {
   });
 }
 new MutationObserver(() => { if (document.querySelector('#modal .slide.phs img.ph:not(.dz):not(.fit)')) fitSheetPhotos(); }).observe(document.body, { childList: true, subtree: true });
+
+/* ===================== v26: iPhone and iPad taps, a currency switch in plain view, photos that load whole and fast ===================== */
+// iPhone and iPad have no vibration API, so the shop makes its little haptic tick by tapping a hidden switch. That tap
+// is a real click, and it reached the page: anything that closes when you tap elsewhere (Deliver to, menus, search
+// suggestions) closed the moment it opened. The tick still plays; the page simply never hears it.
+window.addEventListener('click', e => {
+  if (iosSw && e.target instanceof Node && iosSw.contains(e.target)) e.stopImmediatePropagation();
+}, true);
+
+// Currency: a switch beside "Deliver to", so anyone can flip between kwacha, dollars, pounds and euros in one tap
+(() => {
+  const opts = () => S.dir === 'tr' ? hubCurs() : ['GBP', 'USD', 'EUR', 'ZAR', 'TRY'];
+  const sym = k => CUR[k].sym.trim();
+  function paint() {
+    const d = document.getElementById('deliver'); if (!d) return;
+    let b = document.getElementById('curbtn');
+    const list = opts(), c = curNow();
+    if (list.length < 2) { if (b) b.hidden = true; return; }
+    if (!b) { b = document.createElement('button'); b.id = 'curbtn'; b.className = 'curchip press'; b.dataset.a = 'curpop'; b.setAttribute('aria-haspopup', 'dialog'); d.insertAdjacentElement('afterend', b); }
+    b.hidden = false;
+    b.setAttribute('aria-label', `Prices in ${CUR[c].name}. Change currency`);
+    b.innerHTML = `<b>${esc(sym(c))}</b><small>${c}</small>${I('down')}`;
+  }
+  const _rh26 = renderHeader;
+  renderHeader = function () { _rh26.apply(this, arguments); try { paint(); } catch (e) {} };
+  function open() {
+    const b = document.getElementById('curbtn'); if (!b) return;
+    const c = curNow(), r = b.getBoundingClientRect();
+    const el = document.createElement('div'); el.className = 'pop curpop'; el.id = 'curpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Show prices in');
+    el.innerHTML = `<h4>Show prices in</h4><div class="reg">${opts().map(k => `<button data-a="setcur" data-v="${k}" aria-pressed="${k === c}"><span class="cs">${esc(sym(k))}</span><span><b>${CUR[k].name}</b><small>${k}</small></span>${k === c ? I('check') : ''}</button>`).join('')}</div>`;
+    closePop(); document.getElementById('popwrap').appendChild(el);
+    const w = el.offsetWidth;
+    el.style.top = (r.bottom + 8) + 'px';
+    el.style.left = clamp(r.right - w, 12, innerWidth - w - 12) + 'px';
+    buzz('light');
+  }
+  H.curpop = () => { if (document.getElementById('curpop')) { closePop(); return; } open(); };
+  H.setcur = el => {
+    const k = el.dataset.v; if (!CUR[k]) return;
+    S.cur[curKey()] = k; save(); closePop(); rerender(); renderHeader(); buzz('light');
+    toast(`Prices now in ${CUR[k].name.toLowerCase()}`, 'globe');
+  };
+  document.addEventListener('click', e => {
+    if (document.getElementById('curpop') && !e.target.closest('#curpop') && !e.target.closest('#curbtn')) closePop();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('curpop')) closePop(); });
+  try { paint(); } catch (e) {}
+})();
+
+// Product sheet photos: the box is filled by the photo itself, so nothing is cut off on tablets either. The small photo
+// the shop already showed on the card appears at once, and the sharp one fades in over it.
+fitSheetPhotos = function () {
+  document.querySelectorAll('#modal .slide.phs img.ph:not(.dz):not(.fit)').forEach(img => {
+    const src = img.getAttribute('src') || '', small = src.startsWith('/i/') && !/[?&]w=/.test(src) ? src + (src.includes('?') ? '&' : '?') + 'w=400' : src;
+    const s = img.closest('.slide'); s.classList.add('fit25'); s.style.setProperty('--bg', `url("${small.replace(/"/g, '%22')}")`);
+    img.classList.add('fit');
+    const done = () => { img.classList.add('in'); const lo = s.querySelector('img.lo'); if (lo) setTimeout(() => lo.remove(), 700); };
+    if (img.complete && img.naturalWidth) { done(); return; }
+    if (small !== src) { const lo = document.createElement('img'); lo.className = 'ph fit lo'; lo.alt = ''; lo.decoding = 'async'; lo.src = small; img.insertAdjacentElement('beforebegin', lo); }
+    img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); setTimeout(done, 4000);
+  });
+};
+// start fetching the sharp photo as soon as a finger or pointer lands on a card, before the sheet even opens
+(() => {
+  const seen = new Set();
+  const warm = e => {
+    if (typeof SAVER !== 'undefined' && SAVER) return;
+    const c = e.target.closest && e.target.closest('.card[data-id]'); if (!c) return;
+    const p = byId(c.dataset.id); if (!p || !p.img || !p.img[0] || seen.has(p.id)) return;
+    seen.add(p.id); const im = new Image(); im.decoding = 'async'; im.src = p.img[0];
+  };
+  document.addEventListener('pointerover', warm, { passive: true });
+  document.addEventListener('touchstart', warm, { passive: true });
+})();
 
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);

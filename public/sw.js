@@ -2,7 +2,7 @@
    Pages and code: network first (always the newest when online), the last copy when not.
    Photos: kept on the phone after the first view, so lists fill in at once and save data.
    Never touches the API, payments or the team area. */
-const SHELL = 'ny-shell-v21b', IMG = 'ny-img-v1', FONT = 'ny-font-v1';
+const SHELL = 'ny-shell-v26', IMG = 'ny-img-v1', FONT = 'ny-font-v1';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/apple-touch-icon.png', '/img/icon/icon-192.png']).catch(() => {})).then(() => self.skipWaiting()));
 });

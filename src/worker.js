@@ -96,7 +96,7 @@ async function api(req, env, url) {
     return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
   }
   if (p === '/api/me/prefs' && m === 'GET') { const c = await requireCustomer(env, req); return json({ prefs: await prefsOf(env, c.id) }); }
-  if (p === '/api/me/prefs' && m === 'POST') { const c = await requireCustomer(env, req); return json({ prefs: await savePrefs(env, c, await body(req)) }); }
+  if (p === '/api/me/prefs' && m === 'POST') { const c = await requireCustomer(env, req); return json({ prefs: await savePrefs(env, c, await body(req, 240 * 1024)) }); }
   if (p === '/api/me/inbox' && m === 'GET') { const c = await requireCustomer(env, req); return json(await inbox(env, c)); }
   if (p === '/api/me/inbox/seen' && m === 'POST') { const c = await requireCustomer(env, req); return json(await inboxSeen(env, c)); }
   // one tap from an email; GET shows the page, POST is the one-click unsubscribe mail apps send
@@ -222,7 +222,7 @@ async function api(req, env, url) {
     if (q === 'products/cap' && m === 'POST') { await T2.requireRole(env, who, ['owner', 'manager']); const r = await INV.setCap(env, who, (await body(req)).cap); await log(env, who, 'inv.cap', null, r); return json(r); }
     if (q === 'whoami' && m === 'GET') return json({ email: who, ...(await T2.heartbeat(env, who, url.searchParams.get('page'))) });
     if (q === 'people' && m === 'GET') return json(await T2.heartbeat(env, who, url.searchParams.get('page')));
-    if (q === 'me' && m === 'POST') return json(await T2.saveProfile(env, who, await body(req)));
+    if (q === 'me' && m === 'POST') return json(await T2.saveProfile(env, who, await body(req, 280 * 1024)));
     if (q === 'notes/read' && m === 'POST') return json(await T2.notesRead(env, who));
     if ((mm = q.match(/^people\/([^/]{3,120})\/role$/)) && m === 'POST') return json(await T2.setRole(env, who, decodeURIComponent(mm[1]), (await body(req)).role));
     if ((mm = q.match(/^comments\/([A-Za-z0-9_-]{4,20})$/))) return json(m === 'GET' ? await T2.comments(env, mm[1]) : await T2.addComment(env, who, mm[1], (await body(req)).text));
