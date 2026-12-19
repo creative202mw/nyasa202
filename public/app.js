@@ -9106,6 +9106,55 @@ setTimeout(() => {
   try { const f = document.querySelector('footer'); if (f && !f.querySelector('.seo23')) f.insertAdjacentHTML('beforeend', `<p class="seo23"><a href="/shop">Browse every department</a> · <a href="/sitemap.xml">Site map</a></p>`); } catch (e) {}
 }, 1500);
 
+/* ===================== v25: iPad "Deliver to", profile photos, product photos that fit ===================== */
+// "Deliver to": one tap opens it on every device. On touch screens a tap could fire twice (open, then close at once),
+// so a second toggle within half a second is ignored, and tablets get the full-width panel phones get.
+(() => {
+  let lastPop = 0;
+  const _rp = H.regionpop;
+  H.regionpop = el => { const t = Date.now(); if (t - lastPop < 500) return; lastPop = t; _rp(el); };
+  const _regionPop25 = regionPop;
+  regionPop = function () {
+    _regionPop25.apply(this, arguments);
+    const el = document.getElementById('regpop'), b = document.getElementById('deliver');
+    if (!el || !b || isPhone() || !matchMedia('(pointer: coarse)').matches) return;
+    const r = b.getBoundingClientRect();
+    el.style.left = '16px'; el.style.right = '16px'; el.style.width = 'auto'; el.style.maxWidth = '560px'; el.style.marginLeft = 'auto';
+    el.style.top = Math.max(8, r.bottom + 8) + 'px'; el.style.maxHeight = `calc(100dvh - ${Math.round(r.bottom + 24)}px)`;
+  };
+})();
+// Profile photo: on phones and iPads, coming back from the camera or photo library can redraw the account page,
+// which threw away the picker before it reported the picture. The picker now hands the photo over either way.
+document.addEventListener('click', e => {
+  const lab = e.target.closest && e.target.closest('label.m-photo'); if (!lab) return;
+  const inp = lab.querySelector('input[type=file]'); if (!inp || inp.dataset.direct) return;
+  inp.dataset.direct = '1';
+  inp.addEventListener('change', () => {
+    if (document.contains(inp) || !inp.files || !inp.files[0]) return;
+    // the page was redrawn while choosing: put the picker back for a moment so the usual save runs
+    inp.hidden = true; document.body.appendChild(inp);
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    setTimeout(() => inp.remove(), 4000);
+  });
+}, true);
+document.addEventListener('change', e => {
+  const t = e.target; if (t.id !== 'm-pic' || !t.files || !t.files[0]) return;
+  const f = t.files[0];
+  if (/heic|heif/i.test(f.type || f.name) && !/Safari/.test(navigator.userAgent.replace(/Chrome|CriOS|Edg/g, 'x'))) toast('That’s an iPhone HEIC photo. Pick a JPG, or share it from your phone', 'info');
+}, true);
+// Product photos in the product sheet: the whole picture, never cropped. A soft blurred copy fills the space around it,
+// the small photo the shop already loaded shows straight away, and the sharp one fades in when it arrives.
+function fitSheetPhotos() {
+  document.querySelectorAll('#modal .slide.phs img.ph:not(.dz):not(.fit)').forEach(img => {
+    const src = img.getAttribute('src') || '', small = src.startsWith('/i/') ? src + (src.includes('?') ? '&' : '?') + 'w=400' : src;
+    const s = img.closest('.slide'); s.classList.add('fit25'); s.style.setProperty('--bg', `url("${small.replace(/"/g, '%22')}")`);
+    img.classList.add('fit');
+    const done = () => img.classList.add('in');
+    if (img.complete && img.naturalWidth) done(); else { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); setTimeout(done, 2500); }
+  });
+}
+new MutationObserver(() => { if (document.querySelector('#modal .slide.phs img.ph:not(.dz):not(.fit)')) fitSheetPhotos(); }).observe(document.body, { childList: true, subtree: true });
+
 /* ---------- boot ---------- */
 render(); route(); setTimeout(preloadHubs, 2500);
 
