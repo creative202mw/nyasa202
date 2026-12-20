@@ -5,6 +5,9 @@ import { createHmac, generateKeyPairSync, createSign } from 'node:crypto';
 import { D1 } from './d1.mjs';
 const worker = (await import('../src/worker.js')).default;
 const CAT = JSON.parse(readFileSync(new URL('../src/catalog.json', import.meta.url)));
+// the checks pick sample items from what the shop actually sells: products kept off it for compliance are left out
+const COMPLIANT = JSON.parse(readFileSync(new URL('../src/compliance.json', import.meta.url)));
+for (const id of Object.keys(COMPLIANT.hidden)) delete CAT.products[id];
 const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
 
 const SITE = 'https://www.creativeincmw.com';
@@ -721,6 +724,15 @@ await step('member deals: this week’s picks cost a little less for signed-in s
   const r = ok(await call('POST', '/api/orders', { agree: true, region: 'MW', cur: 'USD', pickup: 'll', name: 'Grace Banda', phone: '+265 991 234 567', lines: line }), 'member order');
   assert.equal(r.order.total, mem.total, 'checkout charges the member price');
   env.NO_MEMBER_DEALS = '1';
+});
+await step('products kept off the shop for compliance stay hidden until the team shows them', async () => {
+  const INV = await import('../src/inv.js'); const ids = Object.keys(COMPLIANT.hidden).filter(id => INV.complianceWhy(id));
+  await INV.loadInv(env, true); const real = (await import('../src/catalog.json', { with: { type: 'json' } })).default.products;
+  const inCat = ids.filter(id => real[id]); assert.ok(inCat.length > 200, 'list loaded'); assert.ok(inCat.every(id => INV.isHidden(id)), 'all hidden');
+  const boot = await (await worker.fetch(new Request(SITE + '/boot.js'), env, { waitUntil() {} })).text(); assert.ok(boot.includes(inCat[0]), 'the shop is told');
+  await INV.setHidden(env, 'team@example.com', [inCat[0]], false); assert.ok(!INV.isHidden(inCat[0]), 'the team can show one again');
+  await INV.setHidden(env, 'team@example.com', [inCat[0]], true); assert.ok(INV.isHidden(inCat[0]), 'and hide it again');
+  const shop = await (await worker.fetch(new Request(SITE + '/shop/beauty'), env, { waitUntil() {} })).text(); assert.ok(!/eau de parfum/i.test(shop), 'no perfume on the server pages');
 });
 await step('company details and policy pages are current everywhere', async () => {
   const fs = await import('node:fs'); const B = await import('../tools/build-policies.mjs'); const { COMPANY } = await import('../src/company.js');

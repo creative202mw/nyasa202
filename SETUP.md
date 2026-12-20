@@ -423,3 +423,17 @@ server-rendered pages (`/shop`, `/p/…`, sitemap) import `src/company.js` direc
 - InLine checkout: add `https://secure.2checkout.com` (and any host 2Checkout's docs list, e.g. `https://*.2checkout.com`,
   `https://secure.avangate.com`) to `script-src`, `frame-src` and `connect-src`; if Apple Pay / Google Pay run inside their frame,
   change `Permissions-Policy` `payment=()` to `payment=(self "https://secure.2checkout.com")`.
+
+## 20 Dec (later) — catalogue made compliant for the 2Checkout application
+
+- `src/compliance.json` lists 306 products kept off the shop by default, each with a team-only reason: global brands that
+  need reseller rights or proof of authorised purchase (adidas, Apple, Samsung, Xiaomi, Philips, Casio, Mavi, Nivea …),
+  all fragrances (flammable on flights), knife sets, licensed characters, an unbranded console controller, and the same
+  categories in the South Africa and India stores. `src/inv.js` merges it into the hidden list; Team Hub → Products shows
+  the reason, and "Show" brings any item back (remembered in `meta.inv.shown`), "Hide" puts it away again.
+- Old links to a hidden item say "This item is no longer available" instead of opening it.
+- 31 names/descriptions reworded to drop health and guarantee claims ("orthopaedic" → comfort/back-support/cushioned,
+  "medical-grade", "antibacterial", "guaranteed", "lifetime warranty", "best-selling"). Edited in `public/app.js`
+  (the add(...) lines), `src/catalog.json` names and `src/seo.json` descriptions, so a catalogue rebuild keeps them.
+- Policies now say some items are held in stock in Istanbul and others are reserved for the order (no "we buy your
+  items" wording), and state that the shop does not knowingly sell counterfeit or replica goods.

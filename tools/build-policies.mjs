@@ -35,7 +35,7 @@ const PAGES = {
 <p class="lead">These terms apply when you buy from ${C.brand} at ${C.domain}. Please read them with our ${RF}, ${SH} and ${PR}. When you tick the box at checkout and place an order, you accept these terms and the ${RF}.</p>
 
 <h2 id="who">1. Who we are</h2>
-<p>${C.brand} is operated by <b>${C.legalName}</b>, a private company limited by shares, incorporated in Malawi under the Companies Act, No. 15 of 2013 (Company No. ${C.companyNo}). Our registered office is at ${C.registeredOffice}. We buy, check and pack orders in ${C.operations}. In these terms, “we”, “us” and “our” mean ${C.legalName}, and “you” means the person placing the order.</p>
+<p>${C.brand} is operated by <b>${C.legalName}</b>, a private company limited by shares, incorporated in Malawi under the Companies Act, No. 15 of 2013 (Company No. ${C.companyNo}). Our registered office is at ${C.registeredOffice}. Our team checks and packs every order in ${C.operations}. In these terms, “we”, “us” and “our” mean ${C.legalName}, and “you” means the person placing the order.</p>
 <p>You can reach us at ${mail} or ${tel} (calls and WhatsApp), ${C.hoursEn.toLowerCase()}.</p>
 
 <h2 id="orders">2. Placing an order</h2>
@@ -49,6 +49,8 @@ const PAGES = {
 <h2 id="products">3. Products</h2>
 <ul>
 <li>Every item is new. Product pages show the item’s photos, colours, sizes, materials where the maker gives them, the price and the estimated arrival date.</li>
+<li>Some items are held in our own stock in ${C.operations}; others are reserved for you when you order. The price, the delivery estimate on the product page and these terms are the same either way.</li>
+<li>We do not knowingly sell counterfeit or replica goods. If you believe an item you received is not genuine, contact us and we will refund it in full.</li>
 <li>Colours can look slightly different on different screens. Sizes follow the size chart on the product page.</li>
 <li>Brand names, logos and trademarks shown on product pages belong to their owners. ${C.brand} is an independent shop and is not affiliated with, sponsored by or endorsed by those brands unless a product page says so.</li>
 <li>We check and photograph every order before it ships. If something is not as described, our ${RF} applies.</li>
@@ -178,7 +180,7 @@ ${idBlock()}`
 <p><b>Malawi:</b> Lilongwe, Blantyre, Mzuzu and Zomba. <b>Zimbabwe:</b> Harare and Bulawayo. You choose your city at checkout. When your order arrives, we contact you to arrange collection from our pickup point, or delivery to your door where we offer it.</p>
 
 <h2 id="how">2. How your order travels</h2>
-<p>After you pay, we buy your items, check and photograph them in ${C.operations}, pack them and send them on the next weekly air cargo shipment to your country. We send you updates by WhatsApp, SMS or email when your order is reserved, checked and photographed, on its way, and ready to collect.</p>
+<p>Items we hold in stock are checked, photographed and packed in ${C.operations} as soon as you pay. Other items are reserved for you when you pay, then checked, photographed and packed in the same way. Every order goes on the next weekly air cargo shipment to your country. We send you updates by WhatsApp, SMS or email when your order is reserved, checked and photographed, on its way, and ready to collect.</p>
 
 <h2 id="time">3. How long it takes</h2>
 <ul>
@@ -302,14 +304,16 @@ ${idBlock()}
     title: 'About us',
     desc: `${C.brand} is an online shop operated by ${C.legalName}, bringing fashion, home and beauty from Istanbul to Malawi and Zimbabwe.`,
     body: `
-<p class="lead">${C.brand} is an online shop that brings clothing, shoes, bags, home textiles, beauty and everyday products from Türkiye to customers in Malawi and Zimbabwe.</p>
+<p class="lead">${C.brand} is an online retailer of clothing, shoes, bags, home textiles, beauty and everyday products from Türkiye, for customers in Malawi and Zimbabwe.</p>
 <h2 id="how">How it works</h2>
 <ol>
 <li>You order on ${C.domain} and see the full price, including delivery to your city, before you pay.</li>
-<li>We buy your items, check and photograph them in ${C.operations}, and pack them.</li>
+<li>We pack your order from our stock in ${C.operations}, or reserve the items for you, and check and photograph every item before it ships.</li>
 <li>Orders fly on weekly air cargo shipments to Malawi and Zimbabwe, and we handle customs.</li>
 <li>You collect from our pickup point in your city, or we arrange delivery to your door where we offer it.</li>
 </ol>
+<h2 id="sell">What we sell</h2>
+<p>New clothing, modest wear, shoes, bags, accessories, home textiles and kitchenware, beauty and personal care, kids’ items, and phone and car accessories. Every item is new, and we check and photograph each order before it ships. We do not sell counterfeit or replica goods, weapons, medicines, tobacco, or adult products.</p>
 <h2 id="who">Who runs ${C.brand}</h2>
 <p>${C.brand} is operated by ${C.legalName}, a company incorporated in Malawi.</p>
 ${idBlock()}

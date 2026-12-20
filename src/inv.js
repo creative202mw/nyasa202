@@ -7,8 +7,16 @@ import { fail, now, jparse } from './util.js';
 import { searchStmts } from './demand.js';
 import { openHubs } from './pricing.js';
 
+// products kept off the shop for payment-provider compliance start hidden; the team can show any of them again
+// (row.shown remembers those), and hide them again later
+import COMPLIANCE from './compliance.json';
+export const complianceWhy = id => (COMPLIANCE.hidden || {})[id] || null;
 let HIDDEN = new Set(), CAP = 0, cache = { at: 0, row: null };
-function apply(row) { HIDDEN = new Set(((row && row.hidden) || []).filter(id => CATALOG.products[id])); CAP = +(row && row.cap) || 0; }
+function apply(row) {
+  const shown = new Set((row && row.shown) || []);
+  const ids = [...((row && row.hidden) || []), ...Object.keys(COMPLIANCE.hidden || {}).filter(id => !shown.has(id))];
+  HIDDEN = new Set(ids.filter(id => CATALOG.products[id])); CAP = +(row && row.cap) || 0;
+}
 export async function loadInv(env, fresh) {
   if (!env.DB) return;
   if (!fresh && cache.row !== null && Date.now() - cache.at < 15e3) return apply(cache.row);
@@ -89,7 +97,7 @@ export async function report(env, url) {
     const c = C[id] || {}, pv = P0[id] || {}, s = sold[id] || { units: 0, usd: 0 };
     const imp = c.imp || 0, views = c.views || 0, adds = c.adds || 0, saves = c.saves || 0, tries = c.tries || 0;
     const score = views + 2 * saves + 2 * tries + 4 * adds + 10 * s.units;
-    return { id, n: p.n, cat: p.cat, hub: p.hub, open: open.includes(p.hub), regions: p.r, hidden: HIDDEN.has(id), imp, views, adds, saves, tries, units: s.units, usd: Math.round(s.usd * 100) / 100,
+    return { id, n: p.n, cat: p.cat, hub: p.hub, open: open.includes(p.hub), regions: p.r, hidden: HIDDEN.has(id), why: HIDDEN.has(id) ? complianceWhy(id) : null, imp, views, adds, saves, tries, units: s.units, usd: Math.round(s.usd * 100) / 100,
       prevViews: pv.views || 0, unitsPrev: (soldPrev[id] || {}).units || 0, first: F[id] || null, score, ctr: pct(views, imp), atc: pct(adds, views), enough: imp >= 40 || views >= 8 || adds >= 3 || saves >= 3 || s.units > 0 };
   });
   // percentile of interest among items with enough data, in the stores that are open
@@ -126,10 +134,11 @@ export async function setHidden(env, who, ids, hide) {
   await loadInv(env, true);
   const row = { ...(cache.row || {}) }, set = new Set(row.hidden || []), list = (Array.isArray(ids) ? ids : []).filter(id => CATALOG.products[id]).slice(0, 300);
   if (!list.length) fail(400, 'no_items');
-  for (const id of list) hide ? set.add(id) : set.delete(id);
-  Object.assign(row, { hidden: [...set], by: who, at: now() });
+  const shown = new Set(row.shown || []);
+  for (const id of list) { if (hide) { set.add(id); shown.delete(id); } else { set.delete(id); if (complianceWhy(id)) shown.add(id); } }
+  Object.assign(row, { hidden: [...set], shown: [...shown], by: who, at: now() });
   await saveRow(env, row);
-  return { hidden: [...set], changed: list };
+  return { hidden: [...HIDDEN], changed: list };
 }
 export async function setCap(env, who, cap) {
   await loadInv(env, true);
