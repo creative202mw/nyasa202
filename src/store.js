@@ -124,6 +124,17 @@ export function validate(b, row = ROW) {
     const was = out.pause || {}; if (p.on !== !!was.on || p.msg !== (was.msg || '') || p.reg !== (was.reg || 'all')) changes.push(['pause', '', p.on ? 'on: ' + p.msg : 'off']);
     out.pause = p;
   }
+  if (b.hubs && typeof b.hubs === 'object') {
+    // South Africa and India: hidden from the shop, shown as coming soon, or open for orders
+    const h = { ...(out.hubs || {}) };
+    for (const k of ['ZA', 'IN']) {
+      if (b.hubs[k] == null) continue;
+      const v = String(b.hubs[k]); if (!HUB_STATES.includes(v)) fail(400, 'bad_setting', 'hubs');
+      const was = h[k] || 'hidden'; if (v !== was) changes.push(['hubs:' + k, was, v]);
+      if (v === 'hidden') delete h[k]; else h[k] = v;
+    }
+    out.hubs = h;
+  }
   if (typeof b.payInfo === 'string') {
     // how senders abroad pay for a gift bag while there's no card page: shown only to the sender and in their email
     const v = String(b.payInfo).replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 600);
@@ -142,6 +153,9 @@ export function validate(b, row = ROW) {
   }
   return { row: out, changes };
 }
+export const HUB_STATES = ['hidden', 'soon', 'open'];
+// what the team chose for each extra store; both start hidden until the team turns them on
+export const hubStates = () => { const h = ROW.hubs || {}; return { ZA: HUB_STATES.includes(h.ZA) ? h.ZA : 'hidden', IN: HUB_STATES.includes(h.IN) ? h.IN : 'hidden' }; };
 export const BADGES = ['New', 'Hot', 'Limited', 'Team pick', 'Back in stock', 'Best seller'];
 export async function saveStore(env, who, b) {
   await loadStore(env, true);
@@ -152,4 +166,4 @@ export async function saveStore(env, who, b) {
   await saveRow(env, row);
   return { row, changes };
 }
-export const labelOf = k => k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'spot' ? 'Spotlight' : k === 'payInfo' ? 'How senders pay' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;
+export const labelOf = k => k.startsWith('hubs:') ? (k.endsWith('ZA') ? 'South Africa store' : 'India store') : k.startsWith('kg:') ? 'Weight of ' + ((CATALOG.products[k.slice(3)] || {}).n || k.slice(3)) : k.startsWith('runs:') ? (k.endsWith('ZW') ? 'Zimbabwe' : 'Malawi') + ' shipment days' : k === 'ann' ? 'Announcement' : k === 'spot' ? 'Spotlight' : k === 'payInfo' ? 'How senders pay' : k === 'pause' ? 'Pause orders' : PK[k] ? PK[k][1] + (PK[k][0] === 'mw' && !/Malawi/.test(PK[k][1]) ? ' (Malawi)' : PK[k][0] === 'zw' && !/Zimbabwe/.test(PK[k][1]) ? ' (Zimbabwe)' : '') : k;

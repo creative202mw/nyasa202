@@ -24,7 +24,7 @@ import * as INV from './inv.js';
 import * as HX from './hubx.js';
 import { prefsOf, savePrefs, inbox, inboxSeen, unsubscribe } from './members.js';
 import { team as teamAlert } from './notify.js';
-import { catalog, pickupName, openHubs, pricePreview, trPx, liraFor, money } from './pricing.js';
+import { catalog, pickupName, openHubs, shownHubs, pricePreview, trPx, liraFor, money } from './pricing.js';
 import * as ST from './store.js';
 import * as OPS from './ops.js';
 import * as IMG from './img.js';
@@ -281,7 +281,7 @@ async function storeView(env) {
   await ST.loadStore(env, true);
   const C = catalog(), items = Object.entries(C.products).filter(([, p]) => p.hub === 'TR' && p.base != null).map(([id, p]) => [id, p.n, p.kg, p.cat]);
   const row = ST.storeRow();
-  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, spot: row.spot || null, payInfo: row.payInfo || '', badges: ST.BADGES, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
+  return { row: { set: row.set || {}, kg: row.kg || {}, runs: row.runs || {}, ann: row.ann || null, pause: row.pause || null, spot: row.spot || null, hubs: ST.hubStates(), payInfo: row.payInfo || '', badges: ST.BADGES, hist: (row.hist || []).slice(0, 15).map(h => ({ ...h, changes: h.changes.map(([k, a, n]) => [k, ST.labelOf(k), a, n]) })), v: row.v || 0 }, pk: ST.PK, defaults: ST.defaults(), runs: ST.RUNS, items, preview: pricePreview() };
 }
 async function meFromCookie(env, setCookie) { const t = setCookie.split(';')[0].split('=')[1]; return one(env, 'SELECT c.* FROM sessions s JOIN customers c ON c.id = s.customer_id WHERE s.id = ?', await sha256hex(t)); }
 
@@ -320,7 +320,7 @@ export default {
     }
     // The shop asks this first. Accounts switch on only once the database, session secret and a sign-in method exist;
     // until then the site keeps the WhatsApp ordering flow, so a half-finished setup never breaks checkout.
-    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_MDEALS=${JSON.stringify(MDL.publicDeals())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};window.NY_OFFERS=${JSON.stringify(await OF.publicOffers(env).catch(() => [])).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    if (url.pathname === '/boot.js') return new Response(`window.NY_LIVE=true;window.NY_API=${accountsReady(env)};window.NY_HUBS=${JSON.stringify(openHubs(env))};window.NY_HUBS_SHOW=${JSON.stringify(shownHubs(env))};window.NY_FX=${JSON.stringify(publicFx())};window.NY_HIDDEN=${JSON.stringify(INV.hiddenList())};window.NY_MDEALS=${JSON.stringify(MDL.publicDeals())};window.NY_STORE=${JSON.stringify(ST.publicStore()).replace(/</g, '\\u003c')};window.NY_OFFERS=${JSON.stringify(await OF.publicOffers(env).catch(() => [])).replace(/</g, '\\u003c')};\n`, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {

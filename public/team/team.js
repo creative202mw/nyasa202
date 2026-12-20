@@ -809,10 +809,11 @@
     ['MW', 'ZW'].forEach(k => { runs[k] = { ...(R.runs[k] || d.runs[k]) }; });
     const ann = R.ann || {}, pz = R.pause || {};
     const sp = R.spot || {};
-    return { spot: { title: sp.title || '', picks: [...(sp.picks || [])], badge: { ...(sp.badge || {}) } }, set, kg: {}, runs, ann: { on: !!ann.on, text: ann.text || '', q: ann.q || '', reg: ann.reg || 'all', until: ann.until ? new Date(ann.until).toISOString().slice(0, 10) : '' }, pause: { on: !!pz.on, msg: pz.msg || '', reg: pz.reg || 'all' }, confirm: null };
+    const hb = R.hubs || {};
+    return { hubs: { ZA: hb.ZA || 'hidden', IN: hb.IN || 'hidden' }, spot: { title: sp.title || '', picks: [...(sp.picks || [])], badge: { ...(sp.badge || {}) } }, set, kg: {}, runs, ann: { on: !!ann.on, text: ann.text || '', q: ann.q || '', reg: ann.reg || 'all', until: ann.until ? new Date(ann.until).toISOString().slice(0, 10) : '' }, pause: { on: !!pz.on, msg: pz.msg || '', reg: pz.reg || 'all' }, confirm: null };
   }
   function stDirty(d, D = S.sd) {
-    if (!D) return { set: {}, kg: {}, runs: {}, ann: false, pause: false, n: 0 };
+    if (!D) return { set: {}, kg: {}, runs: {}, ann: false, pause: false, hubs: false, n: 0 };
     const R = d.row, set = {}, kg = {}, runs = {};
     Object.keys(d.pk).forEach(k => { const cur = R.set[k] != null ? R.set[k] : d.defaults[k], v = +String(D.set[k]).replace(',', '.'); if (String(D.set[k]).trim() !== '' && isFinite(v) && v !== cur) set[k] = v; });
     Object.entries(D.kg).forEach(([id, v]) => { const it = d.items.find(x => x[0] === id); if (!it) return; const cur = R.kg[id] || it[2], n = +String(v).replace(',', '.'); if (String(v).trim() !== '' && isFinite(n) && n !== cur) kg[id] = n; });
@@ -820,7 +821,8 @@
     const a0 = R.ann || {}, A = D.ann, ann = !!A.on !== !!a0.on || A.text !== (a0.text || '') || A.q !== (a0.q || '') || A.reg !== (a0.reg || 'all') || A.until !== (a0.until ? new Date(a0.until).toISOString().slice(0, 10) : '');
     const p0 = R.pause || {}, P = D.pause, pause = !!P.on !== !!p0.on || P.msg !== (p0.msg || '') || P.reg !== (p0.reg || 'all');
     const s0 = R.spot || {}, spot = JSON.stringify([D.spot.title, D.spot.picks, D.spot.badge]) !== JSON.stringify([s0.title || '', s0.picks || [], s0.badge || {}]);
-    return { set, kg, runs, ann, pause, spot, n: Object.keys(set).length + Object.keys(kg).length + Object.keys(runs).length + (ann ? 1 : 0) + (pause ? 1 : 0) + (spot ? 1 : 0) };
+    const h0 = R.hubs || {}, hubs = D.hubs && ['ZA', 'IN'].some(k => (D.hubs[k] || 'hidden') !== (h0[k] || 'hidden'));
+    return { set, kg, runs, ann, pause, spot, hubs, n: Object.keys(set).length + Object.keys(kg).length + Object.keys(runs).length + (ann ? 1 : 0) + (pause ? 1 : 0) + (spot ? 1 : 0) + (hubs ? 1 : 0) };
   }
   function stField(d, k) {
     const [, label, unit, min, max, def, help] = d.pk[k], v = S.sd.set[k], cur = d.row.set[k] != null ? d.row.set[k] : def, ch = +String(v).replace(',', '.') !== cur, std = +String(v).replace(',', '.') === def;
@@ -878,6 +880,9 @@
           <div class="fld"><label for="pz-m">Message</label><input id="pz-m" class="in" maxlength="160" data-pz="msg" value="${esc(D.pause.msg)}" placeholder="We’re back on 5 January. Your bag is saved." ${canEdit() ? '' : 'disabled'}></div>
           <div style="margin-bottom:12px">${segBtns('pzreg', D.pause.reg, [['all', 'Everywhere'], ['MW', 'Malawi'], ['ZW', 'Zimbabwe']])}</div>
           <div id="pzpre">${stStrip('pause')}</div></section>
+        <section class="card stcard"><div class="stcard-h"><h2>${I('globe')}Stores on the shop</h2></div>
+          <p class="muted small" style="margin:-4px 0 12px">Shop Turkey is always on. Hidden: shoppers don’t see the store at all. Coming soon: its button shows but can’t be opened. Open: shoppers can browse and order from it.</p>
+          ${[['ZA', 'South Africa'], ['IN', 'India']].map(([k, n]) => `<div class="line" style="justify-content:space-between;margin-bottom:10px"><b>Shop ${n}</b>${segBtns('hubst', k + ':' + (D.hubs[k] || 'hidden'), [[k + ':hidden', 'Hidden'], [k + ':soon', 'Coming soon'], [k + ':open', 'Open']])}</div>`).join('')}</section>
       </div>
       <section class="card stcard"><div class="stcard-h"><h2>${I('star')}Spotlight</h2><span class="muted small">A team-picks row on the shop’s home page, and badges on any item</span></div>
         <div class="fld"><label for="sp-t">Row title <span class="muted">(optional)</span></label><input id="sp-t" class="in" maxlength="40" data-sp="title" value="${esc(D.spot.title)}" placeholder="Picked by our team" ${canEdit() ? '' : 'disabled'}></div>
@@ -910,6 +915,7 @@
     if (x.ann) body.ann = { on: D.ann.on, text: D.ann.text, q: D.ann.q, reg: D.ann.reg, until: D.ann.until ? Date.parse(D.ann.until + 'T23:59:00') : null };
     if (x.pause) body.pause = { ...D.pause };
     if (x.spot) body.spot = { ...D.spot };
+    if (x.hubs) body.hubs = { ...D.hubs };
     if (confirm) body.confirm = true;
     const r = await act(() => api('POST', 'store', body));
     if (!r) return;
@@ -1015,6 +1021,7 @@
     if (a === 'anntog' && d) { S.sd.ann.on = !S.sd.ann.on; el.setAttribute('aria-checked', S.sd.ann.on); stBar(d); }
     if (a === 'pausetog' && d) { S.sd.pause.on = !S.sd.pause.on; el.setAttribute('aria-checked', S.sd.pause.on); stBar(d); if (S.sd.pause.on) { const m = $('#pz-m'); if (m && !m.value) m.focus(); } }
     if (a === 'annreg' && d) { S.sd.ann.reg = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); stBar(d); }
+    if (a === 'hubst' && d) { const [k, st] = String(v).split(':'); if (!S.sd.hubs) S.sd.hubs = { ZA: 'hidden', IN: 'hidden' }; S.sd.hubs[k] = st; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); stBar(d); }
     if (a === 'pzreg' && d) { S.sd.pause.reg = v; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); stBar(d); }
     if (a === 'stunpause' && d) { S.sd.pause.on = false; await stSave(false); }
     if (a === 'stdiscard' && d) { S.sd = null; paint(VIEWS.store.render(d), false); stBar(d); stPreviewSoon(); }

@@ -4,7 +4,7 @@ import CATALOG from './catalog.json';
 import { fail, str } from './util.js';
 import { rateOf, fxOverride } from './fx.js';
 import { isHidden } from './inv.js';
-import { storeSet, priceOverridden, kgOf } from './store.js';
+import { storeSet, priceOverridden, kgOf, hubStates } from './store.js';
 import { offerProduct } from './offers.js';
 import { memberDeal } from './mdeals.js';
 // a catalogue item, or one the team found for a shopper (Found for you)
@@ -47,7 +47,15 @@ const tier = q => { const s = storeSet(); return q >= s.t2q ? s.t2p : q >= s.t1q
 export const weightOf = id => kgOf(id) || (productOf(id) || {}).kg || 0;
 
 // which stores take orders right now; OPEN_HUBS in the worker settings, e.g. "TR" or "TR,ZA,IN"
-export const openHubs = env => { const l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => ['TR', 'ZA', 'IN'].includes(k)); return l.length ? l : ['TR']; };
+// which stores take orders: Turkey, plus South Africa or India once the team opens them in Team Hub → Store settings
+// (OPEN_HUBS can still open one, unless the team has hidden it)
+export const openHubs = env => {
+  const st = hubStates(), l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => k === 'TR' || ((k === 'ZA' || k === 'IN') && st[k] !== 'hidden'));
+  for (const k of ['ZA', 'IN']) if (st[k] === 'open' && !l.includes(k)) l.push(k);
+  return l.length ? l : ['TR'];
+};
+// which stores shoppers can see at all (open ones and those marked coming soon)
+export const shownHubs = env => { const st = hubStates(), o = openHubs(env); return ['TR', 'ZA', 'IN'].filter(k => o.includes(k) || (k !== 'TR' && st[k] === 'soon')); };
 export function quote({ region, cur, lines, door = false, bus = false, open = ['TR'], member = false }) {
   const R = CATALOG.regions[region]; if (!R) fail(400, 'bad_region');
   if (!R.curs.includes(cur)) fail(400, 'bad_currency');

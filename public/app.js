@@ -4832,7 +4832,7 @@ function ckItems(q) {
   add('Go', 'truck', 'Track my order', '', () => nav('account'));
   add('Go', 'hanger', 'Mirror fitting room', '', () => nav('mirror'));
   add('Go', 'bolt', 'Flash deals', '', () => nav('deals'));
-  Object.entries(HUBS).forEach(([k, h]) => add('Countries', null, `Shop ${h.name}`, k === S.hub && S.dir === 'tr' ? 'You’re here' : h.city, () => setHub(k), flag(k)));
+  Object.entries(HUBS).filter(([k]) => hubShown(k)).forEach(([k, h]) => add('Countries', null, `Shop ${h.name}`, k === S.hub && S.dir === 'tr' ? 'You’re here' : h.city, () => setHub(k), flag(k)));
   hubCats().forEach(C => add('Departments', 'grid', C.name, '', () => nav('c-' + C.id)));
   let out = ql ? A.filter(a => ql.split(/\s+/).every(w => (a.label + ' ' + a.grp).toLowerCase().includes(w))) : A.filter(a => a.grp !== 'Departments');
   if (ql.length >= 2) { const c = curNow('tr'); byScore(P.filter(p => p.dir === 'tr' && !p.oos && !p.custom && regOK(p) && matches(p, ql))).slice(0, 6).forEach(p => out.push({ grp: 'Products', label: p.name, sub: fmt(cv(unit(p).deal, c), c), run: () => nav('p-' + p.id), th: photo(p, 0) })); }
@@ -9436,6 +9436,42 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   const f = () => { const v = scrollY > innerHeight * 1.1; if (v !== on) { on = v; b.classList.toggle('on', v); b.tabIndex = v ? 0 : -1; } };
   addEventListener('scroll', f, { passive: true }); addEventListener('resize', f, { passive: true }); f();
   b.addEventListener('click', () => { try { buzz('light'); } catch (e) {} scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); const h = document.querySelector('header.top'); if (h) h.classList.remove('hide'); });
+})();
+
+/* ===================== v31: which stores shoppers can see. The team picks Hidden, Coming soon or Open for South Africa
+   and India in Team Hub → Store settings; a hidden store disappears from the switch, the Deliver to panel and search,
+   and when Turkey is the only store the switch goes away and the categories take the row ===================== */
+function hubShown(k) { if (k === 'TR' || !LIVE) return true; const L = Array.isArray(window.NY_HUBS_SHOW) ? window.NY_HUBS_SHOW : ['TR']; return L.includes(k); }
+(() => {
+  if (!LIVE) return;
+  if (!hubShown(S.hub)) S.hub = 'TR';
+  const apply = () => {
+    const hb = document.getElementById('hubbar'); if (!hb) return;
+    let n = 0;
+    hb.querySelectorAll('.hubs button').forEach(b => { const on = hubShown(b.dataset.v); b.hidden = !on; if (on) n++; });
+    const solo = n < 2; hb.classList.toggle('solo', solo); document.body.classList.toggle('onehub', solo);
+    if (!solo) { try { knob(); } catch (e) {} }
+  };
+  const _hubBar31 = hubBar;
+  hubBar = function () { _hubBar31.apply(this, arguments); try { apply(); } catch (e) {} };
+  const _regionPop31 = regionPop;
+  regionPop = function () {
+    _regionPop31.apply(this, arguments);
+    const el = document.getElementById('regpop'); if (!el) return;
+    const bs = [...el.querySelectorAll('[data-a=sethub]')];
+    bs.forEach(b => { if (!hubShown(b.dataset.v)) b.remove(); });
+    const left = el.querySelectorAll('[data-a=sethub]');
+    if (left.length < 2 && bs.length) {
+      const box = bs[0].parentNode && bs[0].parentNode.isConnected ? bs[0].parentNode : (left[0] && left[0].parentNode);
+      if (box) { const hd = box.previousElementSibling; if (hd && /shop from/i.test(hd.textContent)) hd.remove(); box.remove(); }
+    }
+    if (document.body.classList.contains('onehub')) {
+      // with one store there is nothing else to load in the background, and no "for now" to explain
+      el.querySelectorAll('small').forEach(x => { x.textContent = x.textContent.replace(/\s*·\s*Shop Turkey for now/, ''); });
+      const ds = el.querySelector('.dsrow'); if (ds) ds.remove();
+    }
+  };
+  apply();
 })();
 
 /* ---------- boot ---------- */
