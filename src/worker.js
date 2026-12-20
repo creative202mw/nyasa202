@@ -34,6 +34,7 @@ import * as WANT from './wants.js';
 import * as DEM from './demand.js';
 import * as SEOP from './seo.js';
 import * as MDL from './mdeals.js';
+import * as FIN from './finance.js';
 
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN', 'cross-origin-opener-policy': 'same-origin-allow-popups' };
 
@@ -235,6 +236,11 @@ async function api(req, env, url) {
       return json(r);
     }
     if (q === 'activity' && m === 'GET') return json(await T2.activity(env, url));
+    /* money: profit on every order and product, cash position, business expenses */
+    if (q === 'finance' && m === 'GET') return json(await FIN.finance(env, url));
+    if (q === 'finance/prices' && m === 'GET') return json(await FIN.priceList(env));
+    if (q === 'expenses' && m === 'POST') { await T2.requireRole(env, who, ['owner', 'manager']); return json(await FIN.addExpense(env, who, await body(req))); }
+    if (q.startsWith('expenses/') && m === 'DELETE') { await T2.requireRole(env, who, ['owner', 'manager']); return json(await FIN.deleteExpense(env, who, q.slice(9))); }
     if (q === 'insights' && m === 'GET') { const r = await T2.insights(env, url), days = Math.min(365, Math.max(7, +url.searchParams.get('days') || 30)); r.ratings = await OPS.ratingSummary(env, now() - days * 864e5).catch(() => null); return json(r); }
     /* store settings: delivery and price numbers, weights, announcement, shipment days, pause */
     if (q === 'store' && m === 'GET') return json(await storeView(env));

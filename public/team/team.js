@@ -16,7 +16,7 @@
   const SETUP = { database: ['Database', 'D1 database connected'], sessionSecret: ['Session secret', 'SESSION_SECRET signs sign-in codes'], email: ['Email', 'RESEND_API_KEY and a verified domain'], telegram: ['Team alerts', 'TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID'], access: ['Team login', 'ACCESS_TEAM_DOMAIN and ACCESS_AUD'], paytr: ['Card payments', 'Paused for now. Orders get payment details on WhatsApp'], turnstile: ['Bot check', 'TURNSTILE_SITE_KEY and TURNSTILE_SECRET'], google: ['Google sign-in', 'GOOGLE_CLIENT_ID'], paychangu: ['Mobile money', 'Optional: PAYCHANGU_SECRET_KEY'], whatsapp: ['WhatsApp messages', 'Optional: WHATSAPP_TOKEN and templates'], apple: ['Apple sign-in', 'Optional: APPLE_SERVICES_ID'], paytrFx: ['Cards in GBP/EUR/USD', 'Only matters once card payments are back'] };
   const OPTIONAL = ['whatsapp', 'paychangu', 'apple', 'paytr', 'paytrFx'];
   const GROUPS = [['Work', [['today', 'Today', 'home', 't'], ['orders', 'Orders', 'box', 'o'], ['buy', 'Buy list', 'bag', 'b'], ['ship', 'Shipments', 'plane', 'h'], ['requests', 'Requests', 'sparkle', 'r'], ['found', 'Finds', 'search', 'f'], ['searches', 'Searches', 'trend', 'w'], ['customers', 'Customers', 'user', 'c']]],
-    ['Grow', [['insights', 'Insights', 'trend', 'i'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
+    ['Grow', [['insights', 'Insights', 'trend', 'i'], ['money', 'Money', 'wallet', 'm'], ['products', 'Products', 'tag', 'p'], ['updates', 'Store updates', 'mega', 'u'], ['rates', 'Rates', 'swap', 'x']]],
     ['Run', [['bags', 'Gift bags', 'gift', 'k'], ['returns', 'Returns', 'refresh', 'e'], ['activity', 'Activity', 'pulse', 'a'], ['store', 'Store settings', 'truck', 'l'], ['team', 'Team & setup', 'gear', 's']]]];
   const TABS = GROUPS.flatMap(([g, l]) => l.map(t => [...t, g]));
   const TAB = Object.fromEntries(TABS.map(t => [t[0], t]));
@@ -220,16 +220,18 @@
   }
   function costCard(D) {
     const o = D.order, k = D.cost, T = D.tryNow || 1, sale = o.usd;
-    const pr = k ? sale - k.usd : null;
+    const M = D.money, other = M ? M.cargo + M.duty + M.fees : 0;
     return `<section class="card"><h2>${I('wallet')}What we paid ${k ? `<span class="tag">${esc(nameOf(k.by))} · ${ago(k.at)}</span>` : ''}</h2>
-      <div class="line"><span class="fxin sm" style="width:170px"><span>₺</span><input id="ocost" inputmode="decimal" placeholder="0" value="${k ? esc(k.try) : ''}" data-sale="${sale}" data-rate="${k ? k.rate : T}" aria-label="Lira paid to the supplier"></span><button class="btn sm" data-act="savecost" data-v="${esc(o.no)}">Save</button></div>
-      <div class="profit" id="oprof">${profitLine(k ? k.try : 0, sale, k ? k.rate : T)}</div>
-      <p class="muted small" style="margin:8px 0 0">Type the lira you paid the supplier for everything in this order. It turns into dollars at the lira rate of the day you save it, so Insights can show real profit.</p></section>`;
+      <div class="line"><span class="fxin sm" style="width:170px"><span>₺</span><input id="ocost" inputmode="decimal" placeholder="${M && M.supplier ? num(M.supplier * T, 0) : '0'}" value="${k ? esc(k.try) : ''}" data-sale="${sale}" data-rate="${k ? k.rate : T}" data-other="${other}" data-est="${M && !k ? M.supplier : 0}" aria-label="Lira paid to the supplier"></span><button class="btn sm" data-act="savecost" data-v="${esc(o.no)}">Save</button></div>
+      <div class="profit" id="oprof">${profitLine(k ? k.try : 0, sale, k ? k.rate : T, other, M && !k ? M.supplier : 0)}</div>
+      ${M ? `<div class="kv" style="margin-top:10px"><span>Items from Turkey</span><b>${usd(M.supplier, 2)}${M.supplierActual ? '' : ' <small class="muted">estimate</small>'}</b><span>Air cargo</span><b>${usd(M.cargo, 2)}${M.cargoActual ? '' : ' <small class="muted">estimate</small>'}</b>${M.duty ? `<span>Duty and VAT</span><b>${usd(M.duty, 2)}</b>` : ''}${M.fees ? `<span>Payment fees</span><b>${usd(M.fees, 2)}</b>` : ''}</div>` : ''}
+      <p class="muted small" style="margin:8px 0 0">Type the lira you paid the supplier for everything in this order. It turns into dollars at the lira rate of the day you save it. Cargo becomes exact once its shipment has a freight bill. Money shows every order like this.</p></section>`;
   }
-  function profitLine(tl, sale, rate) {
-    if (!(tl > 0)) return `<span class="muted small">Sold for <b>${usd(sale, 2)}</b>. Add the cost to see the profit.</span>`;
-    const c = tl / rate, p = sale - c, m = sale ? p / sale : 0;
-    return `<span class="pl ${p < 0 ? 'neg' : m < 0.15 ? 'thin' : 'pos'}"><b>${p < 0 ? '−' : ''}${usd(Math.abs(p), 2)}</b> profit · ${Math.round(m * 100)}%</span><span class="muted small">Sold ${usd(sale, 2)} − cost ${usd(c, 2)} (₺${num(rate, 2)} per $1)</span>`;
+  function profitLine(tl, sale, rate, other = 0, estUsd = 0) {
+    const has = tl > 0, c = has ? tl / rate : estUsd;
+    if (!(c > 0)) return `<span class="muted small">Sold for <b>${usd(sale, 2)}</b>. Add the cost to see the profit.</span>`;
+    const p = sale - c - other, m = sale ? p / sale : 0;
+    return `<span class="pl ${p < 0 ? 'neg' : m < 0.12 ? 'thin' : 'pos'}"><b>${p < 0 ? '−' : ''}${usd(Math.abs(p), 2)}</b> profit · ${Math.round(m * 100)}%${has ? '' : ' <small class="muted">estimate</small>'}</span><span class="muted small">Sold ${usd(sale, 2)} − items ${usd(c, 2)}${other ? ` − cargo, duty and fees ${usd(other, 2)}` : ''}${has ? ` (₺${num(rate, 2)} per $1)` : ''}</span>`;
   }
   function qrFill(text, D) { const o = D.order, b = D.buyer || {}; return text.replace(/\{name\}/g, first(b.name) || 'there').replace(/\{order\}/g, o.no).replace(/\{total\}/g, o.totals.due || o.totalText).replace(/\{city\}/g, (o.delivery && o.delivery.where) || 'your city'); }
   function qrChips(D) { const R = S.replies; if (!R) return '<span class="muted small">…</span>'; return [...R.mine, ...R.builtin].map(r => { const u = wa((D.buyer || {}).phone, qrFill(r.text, D)); return u ? `<a class="chip-f" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(qrFill(r.text, D))}">${esc(r.title)}</a>` : ''; }).join(''); }
@@ -530,7 +532,7 @@
     if (r) { S.pv.sel.clear(); delete S.cache.products; go('products', { force: true }); }
   }
   function ptRepaint() { const d = S.cache.products; if (!d) return; const w = $('#ptbl'); if (w) w.innerHTML = prodTable(d); document.querySelectorAll('[data-act=pf]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.pv.f)); selBar(); }
-  document.addEventListener('input', e => { if (e.target.id === 'ocost') { const t = e.target, n = +String(t.value).replace(',', '.'); const w = $('#oprof'); if (w) w.innerHTML = profitLine(n, +t.dataset.sale, +t.dataset.rate); } if (e.target.id === 'pq') { S.pv.q = e.target.value; S.pv.n = PN(); ptRepaint(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'ocost') { const t = e.target, n = +String(t.value).replace(',', '.'); const w = $('#oprof'); if (w) w.innerHTML = profitLine(n, +t.dataset.sale, +t.dataset.rate, +t.dataset.other || 0, +t.dataset.est || 0); } if (e.target.id === 'pq') { S.pv.q = e.target.value; S.pv.n = PN(); ptRepaint(); } });
   document.addEventListener('change', e => { if (e.target.id === 'psort') { S.pv.sort = e.target.value; ptRepaint(); } if (e.target.classList && e.target.classList.contains('psel')) { e.target.checked ? S.pv.sel.add(e.target.dataset.v) : S.pv.sel.delete(e.target.dataset.v); selBar(); } });
 
   /* ---------- Store updates ---------- */
@@ -1254,6 +1256,103 @@
     else if (a === 'sqcsv') { const d = S.sqData; if (!d) return; const b = new Blob([sqCsv(d)], { type: 'text/csv' }), u = URL.createObjectURL(b), x = document.createElement('a'); x.href = u; x.download = `nyasa202-searches-${d.days}d.csv`; document.body.appendChild(x); x.click(); x.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
     else if (a === 'sqcopy') { const d = S.sqData; if (!d) return; const txt = d.next.map(x => `${x.q} (${DEPT[x.cat] || x.cat})`).join('\n'); try { await navigator.clipboard.writeText(txt); toast('Copied'); } catch (x) { toast('Couldn’t copy here', true); } }
   });
+  /* ---------- money: profit on every order and product, the cash position, business expenses ---------- */
+  const mpc = (v, d = 0) => v == null || !isFinite(v) ? '—' : (v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(d) + '%';
+  const msgn = (v, d = 0) => (v < 0 ? '−' : '') + usd(Math.abs(v), d);
+  const mcl = m => m == null ? '' : m < 0 ? 'neg' : m < .12 ? 'thin' : 'pos';
+  const mpic = id => /^tr-n/.test(id) ? `<span class="ths"><span><img src="/i/${esc(id)}/1.jpg?w=120" alt="" loading="lazy"></span></span>` : thumbs([id], 1);
+  const MKIND = { ads: 'Ads and promotion', wages: 'Wages and helpers', rent: 'Rent and storage', data: 'Phone, data and apps', transport: 'Local transport', packaging: 'Packaging', fees: 'Bank and transfer fees', other: 'Other' };
+  const MPARTS = [['supplier', 'Items from Turkey', '#2350D8'], ['cargo', 'Air cargo', '#7A5AF0'], ['duty', 'Duty and VAT', '#C2362F'], ['fees', 'Payment fees', '#B7791F'], ['profit', 'Profit', '#17804F']];
+  S.mf = S.mf || { show: 'all', pq: '', psort: 'margin', pn: 40 };
+  VIEWS.money = {
+    sk: 'cards',
+    load: async () => api('GET', 'finance?days=' + (S.mdays || 30)),
+    render: d => {
+      const T = d.total, B = d.before, F = S.mf, can = S.me && ['owner', 'manager'].includes(S.me.role);
+      const split = MPARTS.map(([k, l, c]) => [k, l, c, Math.max(0, T[k] || 0)]), whole = split.reduce((a, x) => a + x[3], 0) || 1;
+      const ords = d.orders.filter(o => F.show === 'loss' ? o.profit < 0 : F.show === 'thin' ? o.margin != null && o.margin < .12 : F.show === 'est' ? o.est : true);
+      const W = 720, H = 180, mx = Math.max(1, ...d.daily.map(x => x.sales)), bw = W / d.daily.length;
+      const C = d.cash;
+      return `<div class="ph"><div><span class="eyebrow">Grow</span><h1>Money</h1><p class="sub">What the shop earns after every cost, order by order and item by item. Dollars at each order’s own rate. Figures marked <span class="tag">est.</span> use the catalogue price and the freight rate until you type what you paid on the order and the freight bill on its shipment.</p></div>
+        <div class="seg">${[[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'A year']].map(([n, l]) => `<button data-mact="days" data-v="${n}" aria-pressed="${(S.mdays || 30) === n}">${l}</button>`).join('')}</div></div>
+      <div class="kpis stg"><div class="kpi" style="--i:0"><small>Sales</small><b>${usd(T.sales)}</b>${deltaTag(T.sales, B.sales)}</div>
+        <div class="kpi" style="--i:1"><small>Costs</small><b>${usd(T.cost)}</b><span class="delta">items, cargo, duty and fees</span></div>
+        <div class="kpi" style="--i:2"><small>Profit on orders</small><b class="${T.profit < 0 ? 'neg' : ''}">${msgn(T.profit, Math.abs(T.profit) < 100 ? 2 : 0)}</b>${deltaTag(T.profit, B.profit)}</div>
+        <div class="kpi" style="--i:3"><small>Margin</small><b>${mpc(T.margin, 1)}</b><span class="delta">of every sale · ${mpc(T.markup)} on cost</span></div></div>
+      <div class="kpis stg" style="margin-top:-4px"><div class="kpi" style="--i:4"><small>Paid orders</small><b>${T.n}</b>${deltaTag(T.n, B.n)}</div>
+        <div class="kpi" style="--i:5"><small>Average order</small><b>${usd(T.aov, 2)}</b><span class="delta">${usd(T.perOrder, 2)} profit each</span></div>
+        <div class="kpi" style="--i:6"><small>Business expenses</small><b>${usd(d.expenses.total)}</b><span class="delta">${d.expenses.list.length} in this period</span></div>
+        <div class="kpi" style="--i:7"><small>Net profit</small><b class="${d.net < 0 ? 'neg' : ''}">${msgn(d.net, Math.abs(d.net) < 100 ? 2 : 0)}</b>${deltaTag(d.net, d.netPrev)}</div></div>
+      ${T.n ? `<section class="card" style="margin-bottom:18px"><h2>${I('wallet')}Where each dollar of sales goes</h2>
+        <div class="mbar" role="img" aria-label="${split.map(x => `${x[1]} ${mpc(x[3] / whole)}`).join(', ')}">${split.filter(x => x[3] > 0).map(([k, l, c, v]) => `<i style="flex:${v};background:${c}" title="${esc(l)} ${usd(v)}"></i>`).join('')}</div>
+        <div class="mleg">${split.map(([k, l, c, v]) => `<span><i style="background:${c}"></i>${esc(l)} <b>${usd(v)}</b> <span class="muted">${mpc(v / whole)}</span></span>`).join('')}</div>
+        ${T.est ? `<p class="muted small" style="margin:10px 0 0">${I('info')} ${T.est} of ${T.n} orders still use estimates. Type what you paid on each order (Orders → open one → Cost) and the freight bill on each shipment, and these become exact.</p>` : ''}</section>` : ''}
+      <section class="card" style="margin-bottom:18px"><h2>${I('card')}Where the money is now</h2>
+        <div class="mcash">
+          <div><small>Waiting for customers to pay</small><b>${usd(C.toCollect.usd)}</b><span>${C.toCollect.n} order${C.toCollect.n === 1 ? '' : 's'} in the last 30 days</span></div>
+          <div><small>Second payments still owed</small><b>${usd(C.restDue.usd)}</b><span>${C.restDue.n} order${C.restDue.n === 1 ? '' : 's'} paid in two parts</span></div>
+          <div class="hot"><small>Needed now to buy paid orders</small><b>${usd(C.toBuy.usd)}</b><span>about ₺${num(C.toBuy.lira)} for ${C.toBuy.n} order${C.toBuy.n === 1 ? '' : 's'}, plus ${usd(C.toBuy.cargo)} cargo later</span></div>
+          <div><small>On their way to customers</small><b>${usd(C.moving.sales)}</b><span>${C.moving.n} order${C.moving.n === 1 ? '' : 's'} · ${msgn(C.moving.profit)} profit to come${C.moving.cargo ? ` · set aside ${usd(C.moving.cargo)} for cargo` : ''}</span></div>
+          <div><small>Held for gift bags</small><b>${usd(C.bagsHeld)}</b><span>family money not spent yet; it isn’t yours to spend</span></div>
+        </div></section>
+      <section class="card" style="margin-bottom:18px"><h2>${I('chart')}Sales and profit per day</h2><div class="chart"><svg viewBox="-34 -6 ${W + 40} ${H + 26}" role="img" aria-label="Sales and profit per day">
+        ${[0, .5, 1].map(f => `<line class="gl-l" x1="0" x2="${W}" y1="${(H - f * (H - 20)).toFixed(1)}" y2="${(H - f * (H - 20)).toFixed(1)}"/><text class="ax" x="-6" y="${(H - f * (H - 20) + 4).toFixed(1)}" text-anchor="end">${f ? '$' + num(mx * f) : '0'}</text>`).join('')}
+        ${d.daily.map((x, i) => { const h = x.sales / mx * (H - 20), p = Math.max(0, x.profit) / mx * (H - 20); return `<rect class="b" x="${(i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${x.d}: ${usd(x.sales)} sales, ${msgn(x.profit)} profit</title></rect><rect x="${(i * bw + 1).toFixed(1)}" y="${(H - p).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${p.toFixed(1)}" rx="2" fill="#17804F" opacity=".85"/>`; }).join('')}
+        <text class="ax" x="0" y="${H + 18}">${esc(d.daily[0].d.slice(5))}</text><text class="ax" x="${W}" y="${H + 18}" text-anchor="end">${esc(d.daily[d.daily.length - 1].d.slice(5))}</text></svg></div>
+        <div class="mleg"><span><i style="background:var(--bar)"></i>Sales</span><span><i style="background:#17804F"></i>Profit</span></div></section>
+      <section class="card" style="margin-bottom:18px"><h2>${I('box')}Profit on each order <span class="seg" style="margin-left:auto">${[['all', 'All'], ['loss', 'Losing money'], ['thin', 'Under 12%'], ['est', 'Estimated']].map(([k, l]) => `<button data-mact="show" data-v="${k}" aria-pressed="${F.show === k}">${l}</button>`).join('')}</span></h2>
+        ${ords.length ? `<div class="tw"><table class="t mt"><thead><tr><th>Order</th><th>Sales</th><th>Items</th><th>Cargo</th><th>Duty and fees</th><th>Profit</th><th>Margin</th></tr></thead><tbody>${ords.map(o => `<tr data-act="open" data-v="${esc(o.id)}" class="rowlink" style="cursor:pointer"><td data-l="Order"><b>${esc(o.id)}</b> ${o.est ? '<span class="tag">est.</span>' : ''}<small class="muted" style="display:block">${dt(o.created)} · ${o.region === 'ZW' ? 'Zimbabwe' : 'Malawi'} · ${o.units} item${o.units === 1 ? '' : 's'}</small></td><td data-l="Sales">${usd(o.sales, 2)}</td><td data-l="Items">${usd(o.supplier, 2)}${o.supplierActual ? '' : '<small class="muted"> est.</small>'}</td><td data-l="Cargo">${usd(o.cargo, 2)}${o.cargoActual ? '' : '<small class="muted"> est.</small>'}</td><td data-l="Duty and fees">${usd(o.duty + o.fees, 2)}</td><td data-l="Profit" class="pl ${mcl(o.margin)}"><b style="font-size:15px">${msgn(o.profit, 2)}</b></td><td data-l="Margin">${mpc(o.margin)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted small" style="margin:0">${d.orders.length ? 'No orders match.' : 'No paid orders in this period yet. Profit shows here as soon as one is paid.'}</p>`}</section>
+      <div class="cols even"><section class="card"><h2>${I('star')}What sold, and what it earned</h2>
+        ${d.products.length ? d.products.slice(0, 25).map(p => `<div class="mrow">${mpic(p.id)}<span class="mnm"><b>${esc(p.name)}</b><small class="muted">${p.units} sold · ${usd(p.sales)} sales</small></span><span class="pl ${mcl(p.margin)}"><b style="font-size:15px">${msgn(p.profit)}</b><small class="muted" style="display:block;text-align:right">${mpc(p.margin)}</small></span></div>`).join('') : '<p class="muted small">Nothing sold in this period.</p>'}</section>
+        <section class="card"><h2>${I('grid')}By department</h2>${d.depts.length ? d.depts.map(x => `<div class="hbar"><span>${esc(DEPT[x.cat] || x.cat)}</span><b>${usd(x.sales)} · <span class="${x.profit < 0 ? 'neg' : ''}">${msgn(x.profit)}</span> <span class="muted">${mpc(x.margin)}</span></b><span class="tr"><i style="width:${Math.round(x.sales / Math.max(1, d.depts[0].sales) * 100)}%"></i></span></div>`).join('') : '<p class="muted small">No sales in this period.</p>'}</section></div>
+      <section class="card" style="margin:18px 0">${priceCard()}</section>
+      <section class="card"><h2>${I('pen')}Business expenses <span class="muted small" style="font-weight:500;margin-left:8px">costs that aren’t part of one order</span></h2>
+        ${can ? `<div class="mexp"><input class="in" id="mx-what" maxlength="80" placeholder="What it was, e.g. Facebook ads"><select class="in" id="mx-kind">${Object.entries(MKIND).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select><span class="line" style="gap:6px"><input class="in" id="mx-amt" inputmode="decimal" placeholder="Amount" style="width:120px"><select class="in" id="mx-cur" style="width:auto"><option>USD</option><option>MWK</option><option>TRY</option></select></span><input class="in" type="date" id="mx-day" value="${new Date().toISOString().slice(0, 10)}" style="width:auto"><button class="btn sm go" data-mact="addx">${I('plus')}Add</button></div>` : '<p class="muted small">Owners and managers can add expenses.</p>'}
+        ${Object.keys(d.expenses.byKind).length ? `<div class="mleg" style="margin:12px 0">${Object.entries(d.expenses.byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${esc(MKIND[k] || k)} <b>${usd(v)}</b></span>`).join('')}</div>` : ''}
+        ${d.expenses.list.length ? `<div class="list">${d.expenses.list.map(e => `<div class="item" style="grid-template-columns:1fr auto auto;align-items:center"><span><b>${esc(e.what)}</b><small class="muted" style="display:block">${esc(MKIND[e.kind] || e.kind)} · ${new Date(e.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${e.cur !== 'USD' ? ` · ${esc(e.cur)} ${num(e.amount, 2)}` : ''}</small></span><b>${usd(e.usd, 2)}</b>${can ? `<button class="btn ghost sm" data-mact="delx" data-v="${e.id}" aria-label="Remove ${esc(e.what)}">${I('trash')}</button>` : '<span></span>'}</div>`).join('')}</div>` : '<p class="muted small" style="margin:8px 0 0">No expenses in this period. Add ads, wages, data bundles and the like to see your real net profit.</p>'}
+        <p class="muted small" style="margin:12px 0 0">Net profit = profit on orders ${msgn(T.profit)} − expenses ${usd(d.expenses.total)} = <b>${msgn(d.net)}</b>.</p></section>
+      <details class="card" style="margin-top:18px"><summary style="cursor:pointer"><b>How these numbers are worked out</b></summary><div class="muted small" style="margin-top:10px;line-height:1.6">
+        <p><b>Sales</b> is what customers paid, turned into dollars at each order’s own rate.</p>
+        <p><b>Items from Turkey</b> is the lira you typed on the order, or else the catalogue lira price at today’s rate of ₺${num(d.lira, 2)} to $1.</p>
+        <p><b>Air cargo</b> is the order’s share of its shipment’s freight bill by weight, or else its kilos at $${num(d.rates.frTr, 2)} a kilo to Malawi and $${num(d.rates.frZw, 2)} to Zimbabwe (Store settings).</p>
+        <p><b>Duty and VAT</b> apply to Zimbabwe when prices include them. <b>Payment fees</b> are ${num(d.fees.MW, 1)}% in Malawi and ${num(d.fees.ZW, 1)}% in Zimbabwe; set the Malawi one in Store settings → Malawi → Payment fees.</p>
+        <p><b>Margin</b> is profit as a share of the sale; <b>on cost</b> is profit as a share of what you spent.</p></div></details>`;
+    }
+  };
+  function priceCard() {
+    const P = S.mprices;
+    if (!P) return `<h2>${I('tag')}Margin on every item in the shop</h2><p class="muted small" style="margin:0 0 12px">What each item sells for today, what it costs you to bring in, and what you keep, before anyone orders it.</p><button class="btn sm" data-mact="prices">${I('chart')}Check every price</button>`;
+    const F = S.mf, q = F.pq.trim().toLowerCase();
+    let rows = P.rows.filter(r => r.MW && (!q || r.name.toLowerCase().includes(q) || (DEPT[r.cat] || r.cat || '').toLowerCase().includes(q)));
+    const key = { margin: r => r.MW[3], profit: r => -r.MW[2], price: r => -r.MW[0] }[F.psort] || (r => r.MW[3]);
+    rows = rows.sort((a, b) => key(a) - key(b));
+    const shown = rows.slice(0, F.pn);
+    return `<h2>${I('tag')}Margin on every item in the shop <span class="seg" style="margin-left:auto">${[['margin', 'Lowest margin'], ['profit', 'Most profit'], ['price', 'Priciest']].map(([k, l]) => `<button data-mact="psort" data-v="${k}" aria-pressed="${F.psort === k}">${l}</button>`).join('')}</span></h2>
+      <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 14px"><div class="kpi"><small>Items priced</small><b>${num(P.n)}</b></div><div class="kpi"><small>Average margin, Malawi</small><b>${mpc(P.avgMargin, 1)}</b></div><div class="kpi"><small>Under 10% margin</small><b class="${P.low ? 'neg' : ''}">${num(P.low)}</b></div><div class="kpi"><small>Deals at the price floor</small><b>${num(P.floor)}</b><span class="delta">can’t go lower</span></div></div>
+      <input class="in" id="mpq" placeholder="Find an item or department" value="${esc(F.pq)}" autocomplete="off" style="margin-bottom:10px">
+      <div class="tw"><table class="t mt"><thead><tr><th>Item</th><th>Lira cost</th><th>Malawi price</th><th>Your cost</th><th>You keep</th><th>Margin</th><th>Zimbabwe margin</th></tr></thead><tbody>${shown.map(r => `<tr><td data-l="Item"><span class="mit">${mpic(r.id)}<span style="min-width:0"><b>${esc(r.name)}</b><small class="muted" style="display:block">${esc(DEPT[r.cat] || r.cat)} · ${num(r.kg, 2)} kg${r.deal ? ` · ${r.deal}% deal` : ''}</small></span></span></td><td data-l="Lira cost">₺${num(r.base, 2)}</td><td data-l="Malawi price">${usd(r.MW[0], 2)}</td><td data-l="Your cost">${usd(r.MW[1], 2)}</td><td data-l="You keep" class="pl ${mcl(r.MW[3])}"><b style="font-size:15px">${msgn(r.MW[2], 2)}</b></td><td data-l="Margin">${mpc(r.MW[3])}${r.MW[4] ? ' <span class="tag">floor</span>' : ''}</td><td data-l="Zimbabwe margin">${r.ZW ? mpc(r.ZW[3]) : '—'}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.length > shown.length ? `<button class="btn ghost sm" style="margin-top:10px" data-mact="pmore">Show more (${rows.length - shown.length} left)</button>` : ''}
+      <p class="muted small" style="margin:10px 0 0">At ₺${num(P.lira, 2)} to $1. Your cost is the item, its air cargo, duty where it applies and payment fees. “Floor” means a deal has reached the lowest price allowed (cost plus 5%).</p>`;
+  }
+  const mRefresh = () => { delete S.cache.money; go('money', { force: true }); };
+  const pRedraw = () => { const c = document.querySelector('[data-mact="psort"]') ? document.querySelector('[data-mact="psort"]').closest('section') : null; if (c) { const f = document.activeElement && document.activeElement.id === 'mpq'; c.innerHTML = priceCard(); if (f) { const i = $('#mpq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } };
+  document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-mact]'); if (!el) return;
+    const a = el.dataset.mact, v = el.dataset.v;
+    if (a === 'days') { S.mdays = +v; mRefresh(); }
+    if (a === 'show') { S.mf.show = v; if (S.cache.money) paint(VIEWS.money.render(S.cache.money), false); }
+    if (a === 'prices') { el.disabled = true; const r = await act(() => api('GET', 'finance/prices')); el.disabled = false; if (r) { S.mprices = r; pRedraw(); const sec = el.closest('section'); if (sec) sec.innerHTML = priceCard(); } }
+    if (a === 'psort') { S.mf.psort = v; pRedraw(); }
+    if (a === 'pmore') { S.mf.pn += 60; pRedraw(); }
+    if (a === 'addx') {
+      const b = { what: $('#mx-what').value.trim(), kind: $('#mx-kind').value, amount: $('#mx-amt').value.trim(), cur: $('#mx-cur').value, day: $('#mx-day').value };
+      if (!b.what || !b.amount) { toast('Type what it was and how much', true); return; }
+      el.disabled = true; const r = await act(() => api('POST', 'expenses', b), 'Expense added'); el.disabled = false; if (r) mRefresh();
+    }
+    if (a === 'delx') { const r = await act(() => api('DELETE', 'expenses/' + v), 'Removed'); if (r) mRefresh(); }
+  });
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'mpq') { S.mf.pq = e.target.value; S.mf.pn = 40; pRedraw(); } });
+
   /* ---------- start ---------- */
   drawNav();
   api('GET', 'whoami?page=' + S.tab).then(async r => {

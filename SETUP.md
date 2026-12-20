@@ -367,3 +367,14 @@ The shop installs like an app: on Android and computers people get an **Install*
 - 20 Dec:
   - **Google's link showed an old-looking shop.** Google lists http://creativeincmw.com/. Static files are served before the worker, so that address served the shop, but /boot.js was redirected to www, and the page's security policy only runs scripts from its own address. The shop then started without its live settings: no accounts, Taste of Home switch showing, old sign-in wording. Now "/" and "/index.html" run the worker first (wrangler.jsonc), so the bare domain and plain http move to https://www, and /boot.js is never redirected.
   - **South Africa and India.** Team Hub → Store settings → "Stores on the shop" sets each to Hidden (the default), Coming soon or Open. Stored as row.hubs in meta 'store'. boot.js sends NY_HUBS (open) and NY_HUBS_SHOW (visible); checkout, member deals and search pages follow openHubs(). With Turkey alone, the country switch is gone, the categories take its row, the Deliver to panel drops "Shop from", "for now" and the data saver row, and phones get a two-row header.
+
+## 20 Dec — Team Hub "Money" tab (profit on every order and item)
+
+- New tab: Grow → Money. Server side is `src/finance.js`, routes `GET /api/team/finance?days=7|30|90|365`, `GET /api/team/finance/prices`, `POST /api/team/expenses`, `DELETE /api/team/expenses/<id>` (adding/removing expenses needs owner or manager).
+- Each paid order's profit = what the customer paid − items from Turkey − air cargo − duty and VAT (Zimbabwe) − payment fees.
+  - Items: the lira typed on the order (Orders → open one → What we paid) at that day's rate; until then the catalogue lira at today's rate (marked "est.").
+  - Cargo: the shipment's freight bill ÷ its kg × the order's kg once the shipment has a cost; until then the store's freight rate per kg (marked "est.").
+  - Payment fees: Zimbabwe uses its existing fee; Malawi uses the new "Payment fees" setting (Store settings → Malawi, default 0%). It only feeds the Money figures; prices don't change.
+- Also shows: margin and markup, average order, profit per order, where each sales dollar goes, cash waiting/owed/needed to buy/on the way/held in gift bags, daily sales and profit, per-product and per-department profit, every shop item's margin (price floor flagged), and business expenses → net profit.
+- New D1 table `expenses` (auto-created).
+- The order page's "What we paid" card now shows the full cost breakdown and an estimated profit before anything is typed.

@@ -14,6 +14,7 @@ import { notify } from './members.js';
 import { claimsMap, commentCounts } from './team2.js';
 import { pickupCode, shipmentOf, ratingsFor } from './ops.js';
 import { safeEqual } from './util.js';
+import { orderMoneyFor } from './finance.js';
 
 export async function summary(env) {
   const counts = await all(env, 'SELECT status, COUNT(*) AS n FROM orders GROUP BY status');
@@ -45,7 +46,7 @@ export async function orderDetail(env, no) {
   const tt = jparse(r.totals, {}), fx = tt.fx || (r.usd > 0 && r.cur !== 'USD' ? Math.round(r.total / r.usd) : null);
   const cost = await one(env, 'SELECT try, usd, rate, at, by FROM order_costs WHERE order_id = ?', r.id);
   const [ship, rated] = await Promise.all([shipmentOf(env, r.id), ratingsFor(env, [r.id])]);
-  return { order: { ...orderOut(r, pays), fx, fxExact: !!tt.fx }, buyer: jparse(r.buyer, {}), customer: c, items, payments: pays, events, parts: jparse(r.parts, null), bag: r.bag_id, note: r.note || '', cost: cost || null, tryNow: rateOf('TRY'), shipment: ship, rating: rated[r.id] || null };
+  return { order: { ...orderOut(r, pays), fx, fxExact: !!tt.fx }, buyer: jparse(r.buyer, {}), customer: c, items, payments: pays, events, parts: jparse(r.parts, null), bag: r.bag_id, note: r.note || '', cost: cost || null, money: await orderMoneyFor(env, r).catch(() => null), tryNow: rateOf('TRY'), shipment: ship, rating: rated[r.id] || null };
 }
 export async function updateOrder(env, who, no, b) {
   const r = await one(env, 'SELECT * FROM orders WHERE id = ?', str(no, 20)); if (!r) fail(404, 'order_not_found');
