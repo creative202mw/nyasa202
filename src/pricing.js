@@ -48,11 +48,10 @@ export const weightOf = id => kgOf(id) || (productOf(id) || {}).kg || 0;
 
 // which stores take orders right now; OPEN_HUBS in the worker settings, e.g. "TR" or "TR,ZA,IN"
 // which stores take orders: Turkey, plus South Africa or India once the team opens them in Team Hub → Store settings
-// (OPEN_HUBS can still open one, unless the team has hidden it)
+// (the Team Hub setting decides: Hidden and Coming soon never take orders, whatever OPEN_HUBS says)
 export const openHubs = env => {
-  const st = hubStates(), l = String((env && env.OPEN_HUBS) || 'TR').toUpperCase().split(/[\s,]+/).filter(k => k === 'TR' || ((k === 'ZA' || k === 'IN') && st[k] !== 'hidden'));
-  for (const k of ['ZA', 'IN']) if (st[k] === 'open' && !l.includes(k)) l.push(k);
-  return l.length ? l : ['TR'];
+  const st = hubStates();
+  return ['TR', ...['ZA', 'IN'].filter(k => st[k] === 'open')];
 };
 // which stores shoppers can see at all (open ones and those marked coming soon)
 export const shownHubs = env => { const st = hubStates(), o = openHubs(env); return ['TR', 'ZA', 'IN'].filter(k => o.includes(k) || (k !== 'TR' && st[k] === 'soon')); };

@@ -12,7 +12,7 @@ export const PK = {
   mkTr: ['mw', 'Margin', '%', 0, 150, CS.mkTr, 'Added on top of the item and its freight.'],
   mwDoor: ['mw', 'Door delivery fee', '$', 0, 30, 1.6, 'Only for door delivery. Pickup points stay free.'],
   mwDoorFree: ['mw', 'Door delivery free from', '$ order', 0, 5000, 65, 'Orders worth this much get door delivery free.'],
-  mwFee: ['mw', 'Payment fees', '% of each order', 0, 10, 0, 'What mobile money, bank or card payments take from each Malawi order. Only used for the profit figures in Money; prices don’t change.'],
+  mwFee: ['mw', 'Payment fees', '%', 0, 10, 0, 'What mobile money, bank or card payments take from each Malawi order. Only used for the profit figures in Money; prices don’t change.'],
   frZw: ['zw', 'Air freight to Zimbabwe', '$ per kg', 1, 80, CS.frZw, 'What a kilo costs to fly from Istanbul to Harare.'],
   mkZw: ['zw', 'Margin', '%', 0, 150, CS.mkZw, 'Added on top of the item.'],
   zwBake: ['zw', 'Freight inside prices', '%', 0, 100, CS.zwBake, 'Share of the freight built into item prices.'],

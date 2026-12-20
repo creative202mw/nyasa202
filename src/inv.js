@@ -5,6 +5,7 @@ import CATALOG from './catalog.json';
 import { one, all, run, batch, limit } from './db.js';
 import { fail, now, jparse } from './util.js';
 import { searchStmts } from './demand.js';
+import { openHubs } from './pricing.js';
 
 let HIDDEN = new Set(), CAP = 0, cache = { at: 0, row: null };
 function apply(row) { HIDDEN = new Set(((row && row.hidden) || []).filter(id => CATALOG.products[id])); CAP = +(row && row.cap) || 0; }
@@ -83,7 +84,7 @@ export async function report(env, url) {
   const C = Object.fromEntries(cur.map(r => [r.id, r])), P0 = Object.fromEntries(prev.map(r => [r.id, r])), F = Object.fromEntries(first.map(r => [r.id, r.d]));
   const sold = {}, soldPrev = {}, cut = t - days * 864e5;
   for (const o of ords) for (const it of jparse(o.items, [])) { const m = o.created > cut ? sold : soldPrev, s = m[it.id] || (m[it.id] = { units: 0, usd: 0 }); s.units += +it.qty || 0; s.usd += +it.usd || 0; }
-  const open = String(env.OPEN_HUBS || 'TR').toUpperCase();
+  const open = openHubs(env).join(',');
   const rows = Object.entries(CATALOG.products).map(([id, p]) => {
     const c = C[id] || {}, pv = P0[id] || {}, s = sold[id] || { units: 0, usd: 0 };
     const imp = c.imp || 0, views = c.views || 0, adds = c.adds || 0, saves = c.saves || 0, tries = c.tries || 0;

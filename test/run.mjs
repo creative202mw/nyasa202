@@ -175,6 +175,12 @@ await step('tampering is refused: unknown item, wrong size, silly qty, other reg
 await step('closed stores take no orders, and the shop is told which are open', async () => {
   const W = (await import('../src/worker.js')).default, boot = e => W.fetch(new Request(SITE + '/boot.js'), e, { waitUntil() {} }).then(r => r.text());
   assert.match(await boot({ ...env, OPEN_HUBS: undefined }), /NY_HUBS=\["TR"\]/);
+  // South Africa and India stay hidden until the team opens them, even when OPEN_HUBS lists them
+  assert.match(await boot(env), /NY_HUBS=\["TR"\];window.NY_HUBS_SHOW=\["TR"\]/);
+  const ST = await import('../src/store.js');
+  await ST.saveStore(env, 'team@example.com', { hubs: { ZA: 'soon', IN: 'hidden' } });
+  assert.match(await boot(env), /NY_HUBS=\["TR"\];window.NY_HUBS_SHOW=\["TR","ZA"\]/);
+  await ST.saveStore(env, 'team@example.com', { hubs: { ZA: 'open', IN: 'open' } });
   assert.match(await boot(env), /NY_HUBS=\["TR","ZA","IN"\]/);
   const { quote } = await import('../src/pricing.js');
   const za = Object.entries((await import('../src/catalog.json', { with: { type: 'json' } })).default.products).find(([, p]) => p.hub === 'ZA' && p.r.includes('MW') && !p.sizes)[0];

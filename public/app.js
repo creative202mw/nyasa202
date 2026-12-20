@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MQR = matchMedia('(prefers-reduced-motion: reduce)'); const reduced = () => MQR.matches;
-const MQP = matchMedia('(max-width: 760px)'); const isPhone = () => MQP.matches;
+const MQP = matchMedia('(max-width: 760px)'); let PHONE_ = MQP.matches; (MQP.addEventListener ? MQP.addEventListener('change', e => { PHONE_ = e.matches; }) : MQP.addListener(e => { PHONE_ = e.matches; })); const isPhone = () => PHONE_; // cached: asking the media query on every scroll forced a style pass
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const KEY = 'ny202v4:';
 const mem = {
@@ -2581,7 +2581,8 @@ function score(p) {
 }
 const topKeys = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(e => e[0]);
 const live = (dir = S.dir) => P.filter(p => p.dir === dir && !p.oos && !p.custom && (dir === 'mw' ? regOK(p) : (hubOf(p) === S.hub && regOK(p))));
-const byScore = l => [...l].sort((a, b) => score(b) - score(a));
+// each item is scored once per sort (the score walks the shopper's tastes; scoring inside the comparator ran it ~10x per item)
+const byScore = l => l.map(p => [score(p), p]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 function matches(p, q) {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return true;
   const c = catOf(p.cat); const hay = [p.name, c ? c.name : '', subName(p.cat, p.sub), p.tags.join(' '), p.colors.map(x => x[0]).join(' '), (SELLERS[p.seller] || {}).name, p.brand || '', p.desc].join(' ').toLowerCase();
@@ -3053,7 +3054,7 @@ function filterSheet() {
     ${colors.length > 1 ? `<div><div class="lbl">Colour</div><div class="sws">${colors.map(([n, h]) => `<button class="sw" style="background:${h}" data-a="tf" data-k="color" data-v="${esc(n)}" aria-pressed="${(F.color || []).includes(n)}" aria-label="${esc(n)}" title="${esc(n)}"></button>`).join('')}</div></div>` : ''}
     ${bands.length ? `<div><div class="lbl">Price</div><div class="sizes">${bands.map(b => `<button class="size" data-a="tf" data-k="price" data-v="${b[0]}" aria-pressed="${F.price === b[0]}">${b[1]}</button>`).join('')}</div></div>` : ''}
     <div><div class="lbl">Sold by</div><div class="sizes"><button class="size" data-a="tf" data-k="seller" data-v="ny" aria-pressed="${F.seller === 'ny'}">Nyasa202</button><button class="size" data-a="tf" data-k="seller" data-v="mk" aria-pressed="${F.seller === 'mk'}">Marketplace shops</button></div></div>
-    <div class="co-foot"><button class="btn sec" data-a="clearf">Clear all</button><button class="btn pri" data-a="close">Show ${cnt} ${cnt === 1 ? 'product' : 'products'}</button></div></div>`;
+    <div class="co-foot cof"><button class="btn sec" data-a="clearf">Clear all</button><button class="btn pri" data-a="close">Show ${cnt} ${cnt === 1 ? 'product' : 'products'}</button></div></div>`;
 }
 
 /* ---------- mobile categories browser ---------- */
@@ -3118,10 +3119,14 @@ function openProduct(id, from, ci) {
   const go = instant => { S.pm = { id, ci: ci != null ? +ci : 0, size: p.sizes ? (r && p.sizes.includes(r.size) ? r.size : p.sizes[Math.min(1, p.sizes.length - 1)]) : null, qty: 1 }; renderPM(); showModal('wide', instant); };
   const src = from && from.querySelector ? from.querySelector('.art svg, .art img') : null;
   if (document.startViewTransition && src && !reduced() && !$('#modal').classList.contains('open')) {
+    // a photo still named from the last open (closed before its morph finished) would make two "pmart"s and abort the morph
+    if (openProduct.vt) { try { openProduct.vt.skipTransition(); } catch (e) {} openProduct.vt = null; }
+    document.querySelectorAll('#pmg img, #pmg svg, #main img, #main svg').forEach(e => { if (e.style.viewTransitionName) e.style.viewTransitionName = ''; });
     src.style.viewTransitionName = 'pmart'; document.body.classList.add('vt');
     try {
-      const t = document.startViewTransition(() => { src.style.viewTransitionName = ''; go(true); const dst = $('#pmg .slide svg, #pmg .slide img'); if (dst) dst.style.viewTransitionName = 'pmart'; });
-      t.finished.finally(() => { const dst = $('#pmg .slide svg, #pmg .slide img'); if (dst) dst.style.viewTransitionName = ''; $('#modal').classList.remove('instant'); document.body.classList.remove('vt'); });
+      const t = openProduct.vt = document.startViewTransition(() => { src.style.viewTransitionName = ''; go(true); const dst = $('#pmg .slide svg, #pmg .slide img'); if (dst) dst.style.viewTransitionName = 'pmart'; });
+      t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {});
+      t.finished.catch(() => {}).finally(() => { if (openProduct.vt === t) openProduct.vt = null; src.style.viewTransitionName = ''; const dst = $('#pmg .slide svg, #pmg .slide img'); if (dst) dst.style.viewTransitionName = ''; $('#modal').classList.remove('instant'); document.body.classList.remove('vt'); });
     } catch (e) { src.style.viewTransitionName = ''; document.body.classList.remove('vt'); go(); }
   } else go();
 }
@@ -3307,7 +3312,7 @@ function renderCO() {
   }
   const titles = [d === 'tr' ? 'Where should it go?' : 'Where are you?', 'How would you like to pay?', 'Check and pay'];
   $('#sheet').innerHTML = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button><div class="co">${stepsBar(co.step)}<h2>${titles[co.step]}</h2>${body}
-    <div class="co-foot">${co.step ? `<button class="btn sec" data-a="coback">${I('left')}Back</button>` : `<span class="meta num">${t.n} ${t.n === 1 ? 'item' : 'items'} · ${fmt(t.total, pc)}</span>`}<button class="btn pri press" data-a="${co.step === 2 ? 'copay' : 'conext'}">${co.step === 2 ? `${I('lock')}Pay ${fmt(t.total, pc)}` : `Continue${I('right')}`}</button></div></div>`;
+    <div class="co-foot cof">${co.step ? `<button class="btn sec" data-a="coback">${I('left')}Back</button>` : `<span class="meta num">${t.n} ${t.n === 1 ? 'item' : 'items'} · ${fmt(t.total, pc)}</span>`}<button class="btn pri press" data-a="${co.step === 2 ? 'copay' : 'conext'}">${co.step === 2 ? `${I('lock')}Pay ${fmt(t.total, pc)}` : `Continue${I('right')}`}</button></div></div>`;
 }
 function validate() {
   const co = S.co, e = {}, need = (k, m) => { if (!String(co[k] || '').trim()) e[k] = m; }, phone = v => /^\+?[\d\s]{9,}$/.test(v || '');
@@ -4236,7 +4241,10 @@ Object.assign(IC, {
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const kbdLabel = isMac ? '⌘K' : 'Ctrl K';
 const MQF = matchMedia('(hover: hover) and (pointer: fine)'); const fine = () => MQF.matches;
-const photo = (p, k = 0, cls = 'ph') => p.img && p.img[k] ? `<img class="${cls}" src="${p.img[k]}" alt="" decoding="async" draggable="false">` : thumb(p, p.colors[0][1]);
+// small spots (bag thumbnails, the home tiles, helper answers) get the 400px photo instead of the full 800px one:
+// a quarter of the download on a phone signal. Big spots (the swipe deck, the press-and-hold preview) ask for 800.
+const sizedSrc = (s, w) => w < 800 && /^\/i\//.test(s) && !/[?&]w=/.test(s) ? s + (s.includes('?') ? '&' : '?') + 'w=' + w : s;
+const photo = (p, k = 0, cls = 'ph', w = 400) => p.img && p.img[k] ? `<img class="${cls}" src="${sizedSrc(p.img[k], w)}" alt="" decoding="async" loading="lazy" draggable="false">` : thumb(p, p.colors[0][1]);
 const nicePrice = v => { const m = Math.max(1, Math.pow(10, Math.floor(Math.log10(Math.max(1, v)))) / 2); return Math.round(v / m) * m; };
 
 /* ---------- stretchy pills: the leading edge runs ahead, the trailing edge catches up (after the bakery dashboard) ---------- */
@@ -4414,7 +4422,7 @@ function peekOpen(id, card, held) {
   const p = byId(id); if (!p) return; const c = curNow(p.dir), u = unit(p), soon = p.dir === 'mw', wish = S.wish.includes(p.id), sz = sizeDefault(p);
   PK = { id, card, held: !!held, moved: 0 }; card && card.classList.remove('pressing'); mem.set('peekTip', 1);
   const now = cv(soon ? u.price : u.deal, c), was = p.deal && !soon ? cv(u.price, c) : 0;
-  peekEl.innerHTML = `<div class="pk-card" style="--pc:${p.colors[0][1]}"><div class="pk-ph" id="pkph">${photo(p, 0)}${p.img && p.img[1] ? photo(p, 1, 'ph alt') : ''}</div>
+  peekEl.innerHTML = `<div class="pk-card" style="--pc:${p.colors[0][1]}"><div class="pk-ph" id="pkph">${photo(p, 0, 'ph', 800)}${p.img && p.img[1] ? photo(p, 1, 'ph alt', 800) : ''}</div>
     <div class="pk-in"><small>${esc(p.brand || HUBS[hubOf(p)].name)}</small><b>${esc(p.name)}</b><div class="row"><span class="price">${fmt(now, c)}</span>${was ? `<span class="was">${fmt(was, c)}</span>` : ''}</div><div class="meta">${etaLine(p)}</div></div></div>
     <div class="pk-acts" role="menu">
       ${soon ? `<button data-pk="notify" role="menuitem">Notify me ${I('bell')}</button>` : `<button data-pk="add" role="menuitem">Add to bag ${sz ? `<small>Size ${esc(sz)}</small>` : ''}${I('bag')}</button>`}
@@ -4487,7 +4495,7 @@ const dkTf = pos => pos ? `translateY(${pos * 18}px) scale(${1 - pos * .05})` : 
 function dkCard(k) {
   const p = byId(DK.q[k]), c = curNow('tr'), u = unit(p), was = p.deal ? cv(u.price, c) : 0, el = document.createElement('div');
   el.className = 'dk-card'; el.dataset.k = k; el.style.setProperty('--pc', p.colors[0][1]);
-  el.innerHTML = `${photo(p, 0)}<div class="dk-info"><small>${esc(p.brand || HUBS[hubOf(p)].name)}</small><b>${esc(p.name)}</b><div class="row"><span class="price">${fmt(cv(u.deal, c), c)}</span>${was ? `<span class="was" style="color:rgba(255,255,255,.7)">${fmt(was, c)}</span>` : ''}</div><div class="meta">${etaLine(p)}</div></div><span class="stamp s-r">SAVE</span><span class="stamp s-l">SKIP</span><span class="stamp s-u">BAG</span>`;
+  el.innerHTML = `${photo(p, 0, 'ph', 800)}<div class="dk-info"><small>${esc(p.brand || HUBS[hubOf(p)].name)}</small><b>${esc(p.name)}</b><div class="row"><span class="price">${fmt(cv(u.deal, c), c)}</span>${was ? `<span class="was" style="color:rgba(255,255,255,.7)">${fmt(was, c)}</span>` : ''}</div><div class="meta">${etaLine(p)}</div></div><span class="stamp s-r">SAVE</span><span class="stamp s-l">SKIP</span><span class="stamp s-u">BAG</span>`;
   return el;
 }
 function dkSync(fromDir) {
@@ -9344,20 +9352,25 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
 
   // cards on screen sway on a spring with scroll speed: the further right, the more they lag, like a soft wave
   const vis = new Map();
+  let calm = false, fN = 0, fSlow = 0;
   const CIO = 'IntersectionObserver' in window && !low ? new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting) vis.set(e.target, Math.max(0, Math.min(1, e.boundingClientRect.left / Math.max(1, innerWidth))));
     else { vis.delete(e.target); e.target.style.translate = ''; }
   }), { rootMargin: '80px 0px' }) : null;
-  const watchCards = () => { if (CIO) document.querySelectorAll('#main .card:not([data-mo])').forEach(c => { c.dataset.mo = 1; CIO.observe(c); }); };
+  const watchCards = () => { if (CIO && !calm) document.querySelectorAll('#main .card:not([data-mo])').forEach(c => { c.dataset.mo = 1; CIO.observe(c); }); };
 
   let y = scrollY, vy = 0, sk = 0, raf = 0, last = performance.now(), until = 0, swirl = 0, swirlT = 0, swirlDir = 1;
+  // a phone that can't keep up (most frames over 30 ms while scrolling) keeps the drifting light but stops the card sway,
+  // so scrolling stays smooth; quick phones and computers keep everything
+  const calmDown = () => { calm = true; vis.forEach((l, c) => { c.style.translate = ''; }); vis.clear(); if (CIO) CIO.disconnect(); de.classList.add('mo-calm'); };
   const tick = now => {
-    const dt = Math.max(.5, Math.min(4, (now - last) / 16.67)); last = now;
+    const raw = now - last, dt = Math.max(.5, Math.min(4, raw / 16.67)); last = now;
     const ny = scrollY, d = ny - y; y = ny;
+    if (!calm && d) { fN++; if (raw > 30) fSlow++; if (fN >= 24) { if (fSlow / fN > .5) calmDown(); fN = 0; fSlow = 0; } }
     vy += (d / dt - vy) * .3;
     sk += (Math.max(-1, Math.min(1, vy / 36)) - sk) * Math.min(1, .16 * dt);
     if (Math.abs(sk) < .003 && !d) sk = 0;
-    if (CIO) vis.forEach((lag, c) => { c.style.translate = sk ? `0 ${(-sk * (5 + lag * 11)).toFixed(2)}px` : ''; });
+    if (CIO && !calm) vis.forEach((lag, c) => { c.style.translate = sk ? `0 ${(-sk * (5 + lag * 11)).toFixed(2)}px` : ''; });
     // hero: the photo sinks slower than the page, so the words float above it
     const st = ny < innerHeight * 1.2 ? document.querySelector('#main .hero3 .hstage') : null;
     if (st) st.style.translate = `0 ${(ny * .24).toFixed(1)}px`;

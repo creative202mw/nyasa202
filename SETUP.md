@@ -378,3 +378,18 @@ The shop installs like an app: on Android and computers people get an **Install*
 - Also shows: margin and markup, average order, profit per order, where each sales dollar goes, cash waiting/owed/needed to buy/on the way/held in gift bags, daily sales and profit, per-product and per-department profit, every shop item's margin (price floor flagged), and business expenses → net profit.
 - New D1 table `expenses` (auto-created).
 - The order page's "What we paid" card now shows the full cost breakdown and an estimated profit before anything is typed.
+
+## 20 Dec (afternoon) — full sweep: load speed and glitches
+
+Tested end to end on the local runner (real worker + local database) on phone, tablet and desktop, light and dark: every shop page, every pop-up and sheet, sign-in, bag, a full mobile-money checkout, and every Team Hub tab, tapping every control and logging errors. 52 server checks pass.
+
+Fixed:
+- Product photo morph sometimes aborted with "duplicate view-transition-name: pmart" (open, close quickly, open another): leftover names are cleared first, and errors are caught.
+- Checkout review step: "Place order" sat below the fold on phones (needed a scroll to find). The checkout and filter footers now stay pinned at the bottom of the sheet; the pay button wraps instead of widening the sheet.
+- Tablets (761–1099 px, e.g. iPad): the search box was squeezed to "Searc"; it now gets its own full-width row under the logo and controls.
+- Home page downloaded 7 full-size (800 px, 100–215 KB) photos for tiny tiles (swipe and budget tiles): small spots now use the 400 px photo and load lazily (about 1 MB less per home visit). The swipe deck and press-and-hold preview still use 800 px.
+- Product sorting scored each item ~10x per sort; now once (faster home and category pages on phones).
+- Phones that can't keep up while scrolling (most frames over 30 ms) drop the card sway and keep the drifting light; the phone/desktop check no longer forces a style pass on every scroll.
+- `app.js` and `intro.js` (always loaded with ?v=) are cached for a year; repeat visits no longer re-check them.
+- Store visibility: a store marked "Coming soon" could still take orders if OPEN_HUBS listed it. Now only "Open" in Team Hub → Store settings opens South Africa or India; the products report uses the same rule.
+- Store settings: the Malawi "Payment fees" unit text overlapped its value; the unit is now just "%".
