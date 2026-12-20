@@ -24,6 +24,7 @@ function accessJwt(as) { const h = b64u(JSON.stringify({ alg: 'RS256', kid: 'dev
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 env.ASSETS = { async fetch(req) {
   let p = decodeURIComponent(new URL(req.url).pathname); if (p.endsWith('/')) p += 'index.html';
+  if (!extname(p)) p += '.html'; // like Cloudflare: /terms serves terms.html
   const f = normalize(join(PUB, p)); if (!f.startsWith(PUB) || /\/_headers$/.test(f)) return new Response('Not found', { status: 404 });
   try { return new Response(await readFile(f), { headers: { 'content-type': TYPES[extname(f)] || 'application/octet-stream' } }); } catch (e) { return new Response('Not found', { status: 404 }); }
 } };

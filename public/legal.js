@@ -5,12 +5,11 @@ var S=window.SELLER||{},q=new URLSearchParams(location.search),K='ny202v4:';
 if(q.get('embed'))document.body.classList.add('embed');
 var host=location.hostname&&!/claudeusercontent|localhost|127\.0\.0\.1/.test(location.hostname)?location.hostname:'';
 var site=host?host.replace(/^www\./,'www.'):'';
-var ph={tr:{address:'adres eklenecek',phone:'telefon eklenecek',whatsapp:'WhatsApp numarası eklenecek',email:'e-posta eklenecek',name:'ad soyad eklenecek',site:'alan adı'},en:{address:'address to be added',phone:'phone to be added',whatsapp:'WhatsApp number to be added',email:'email to be added',name:'name to be added',site:'domain'}};
-function fill(){document.querySelectorAll('[data-s]').forEach(function(el){var k=el.getAttribute('data-s'),lang=(el.closest('[lang]')||document.documentElement).getAttribute('lang')=='en'?'en':'tr',v=k==='site'?site:S[k];
+function fill(){document.querySelectorAll('[data-s]').forEach(function(el){var k=el.getAttribute('data-s'),v=k==='site'?site:S[k];
  if(k==='email'&&v){el.innerHTML='';var a=document.createElement('a');a.href='mailto:'+v;a.textContent=v;el.appendChild(a);return;}
  if(k==='site'&&!v){el.textContent=S.brand||'Nyasa202';return;}
  if(k==='taxNo'&&!v){el.textContent='';return;}
- if(v){el.textContent=v;}else{el.innerHTML='';var m=document.createElement('mark');m.className='todo';m.textContent='['+(ph[lang][k]||k)+']';el.appendChild(m);}});
+ if(v){el.textContent=v;}else{/* a detail we don't publish: hide it (and its label) rather than show a placeholder */el.hidden=true;if(el.tagName==='DD'&&el.previousElementSibling&&el.previousElementSibling.tagName==='DT')el.previousElementSibling.hidden=true;}});
  document.querySelectorAll('[data-tax]').forEach(function(el){el.hidden=!S.taxNo;});}
 function order(){if(!q.get('o'))return;var d=null;try{d=JSON.parse(localStorage.getItem(K+'coDoc')||'null')}catch(e){}if(!d)return;
  document.querySelectorAll('.orderbox').forEach(function(box){var en=box.getAttribute('data-order')=='en',L=function(a,b){return en?b:a};box.innerHTML='';

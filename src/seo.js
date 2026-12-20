@@ -2,6 +2,7 @@
 // with real prices from the same pricing code that checkout uses, plus a sitemap. Each page links into the shop.
 // Nothing here names where products are bought or the exchange rates used.
 import CATALOG from './catalog.json';
+import { COMPANY, POLICIES, entityLine } from './company.js';
 import SEO from './seo.json';
 import { pxOf, money, openHubs } from './pricing.js';
 import { isHidden } from './inv.js';
@@ -38,7 +39,8 @@ function items(env) {
     return { id, n: p.n, cat: p.cat, sub: x[1] || '', brand: x[0] || '', desc: x[2] || '', img: x[3] || '', pop: x[4] || 0, p, sizes: p.sizes, colors: p.colors };
   });
 }
-const photo = (it, w = 400) => !it.img ? '' : it.img.startsWith('/i/') ? `${it.img}?w=${w}` : it.img;
+// items whose shop photo is cut from a sprite sheet have no single image file: show them without one (never a broken link)
+const photo = (it, w = 400) => !it.img || /data:|sheet:/.test(it.img) ? '' : it.img.startsWith('/i/') ? `${it.img}?w=${w}` : it.img;
 function priceOf(it, R) {
   if (!it.p.r.includes(R)) return null;
   try {
@@ -74,20 +76,21 @@ nav.d{display:flex;gap:6px;overflow-x:auto;padding:0 0 14px;scrollbar-width:none
 .pp h1{font-size:clamp(26px,3.6vw,38px)}.prices{display:grid;gap:8px;margin:18px 0}.prices div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;gap:10px}.prices b{font-size:18px}
 .meta{color:var(--soft);font-size:14px}.how{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:16px;font-size:14px;color:var(--soft)}
 .pager{display:flex;gap:8px;justify-content:center;margin-bottom:30px}.pager a{background:#fff;border:1px solid var(--line);border-radius:999px;padding:8px 14px;text-decoration:none}
-footer{background:var(--hero);color:rgba(255,255,255,.82);padding:28px 0;margin-top:20px;font-size:14px}footer h2{color:#fff;font-size:20px;margin-bottom:8px}footer a{color:#fff}footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:24px}
+footer{background:var(--hero);color:rgba(255,255,255,.82);padding:28px 0;margin-top:20px;font-size:14px}footer h2{color:#fff;font-size:20px;margin-bottom:8px}footer a{color:#fff}footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:24px}footer .legal{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.18);font-size:12.5px}footer .legal nav{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:8px}footer .legal p{margin:0 0 6px}
 @media(max-width:720px){.pp{grid-template-columns:1fr}footer .cols{grid-template-columns:1fr}.g{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 </style>${ld.map(x => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('')}</head><body>
 <header class="top"><div class="wrap"><div class="bar"><a class="logo" href="/"><img src="/img/icon/icon.svg" alt=""><span>Nyasa<b>202</b></span></a><form class="s" action="/search" method="get" role="search"><input name="q" placeholder="Search dresses, phone chargers, wigs…" aria-label="Search the shop"><button>Search</button></form><a class="cta" href="/">Open the shop</a></div>
 <nav class="d" aria-label="Departments">${deps.map(([c, n]) => `<a href="/shop/${c}">${esc(n)}</a>`).join('')}</nav></div></header>
 <main class="wrap">${body}</main>
-<footer><div class="wrap cols"><div><h2>About Nyasa202</h2><p>${esc(ABOUT)}</p></div><div><h2>Shop</h2><p><a href="/shop">All departments</a><br><a href="/">Open the shop</a><br><a href="/#account">Your account and orders</a></p><p>Questions? WhatsApp +90 538 959 89 77 or creative202mw@gmail.com</p></div></div></footer>
+<footer><div class="wrap cols"><div><h2>About Nyasa202</h2><p>${esc(ABOUT)}</p></div><div><h2>Shop</h2><p><a href="/shop">All departments</a><br><a href="/">Open the shop</a><br><a href="/#account">Your account and orders</a></p><p>Questions? Email <a href="mailto:${COMPANY.email}">${COMPANY.email}</a> or call or WhatsApp <a href="tel:${COMPANY.phone.replace(/[^\d+]/g, '')}">${COMPANY.phone}</a></p></div></div>
+<div class="wrap legal"><nav aria-label="Policies">${POLICIES.map(([s, n]) => `<a href="/${s}">${esc(n)}</a>`).join('')}</nav><p>${esc(entityLine())}</p><p>© ${new Date().getFullYear()} ${COMPANY.legalName}. All rights reserved.</p></div></footer>
 </body></html>`;
 }
 const card = (it, env) => {
   const mw = priceOf(it, 'MW'), zw = priceOf(it, 'ZW'), pr = mw || zw;
-  return `<a class="c" href="/p/${it.id}"><span class="im">${it.img ? `<img src="${esc(photo(it))}" alt="${esc(it.n)}" loading="lazy" width="400" height="500">` : ''}</span><span class="t">${it.brand ? `<small>${esc(it.brand)}</small>` : ''}<b>${esc(it.n)}</b>${pr ? `<span class="pr">${esc(pr.txt)} <span>${mw ? 'in Malawi' : 'in Zimbabwe'}</span></span>` : ''}</span></a>`;
+  return `<a class="c" href="/p/${it.id}"><span class="im">${photo(it) ? `<img src="${esc(photo(it))}" alt="${esc(it.n)}" loading="lazy" width="400" height="500">` : ''}</span><span class="t">${it.brand ? `<small>${esc(it.brand)}</small>` : ''}<b>${esc(it.n)}</b>${pr ? `<span class="pr">${esc(pr.txt)} <span>${mw ? 'in Malawi' : 'in Zimbabwe'}</span></span>` : ''}</span></a>`;
 };
-const ORG = env => ({ '@context': 'https://schema.org', '@type': 'OnlineStore', name: 'Nyasa202', url: site(env) + '/', logo: site(env) + '/img/icon/icon-512.png', description: ABOUT, email: 'creative202mw@gmail.com', areaServed: [{ '@type': 'Country', name: 'Malawi' }, { '@type': 'Country', name: 'Zimbabwe' }], contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', telephone: '+905389598977', availableLanguage: ['English'] } });
+const ORG = env => ({ '@context': 'https://schema.org', '@type': 'OnlineStore', name: 'Nyasa202', legalName: COMPANY.legalName, url: site(env) + '/', logo: site(env) + '/img/icon/icon-512.png', description: ABOUT, email: COMPANY.email, identifier: { '@type': 'PropertyValue', propertyID: 'Malawi company number', value: COMPANY.companyNo }, address: { '@type': 'PostalAddress', streetAddress: 'Mtawali Properties, Plot No. 188, Kalulu Ring Road, Area 47', addressLocality: 'Lilongwe', addressCountry: 'MW' }, areaServed: [{ '@type': 'Country', name: 'Malawi' }, { '@type': 'Country', name: 'Zimbabwe' }], contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', telephone: '+905389598977', availableLanguage: ['English'] } });
 const crumbsLd = (env, list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: list.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: site(env) + path })) });
 
 function listing(env, url, cat, sub) {
@@ -108,7 +111,7 @@ ${subs.length ? `<div class="chips">${subs.map(s => `<a href="/shop/${cat}/${s}"
 <div class="g">${shown.map(i => card(i, env)).join('')}</div>${pages > 1 ? `<div class="pager">${pg > 1 ? `<a href="${path}${pg - 1 > 1 ? '?page=' + (pg - 1) : ''}">‹ Previous</a>` : ''}<span>Page ${pg} of ${pages}</span>${pg < pages ? `<a href="${path}?page=${pg + 1}">Next ›</a>` : ''}</div>` : ''}
 <p style="text-align:center;margin:0 0 30px"><a class="cta" href="/#${cat ? `c-${cat}${sub ? '-' + sub : ''}` : 'home'}">Shop ${esc(name.toLowerCase())} with sizes, colours and try-on</a></p>`;
   const ld = [ORG(env), crumbsLd(env, crumbs), { '@context': 'https://schema.org', '@type': 'CollectionPage', name, description: intro, url: site(env) + path, mainEntity: { '@type': 'ItemList', numberOfItems: all.length, itemListElement: shown.slice(0, 30).map((i, k) => ({ '@type': 'ListItem', position: (pg - 1) * per + k + 1, url: `${site(env)}/p/${i.id}`, name: i.n })) } }];
-  return page(env, { path: path + (pg > 1 ? `?page=${pg}` : ''), title, desc: intro.slice(0, 158), body, ld, img: shown[0] && shown[0].img ? photo(shown[0], 800) : '' });
+  return page(env, { path: path + (pg > 1 ? `?page=${pg}` : ''), title, desc: intro.slice(0, 158), body, ld, img: shown[0] ? photo(shown[0], 800) : '' });
 }
 
 function product(env, id) {
@@ -118,21 +121,21 @@ function product(env, id) {
   const crumbs = [['Home', '/'], ['Shop', '/shop'], [cname, `/shop/${it.cat}`], ...(sname ? [[sname, `/shop/${it.cat}/${it.sub}`]] : []), [it.n, `/p/${id}`]];
   const more = items(env).filter(i => i.id !== id && i.cat === it.cat && (!it.sub || i.sub === it.sub)).sort((a, b) => b.pop - a.pop).slice(0, 8);
   const desc = `${it.n}${it.brand ? ' by ' + it.brand : ''}${prices[0] ? `, ${prices[0][1].txt} in ${prices[0][0]}` : ''}. ${it.desc ? it.desc + ' ' : ''}Order on Nyasa202 and collect in ${CITIES}.`.slice(0, 158);
-  const body = `<div class="pp"><div class="ph">${it.img ? `<img src="${esc(photo(it, 800))}" alt="${esc(it.n)}" width="800" height="1000">` : ''}</div><div>
+  const body = `<div class="pp"><div class="ph">${photo(it, 800) ? `<img src="${esc(photo(it, 800))}" alt="${esc(it.n)}" width="800" height="1000">` : ''}</div><div>
 <div class="crumb">${crumbs.slice(0, -1).map(([n, p]) => `<a href="${p}">${esc(n)}</a>`).join(' › ')}</div>${it.brand ? `<div class="meta">${esc(it.brand)}</div>` : ''}<h1>${esc(it.n)}</h1>${it.desc ? `<p>${esc(it.desc)}</p>` : ''}
 <div class="prices">${prices.map(([n, p]) => `<div><span>Price in ${esc(n)}</span><b>${esc(p.txt)}</b></div>`).join('')}</div>
 ${it.sizes && it.sizes.length ? `<p class="meta">Sizes: ${esc(it.sizes.join(', '))}</p>` : ''}${it.colors && it.colors.length ? `<p class="meta">Colours: ${esc(it.colors.join(', '))}</p>` : ''}
 <p><a class="cta" href="/#p-${id}">${it.sizes && it.sizes.length ? 'Choose your size and add to bag' : 'Add to bag in the shop'}</a></p>
 <div class="how"><b>How it works.</b> Order and pay online. We bring it from Istanbul and tell you at every step. Collect it in ${CITIES}, or get it delivered to your door. Prices include delivery to the pickup point.</div></div></div>
 ${more.length ? `<h2 style="margin:6px 0 0">More ${esc((sname || cname).toLowerCase())}</h2><div class="g">${more.map(i => card(i, env)).join('')}</div>` : ''}`;
-  const ld = [crumbsLd(env, crumbs), { '@context': 'https://schema.org', '@type': 'Product', name: it.n, sku: id, url: `${site(env)}/p/${id}`, ...(it.img ? { image: [site(env) + photo(it, 800)] } : {}), ...(it.desc ? { description: it.desc } : {}), ...(it.brand ? { brand: { '@type': 'Brand', name: it.brand } } : {}), category: sname ? `${cname} > ${sname}` : cname,
+  const ld = [crumbsLd(env, crumbs), { '@context': 'https://schema.org', '@type': 'Product', name: it.n, sku: id, url: `${site(env)}/p/${id}`, ...(photo(it, 800) ? { image: [site(env) + photo(it, 800)] } : {}), ...(it.desc ? { description: it.desc } : {}), ...(it.brand ? { brand: { '@type': 'Brand', name: it.brand } } : {}), category: sname ? `${cname} > ${sname}` : cname,
     offers: REGS.map(([R, n]) => { const p = priceOf(it, R); return p && { '@type': 'Offer', price: p.v, priceCurrency: p.cur, availability: 'https://schema.org/InStock', url: `${site(env)}/p/${id}`, eligibleRegion: { '@type': 'Country', name: n }, seller: { '@type': 'Organization', name: 'Nyasa202' } }; }).filter(Boolean) }];
-  return page(env, { path: `/p/${id}`, title: `${it.n}${prices[0] ? ` · ${prices[0][1].txt}` : ''} | Nyasa202`, desc, body, ld, img: it.img ? photo(it, 800) : '' });
+  return page(env, { path: `/p/${id}`, title: `${it.n}${prices[0] ? ` · ${prices[0][1].txt}` : ''} | Nyasa202`, desc, body, ld, img: photo(it, 800) });
 }
 
 function sitemap(env) {
   const S = site(env), d = new Date(+CATALOG.v * 1000 || Date.now()).toISOString().slice(0, 10), all = items(env);
-  const urls = [['/', '1.0'], ['/shop', '0.8']];
+  const urls = [['/', '1.0'], ['/shop', '0.8'], ...POLICIES.map(([sl]) => ['/' + sl, '0.3'])];
   for (const [c, , subs] of SEO.list) { if (!all.some(i => i.cat === c)) continue; urls.push([`/shop/${c}`, '0.8']); for (const s of subs) if (all.some(i => i.cat === c && i.sub === s)) urls.push([`/shop/${c}/${s}`, '0.6']); }
   for (const i of all) urls.push([`/p/${i.id}`, '0.5']);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([p, pr]) => `<url><loc>${S}${p}</loc><lastmod>${d}</lastmod><priority>${pr}</priority></url>`).join('\n')}\n</urlset>`;

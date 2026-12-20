@@ -393,3 +393,33 @@ Fixed:
 - `app.js` and `intro.js` (always loaded with ?v=) are cached for a year; repeat visits no longer re-check them.
 - Store visibility: a store marked "Coming soon" could still take orders if OPEN_HUBS listed it. Now only "Open" in Team Hub → Store settings opens South Africa or India; the products report uses the same rule.
 - Store settings: the Malawi "Payment fees" unit text overlapped its value; the unit is now just "%".
+
+## 20 Dec — payment-gateway underwriting (2Checkout / Verifone): legal identity, policies, checkout
+
+**Company details live in one file: `src/company.js`.** `node tools/build-policies.mjs` writes from it:
+`public/terms.html`, `privacy.html`, `refund-policy.html`, `shipping-policy.html`, `contact.html`, `about.html`, `public/seller.js`,
+the company footer and "archived" notice on the 11 Turkish documents, and the footer of `paid.html`. The worker's
+server-rendered pages (`/shop`, `/p/…`, sitemap) import `src/company.js` directly. A test fails if any generated file is stale.
+
+- Legal entity: CREATIVE202 LTD (Private Limited by Shares), Company No. COY-Q4AFVVE, incorporated in Malawi on 2 October 2026
+  under the Companies Act, No. 15 of 2013. Registered office: Mtawali Properties, Plot No. 188, Kalulu Ring Road, Area 47,
+  Lilongwe, Malawi (from the tenancy agreement). Operations: Istanbul, Türkiye (city only, on purpose).
+- **Corporate TIN: pending registration with MRA.** Add it as `tin` in `src/company.js` once issued and rebuild. Never show a
+  placeholder or a director's personal TIN. Directors'/shareholders' personal details stay off the site.
+- Policies are effective 20 December 2026. The version accepted is stored with each order (`totals.terms`, plus `terms_at`).
+- Checkout: the review step's box now accepts the Terms of Sale and the Refund and Returns Policy (server still requires
+  `agree: true`); the bag shows "Free returns within 14 days…" with links under Checkout; "Sold by CREATIVE202 LTD".
+- Turkish documents (written for PayTR) stay online at their old addresses, marked archived, `noindex`, with the company footer.
+  The shop footer links to them once ("Türkçe metinler (arşiv)").
+- Older legal pages no longer show "[address to be added]"-style placeholders: a missing detail is hidden.
+- No card data is ever typed into the site: the prototype card-number/expiry/CVC fields (checkout, gift bags, family pay link)
+  were removed; card payments only happen on the provider's hosted page.
+- Live shop: no "Deal ends in" countdowns that restart every midnight, no hard-coded "N left at this price"; "Flash deals" reads "Deals".
+- Server pages no longer link sprite-sheet placeholders as broken images (193 items now show without a photo there).
+- Local dev server now serves `/terms` like Cloudflare (extensionless → `.html`).
+
+**CSP when 2Checkout is integrated** (not added yet, on purpose: least privilege):
+- Hosted checkout / buy-links (redirect): nothing to change (`form-action 'self'` only matters if you POST a form to them).
+- InLine checkout: add `https://secure.2checkout.com` (and any host 2Checkout's docs list, e.g. `https://*.2checkout.com`,
+  `https://secure.avangate.com`) to `script-src`, `frame-src` and `connect-src`; if Apple Pay / Google Pay run inside their frame,
+  change `Permissions-Policy` `payment=()` to `payment=(self "https://secure.2checkout.com")`.

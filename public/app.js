@@ -2634,7 +2634,7 @@ function renderHeader() {
   $$('.dirsw button[data-v="mw"]').forEach(b => { b.innerHTML = 'Taste of Home<span>Coming soon</span>'; b.setAttribute('aria-pressed', S.dir === 'mw'); });
   const cats = S.dir === 'tr' ? hubCats() : CAT_MW;
   $('#catnav').innerHTML = cats.map(c => `<button data-a="go" data-v="c-${c.id}" data-mega="${S.dir === 'tr' ? c.id : ''}" class="${S.view === 'listing' && S.arg && S.arg.cat === c.id ? 'on' : ''}">${c.name}</button>`).join('')
-    + (S.dir === 'tr' ? `<button class="hot" data-a="go" data-v="deals">Flash deals</button><button data-a="go" data-v="col-new">New in</button><button data-a="request" data-v="one">Request anything</button><button data-a="go" data-v="sell">Sell with us</button>` : `<button class="hot" data-a="waitlist">Join the waitlist</button><button data-a="go" data-v="home" data-scroll="vote">Vote what’s next</button><button data-a="maker">Sell with us</button>`);
+    + (S.dir === 'tr' ? `<button class="hot" data-a="go" data-v="deals">${window.NY_LIVE ? 'Deals' : 'Flash deals'}</button><button data-a="go" data-v="col-new">New in</button><button data-a="request" data-v="one">Request anything</button><button data-a="go" data-v="sell">Sell with us</button>` : `<button class="hot" data-a="waitlist">Join the waitlist</button><button data-a="go" data-v="home" data-scroll="vote">Vote what’s next</button><button data-a="maker">Sell with us</button>`);
   $('#fcats').innerHTML = cats.slice(0, 6).map(c => `<li><button class="linkbtn" data-a="go" data-v="c-${c.id}">${c.name}</button></li>`).join('');
   $('#fpay').innerHTML = (S.dir === 'tr' ? REG[S.region].pay.map(x => x[2]) : ['Visa and Mastercard', 'Apple Pay and Google Pay']).map(x => `<li>${x}</li>`).join('') + (S.dir === 'tr' ? '<li>Cards for family paying from abroad</li>' : '');
   renderTabs();
@@ -2967,7 +2967,7 @@ function homeTR() {
     ${labsBand()}
     ${recent.length >= 2 ? `<section class="blk fade-in">${head('Continue shopping', '', '<button class="linkbtn" data-a="clearrecent">Clear</button>')}${rail(recent)}</section>` : ''}
     ${recent.length ? becauseRail(recent[0]) : ''}
-    <section class="blk" id="deals-b"><div class="deal-panel">${head('Flash deals', 'New prices every midnight.', `<span class="cd num">${I('bolt')}<span>Ends in <b data-cd="midnight">--:--:--</b></span></span>`)}${rail(deals, 'deal')}</div></section>
+    <section class="blk" id="deals-b"><div class="deal-panel">${window.NY_LIVE ? head('Deals', 'Below their usual price, while they last.') : head('Flash deals', 'New prices every midnight.', `<span class="cd num">${I('bolt')}<span>Ends in <b data-cd="midnight">--:--:--</b></span></span>`)}${rail(deals, 'deal')}</div></section>
     ${rqBand()}
     ${hubRail(L)}
     <section class="blk">${head(sig ? 'Picked for you' : `Popular in ${r.name}`, sig ? `Based on what you’ve been looking at${tc.length ? ': ' + tc.map(k => catOf(k).name.toLowerCase()).join(' and ') : ''}.` : 'Browse a little and this becomes yours.', why)}${grid(forYou, 'g4')}</section>
@@ -3030,7 +3030,7 @@ function listing(a) {
     banner = `<div class="store-banner fade-in" style="--sb:${s.color}"><span class="avatar">${esc(s.name[0])}</span><div style="min-width:0"><h1>${esc(s.name)}</h1><p class="meta" style="margin:4px 0 0">${esc(s.blurb || '')}</p><div class="facts">${s.official ? `<span class="tag acc">Nyasa202</span>` : '<span class="tag acc">Verified seller</span>'}<span class="meta">${I('pin')}Ships from ${s.from}</span><span class="meta">${I('truck')}On the Nyasa202 weekly flight</span>${s.example ? '<span class="tag">Example shop</span>' : ''}${s.mine ? '<span class="tag">Your shop</span>' : ''}</div></div>${s.mine ? '' : `<button class="btn ${fol ? 'sec' : 'pri'} sm" data-a="follow" data-v="${a.id}">${fol ? I('check') + 'Following' : I('plus') + 'Follow'}</button>`}</div>${sellerTools(a.id)}`;
   }
   else if (a.kind === 'search') { title = `Results for “${esc(S.q)}”`; crumbs.push(['', 'Search']); }
-  else if (a.kind === 'deals') { title = 'Flash deals'; crumbs.push(['', title]); }
+  else if (a.kind === 'deals') { title = window.NY_LIVE ? 'Deals' : 'Flash deals'; crumbs.push(['', title]); }
   else if (a.kind === 'saved') { title = 'Saved'; crumbs.push(['', title]); }
   const nf = (F.size || []).length + (F.color || []).length + (F.price ? 1 : 0) + (F.seller ? 1 : 0);
   const chips = [...(F.size || []).map(v => ['size', v, `Size ${v}`]), ...(F.color || []).map(v => ['color', v, v]), F.price ? ['price', F.price, (priceBands(all, c).find(x => x[0] === F.price) || [0, 'Price'])[1]] : null, F.seller ? ['seller', F.seller, F.seller === 'ny' ? 'Sold by Nyasa202' : 'Marketplace shops'] : null].filter(Boolean);
@@ -3148,7 +3148,7 @@ function renderPM() {
   <div class="pm-info">
     <div class="sellerrow"><span class="av" style="background:${sel.color}">${esc(sel.name[0])}</span><span>${sel.official ? 'Sold by' : 'Sold by'} <button class="linkbtn" style="padding:0;display:inline;color:var(--ink);font-weight:650" data-a="go" data-v="s-${p.seller}">${esc(sel.name)}</button>${sel.official ? '' : ' · fulfilled by Nyasa202'}</span></div>
     ${p.brand ? `<div class="pm-brand">${esc(p.brand)}</div>` : ''}<h2>${esc(p.name)}</h2>
-    <div class="pm-price"><span class="price">${fmt(each, c)}</span>${p.dir === 'mw' ? '<span class="tag acc">Expected price</span>' : ''}${p.deal && p.dir !== 'mw' ? `<span class="was">${fmt(cv(u.price, c), c)}</span><span class="tag acc">Deal ends in <span class="num" data-cd="midnight">--:--</span></span>` : ''}</div>
+    <div class="pm-price"><span class="price">${fmt(each, c)}</span>${p.dir === 'mw' ? '<span class="tag acc">Expected price</span>' : ''}${p.deal && p.dir !== 'mw' ? `<span class="was">${fmt(cv(u.price, c), c)}</span>${window.NY_LIVE ? '<span class="tag acc">Deal price</span>' : '<span class="tag acc">Deal ends in <span class="num" data-cd="midnight">--:--</span></span>'}` : ''}</div>
     <p class="desc">${esc(p.desc)}</p>${p.custom ? `<div class="note">${I('sparkle')}<span>Your custom request ${p.rq}. Found for you, with delivery included.</span></div>` : ''}
     ${p.colors.length > 1 ? `<div><div class="lbl">Colour <b>${esc(co[0])}</b></div><div class="sws">${p.colors.map((cc, i) => `<button class="sw" style="background:${cc[1]}" data-a="pmc" data-v="${i}" aria-pressed="${i === S.pm.ci}" aria-label="${esc(cc[0])}"></button>`).join('')}</div></div>` : ''}
     ${p.sizes ? `<div><div class="lbl">Size <span><b>${S.pm.size}</b>${guide ? ` · <button class="linkbtn" data-a="sizeguide">${I('ruler')}Size guide</button>` : ''}</span></div><div class="sizes">${p.sizes.map(z => `<button class="size" data-a="pms" data-v="${z}" aria-pressed="${z === S.pm.size}">${z}${rs && rs.size === z ? '<span class="yours">Your size</span>' : ''}</button>`).join('')}</div>
@@ -3248,7 +3248,7 @@ function renderCart() {
   const extras = items.length ? byScore(live(d).filter(p => !items.some(l => l.id === p.id) && !p.sizes && unit(p).deal < 25)).slice(0, 3) : [];
   const freeTxt = d === 'tr' && S.perkDoor ? 'Door delivery is free with your avatar perk' : t.toFree > 0 ? `${fmt(t.toFree, c)} more for free ${d === 'tr' ? 'door delivery' : 'delivery'}` : `Free ${d === 'tr' ? 'door delivery' : 'delivery'} unlocked`;
   $('#cart').innerHTML = `<div class="dh"><div><h3>Your bag</h3><div class="meta">${d === 'tr' ? (hs.length > 1 ? `${I('globe')}From ${hs.map(k => HUBS[k].name).join(' and ')}. Each ships on its own weekly run.` : `${I(f.mode === 'truck' ? 'truck' : 'plane')}Ships on the ${wday(f.dep)} ${f.mode} to ${REG[S.region].city}`) : `${I('clock')}Taste of Home is coming soon`}</div></div><button class="ib" data-a="close" aria-label="Close bag">${I('x')}</button></div>
-  <div class="db">${items.length ? lines : `<div class="empty" style="margin-top:20px"><h3>Your bag is empty</h3><p>${d === 'tr' ? 'Flash deals reset at midnight.' : 'Taste of Home opens soon. Join the waitlist and you’ll hear first.'}</p>${d === 'tr' ? '<button class="btn pri sm" data-a="go" data-v="deals">Browse deals</button>' : '<button class="btn pri sm" data-a="waitlist">Join the waitlist</button>'}</div>`}
+  <div class="db">${items.length ? lines : `<div class="empty" style="margin-top:20px"><h3>Your bag is empty</h3><p>${d === 'tr' ? (window.NY_LIVE ? 'Browse the deals for prices below usual.' : 'Flash deals reset at midnight.') : 'Taste of Home opens soon. Join the waitlist and you’ll hear first.'}</p>${d === 'tr' ? '<button class="btn pri sm" data-a="go" data-v="deals">Browse deals</button>' : '<button class="btn pri sm" data-a="waitlist">Join the waitlist</button>'}</div>`}
   ${extras.length ? `<div class="grp" style="margin-top:6px">${I('sparkle')}Add a little extra</div>${extras.map(p => `<div class="line"><span class="th" style="background:color-mix(in oklab, ${p.colors[0][1]} 16%, var(--tile));width:56px;height:56px">${thumb(p, p.colors[0][1])}</span><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;min-width:0"><span style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="vr num">${fmt(cv(unit(p).deal, c), c)}</div></span><button class="add" style="width:36px;height:36px" data-a="quick" data-id="${p.id}" aria-label="Add ${esc(p.name)}">${I('plus')}</button></div></div>`).join('')}` : ''}
   ${otherN ? `<button class="chip" style="align-self:flex-start" data-a="dir" data-v="${otherD}" data-stay="1">${I('swap')}${otherN} ${otherN === 1 ? 'item' : 'items'} in your ${otherD === 'tr' ? 'Shop Turkey' : 'Taste of Home'} bag</button>` : ''}</div>
   ${items.length ? `<div class="df">${d === 'tr' ? bagByNote(items) : ''}${S.region === 'ZW' && d === 'tr' ? poolMini(t, c) : `<div class="prog">${freeTxt}<div class="bar"><i style="width:${Math.min(100, t.sub / t.freeAt * 100)}%"></i></div></div>`}
@@ -3261,7 +3261,7 @@ function openCart() { closeMega(); closePop(); renderCart(); $('#cart').classLis
 function startCheckout() {
   const d = S.dir, r = REG[S.region];
   S.co = { step: 0, dir: d, payer: 'local', method: d === 'tr' ? r.pay[0][0] : 'card', del: 'pickup', pickup: r.pickups[0][0], name: 'Chikondi Banda', phone: r.phone, city: r.door.split(',')[0], area: 'Area 18, plot 214', mm: r.phone,
-    cname: 'Grace Mbewe', cphone: '+44 7700 900123', addr: '14 Grove Road', town: DEST[S.dest].city, zip: 'LE2 1AB', card: '4242 4242 4242 4242', exp: '12 / 28', cvc: '123', err: {} };
+    cname: 'Grace Mbewe', cphone: '+44 7700 900123', addr: '14 Grove Road', town: DEST[S.dest].city, zip: 'LE2 1AB', err: {} };
   $('#cart').classList.remove('open'); renderCO(); showModal('narrow');
 }
 const payCur = () => { const co = S.co, c = curNow(co.dir); if (co.dir === 'tr') return co.payer === 'local' ? (S.region === 'ZW' ? 'USD' : 'MWK') : (['MWK', 'INR', 'ZAR'].includes(c) ? 'USD' : c); return c === 'MWK' ? 'USD' : c; };
@@ -3285,17 +3285,18 @@ function renderCO() {
     }
     body += `<div class="note">${I('info')}<span>Sample details are filled in so you can click straight through.</span></div>`;
   } else if (co.step === 1) {
-    const cardF = `<div class="fields">${fld('card', 'Card number')}${fld('exp', 'Expiry')}${fld('cvc', 'Security code')}<div class="fld"><label for="co-chg">Charged in</label><input id="co-chg" value="${CUR[pc].name}" disabled></div></div>`;
+    // card details are only ever typed on the payment provider's own secure page, never into this site
+    const cardF = `<p class="note" style="margin:0">${I('lock')}<span>You enter your card details on our payment provider’s secure page, not on Nyasa202. Charged in ${CUR[pc].name.toLowerCase()}.</span></p>`;
     if (d === 'tr') {
       body = `<div><div class="lbl">Who is paying?</div><div class="seg" role="group" aria-label="Who is paying"><button data-a="copayer" data-v="local" aria-pressed="${co.payer === 'local'}">${I('pin')}I’m in ${r.name}</button><button data-a="copayer" data-v="abroad" aria-pressed="${co.payer === 'abroad'}">${I('globe')}Paying from abroad</button></div></div>${lpNote(co)}`;
       if (co.payer === 'local') body += `<div class="opts">${r.pay.map(([k, ic, n, s]) => `<label class="opt"><input type="radio" name="pm" data-co="method" value="${k}" ${co.method === k ? 'checked' : ''}><span class="oi">${I(ic)}</span><span><b>${n}</b><small>${s}</small></span></label>`).join('')}</div>`
-        + (co.method === 'bank' ? `<div class="panel" style="padding:14px;display:grid;gap:6px;font-size:13.5px"><div class="sumrow"><span>Account name</span><span style="color:var(--ink)">Nyasa202 Ltd</span></div><div class="sumrow"><span>Reference</span><span class="mono" style="color:var(--ink)">NY-${S.seq}</span></div><div class="note">${I('info')}<span>Bank details appear here once accounts are open.</span></div></div>` : co.method === 'card' ? cardF : co.method === 'cash' || co.method === 'zimswitch' ? zwPayPanel(co, t, pc) : `<div class="fields">${fld('mm', `${r.pay.find(x => x[0] === co.method)[2]} number`, 'tel', true)}</div>`);
+        + (co.method === 'bank' ? `<div class="panel" style="padding:14px;display:grid;gap:6px;font-size:13.5px"><div class="sumrow"><span>Account name</span><span style="color:var(--ink)">${esc(SL.legalName || 'Nyasa202')}</span></div><div class="sumrow"><span>Reference</span><span class="mono" style="color:var(--ink)">NY-${S.seq}</span></div><div class="note">${I('info')}<span>Bank details appear here once accounts are open.</span></div></div>` : co.method === 'card' ? cardF : co.method === 'cash' || co.method === 'zimswitch' ? zwPayPanel(co, t, pc) : `<div class="fields">${fld('mm', `${r.pay.find(x => x[0] === co.method)[2]} number`, 'tel', true)}</div>`);
       else body += `<p class="note" style="margin:0">${I('info')}<span>You pay by card in ${CUR[pc].name.toLowerCase()}. ${esc(co.name)} collects in ${r.name}.</span></p>` + cardF;
     } else body = cardF;
     body += `<div class="testnote">${I('lock')}<span>Test mode. ${mobileMethod(co.method) && co.payer === 'local' && d === 'tr' ? 'No prompt is sent to any phone.' : 'The sample card is a payment-provider test card.'}</span></div>`;
   } else if (co.step === 2) {
     const where = d === 'tr' ? (co.del === 'pickup' ? r.pickups.find(x => x[0] === co.pickup)[1] : `${co.area}, ${co.city}`) : `${co.town}, ${DEST[S.dest].name}`;
-    const meth = d === 'mw' || co.payer === 'abroad' || co.method === 'card' ? `Card ending ${co.card.replace(/\D/g, '').slice(-4)}` : co.method === 'bank' ? 'Bank transfer' : ['cash', 'zimswitch'].includes(co.method) ? r.pay.find(x => x[0] === co.method)[2] : `${r.pay.find(x => x[0] === co.method)[2]} ${co.mm}`;
+    const meth = d === 'mw' || co.payer === 'abroad' || co.method === 'card' ? 'Card, on a secure payment page' : co.method === 'bank' ? 'Bank transfer' : ['cash', 'zimswitch'].includes(co.method) ? r.pay.find(x => x[0] === co.method)[2] : `${r.pay.find(x => x[0] === co.method)[2]} ${co.mm}`;
     const f = flight();
     body = `<div class="mini-lines">${S.cart[d].map(l => { const p = byId(l.id), cc = p.colors[l.ci] || p.colors[0]; return `<div class="ml"><span class="th" style="background:color-mix(in oklab, ${cc[1]} 16%, var(--tile))">${thumb(p, cc[1])}</span><span>${esc(p.name)} <span class="meta" style="display:inline">× ${l.qty}</span></span><span>${fmt(lineAmt(p, l.qty, pc).amt, pc)}</span></div>`; }).join('')}</div>
       <div class="panel" style="padding:14px;display:grid;gap:8px"><div class="sumrow"><span>${d === 'tr' ? 'Collect at' : 'Deliver to'}</span><span style="color:var(--ink);text-align:right">${esc(where)}</span></div><div class="sumrow"><span>${d === 'tr' ? 'Ready' : 'Ships'}</span><span style="color:var(--ink)">${d === 'tr' ? range(f.from, f.to) : `With the ${DEST[S.dest].city} batch`}</span></div><div class="sumrow"><span>Pay with</span><span style="color:var(--ink);text-align:right">${esc(meth)}</span></div></div>
@@ -3322,7 +3323,7 @@ function validate() {
   }
   if (co.step === 1) {
     const card = co.dir === 'mw' || co.payer === 'abroad' || co.method === 'card';
-    if (card) { if (co.card.replace(/\D/g, '').length !== 16) e.card = 'Card numbers have 16 digits'; if (!/^\d{2}\s?\/\s?\d{2}$/.test(co.exp)) e.exp = 'Use MM / YY'; if (!/^\d{3,4}$/.test(co.cvc)) e.cvc = '3 or 4 digits'; }
+    if (card) { /* nothing to check here: the card is entered on the provider's page */ }
     else if (!['bank', 'cash', 'zimswitch'].includes(co.method) && !phone(co.mm)) e.mm = 'Use the full mobile money number';
   }
   co.err = e; const ok = !Object.keys(e).length; if (!ok) buzz('error'); return ok;
@@ -4762,7 +4763,7 @@ function payRender() {
   const P2 = PAY; if (!P2) return; const x = `<button class="x" data-a="close" aria-label="Close">${I('x')}</button>`;
   if (P2.step === 1) { $('#sheet').innerHTML = `${x}<div class="co"><div class="wait"><div class="spin"></div><b>Paying ${esc(P2.amt)}</b><span class="meta">This takes a moment.</span></div></div>`; return; }
   if (P2.step === 2) { $('#sheet').innerHTML = `${x}<div class="co"><div class="wait"><svg class="okmark" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="42"/><path d="M26 43l11 11 22-24"/></svg><h2 style="padding:0">Paid. Thank you.</h2><p class="meta" style="margin:0;display:block;text-align:center">${esc(P2.n)} gets a message now, and the order goes on the next weekly run.</p></div><div class="co-foot" style="justify-content:center"><button class="btn pri" data-a="close">Done</button></div></div>`; return; }
-  $('#sheet').innerHTML = `${x}<div class="co"><h2>Pay ${esc(P2.amt)}</h2><div class="fields"><div class="fld wide"><label for="pc-n">Card number</label><input id="pc-n" value="4242 4242 4242 4242" inputmode="numeric" autocomplete="off"></div><div class="fld"><label for="pc-e">Expiry</label><input id="pc-e" value="12 / 28" autocomplete="off"></div><div class="fld"><label for="pc-c">CVC</label><input id="pc-c" value="123" autocomplete="off"></div></div>
+  $('#sheet').innerHTML = `${x}<div class="co"><h2>Pay ${esc(P2.amt)}</h2><p class="note">${I('lock')}<span>You enter your card details on our payment provider’s secure page, not on Nyasa202.</span></p>
     <div class="testnote">${I('lock')}<span>Test mode. The sample card is a payment-provider test card.</span></div><button class="btn pri full press" data-a="payconf">${I('lock')}Pay ${esc(P2.amt)}</button></div>`;
 }
 
@@ -4839,7 +4840,7 @@ function ckItems(q) {
   add('Go', 'heart', 'Saved items', S.wish.length ? `${S.wish.length}` : '', () => nav('saved'));
   add('Go', 'truck', 'Track my order', '', () => nav('account'));
   add('Go', 'hanger', 'Mirror fitting room', '', () => nav('mirror'));
-  add('Go', 'bolt', 'Flash deals', '', () => nav('deals'));
+  add('Go', 'bolt', window.NY_LIVE ? 'Deals' : 'Flash deals', '', () => nav('deals'));
   Object.entries(HUBS).filter(([k]) => hubShown(k)).forEach(([k, h]) => add('Countries', null, `Shop ${h.name}`, k === S.hub && S.dir === 'tr' ? 'You’re here' : h.city, () => setHub(k), flag(k)));
   hubCats().forEach(C => add('Departments', 'grid', C.name, '', () => nav('c-' + C.id)));
   let out = ql ? A.filter(a => ql.split(/\s+/).every(w => (a.label + ' ' + a.grp).toLowerCase().includes(w))) : A.filter(a => a.grp !== 'Departments');
@@ -6701,7 +6702,7 @@ function hbCard(b) {
 function hbNew(edit) {
   const r = REG[S.region], b = edit && S.homebags.find(x => x.id === edit), dc = curNow('tr');
   const cur = ['GBP', 'USD', 'EUR'].includes(dc) ? dc : isZW() ? 'USD' : 'GBP';
-  const def = { step: 0, name: isZW() ? 'Rudo Moyo' : 'Grace Banda', rel: 'Mum', wa: r.phone, pickup: r.pickups[0][0], from: S.me && S.me.name ? first(S.me.name) : isZW() ? 'Tatenda' : 'Chisomo', cur, amt: HB_PRE[cur][1], freq: 'month', roll: true, cats: [], ask: 0, note: '', card: '4242 4242 4242 4242', exp: '12 / 28', cvc: '123', err: {} };
+  const def = { step: 0, name: isZW() ? 'Rudo Moyo' : 'Grace Banda', rel: 'Mum', wa: r.phone, pickup: r.pickups[0][0], from: S.me && S.me.name ? first(S.me.name) : isZW() ? 'Tatenda' : 'Chisomo', cur, amt: HB_PRE[cur][1], freq: 'month', roll: true, cats: [], ask: 0, note: '', err: {} };
   S.hbf = b ? { ...def, step: 1, edit: b.id, name: b.to.name, rel: b.to.rel, wa: b.to.wa, pickup: b.to.pickup, from: b.from, cur: b.cur, amt: b.amt, freq: b.freq, roll: b.roll, cats: [...(b.cats || [])], ask: b.askAmt || 0, note: b.note || '' } : def;
   hbRender(); showModal('mid');
 }
@@ -6744,7 +6745,7 @@ function hbRender(step, back) {
     title = f.edit ? 'Check the changes' : 'Check and pay';
     body = `<div class="hb-gc"><span class="hb-gc-sh"></span><span class="hb-gc-r"></span><span class="hb-gc-k">${I('gift')}Nyasa202 · bag for home</span><b>${esc(f.name)}</b><span class="hb-gc-a num">${fmt(f.amt, f.cur)}<small>${f.freq === 'month' ? ' a month' : ' once'}</small></span><span class="hb-gc-f">From ${esc(f.from)}</span></div>
       <div class="panel" style="padding:14px;display:grid;gap:8px"><div class="sumrow"><span>Covers</span><span style="color:var(--ink);text-align:right">${esc(catsLabel(f.cats).replace(/^./, x => x.toUpperCase()))}</span></div><div class="sumrow"><span>Ask you first</span><span style="color:var(--ink)">${f.ask ? `Bags over ${fmt(f.ask, f.cur)}` : 'Never'}</span></div><div class="sumrow"><span>Collects at</span><span style="color:var(--ink);text-align:right">${esc(pkName(f.pickup))}</span></div>${f.freq === 'month' ? `<div class="sumrow"><span>Then</span><span style="color:var(--ink)">On the ${new Date().getDate()}${['th', 'st', 'nd', 'rd'][(new Date().getDate() % 10 > 3 || [11, 12, 13].includes(new Date().getDate())) ? 0 : new Date().getDate() % 10]} of each month</span></div>` : ''}</div>
-      ${f.edit ? '' : `<div class="sumrow tot"><span>Today</span><span>${fmt(f.amt, f.cur)}</span></div><div class="fields">${hf('card', 'Card number', 'text', '', true)}${hf('exp', 'Expiry')}${hf('cvc', 'Security code')}</div>
+      ${f.edit ? '' : `<div class="sumrow tot"><span>Today</span><span>${fmt(f.amt, f.cur)}</span></div><p class="note">${I('lock')}<span>You enter your card details on our payment provider’s secure page, not on Nyasa202.</span></p>
       <div class="testnote">${I('lock')}<span>Test mode. The sample card is a payment-provider test card. No fees. Pause or stop any time.</span></div>`}`;
   }
   if (f.step <= 3) {
@@ -6784,7 +6785,6 @@ function hbValid() {
   const f = S.hbf, e = {};
   if (f.step === 0) { if (f.name.trim().length < 2) e.name = 'Add their name'; if (f.wa.replace(/\D/g, '').length < 7) e.wa = 'Add their WhatsApp number'; if (!f.from.trim()) e.from = 'So they know it’s from you'; }
   if (f.step === 1) { const u = toUsd(f.amt || 0, f.cur); if (!(f.amt > 0)) e.amt = 'Choose an amount'; else if (u < 5) e.amt = `At least ${fmt(Math.ceil(sval(5, f.cur)), f.cur)}`; else if (u > 2000) e.amt = `Up to ${fmt(Math.floor(sval(2000, f.cur)), f.cur)} at a time`; }
-  if (f.step === 3 && !f.edit && f.card.replace(/\D/g, '').length < 12) e.card = 'Check the card number';
   f.err = e; return !Object.keys(e).length;
 }
 function hbAmtUpd(old) {
@@ -7064,10 +7064,13 @@ setTimeout(mmBoot, 0);
 
 
 /* ===================== v16: legal pages, consent at checkout, card marks, shop details ===================== */
-const SL = Object.assign({ name: '', brand: 'Nyasa202', address: '', phone: '', whatsapp: '', email: '', taxNo: '', hours: '', hoursEn: '', updated: '', updatedEn: '' }, window.SELLER || {});
+const SL = Object.assign({ name: '', brand: 'Nyasa202', legalName: '', legalForm: '', companyNo: '', registeredOffice: '', operations: '', entity: '', domain: '', address: '', phone: '', whatsapp: '', email: '', taxNo: '', hours: '', hoursEn: '', updated: '', updatedEn: '', policiesEffective: '', policies: [] }, window.SELLER || {});
+// the English policy pages (served at /terms, /privacy, ...) and the archived Turkish documents (slug.html)
+const POLS = SL.policies && SL.policies.length ? SL.policies : [['terms', 'Terms of Sale'], ['privacy', 'Privacy Policy'], ['refund-policy', 'Refund and Returns Policy'], ['shipping-policy', 'Shipping and Customs Policy'], ['contact', 'Contact us'], ['about', 'About us']];
 const LIVE = !!window.NY_LIVE;
 const LGP = [['hakkimizda', 'Hakkımızda', 'About us'], ['iletisim', 'İletişim', 'Contact'], ['teslimat-kosullari', 'Teslimat Koşulları', 'Delivery'], ['iptal-ve-iade-kosullari', 'İptal ve İade Koşulları', 'Returns'], ['guvenli-odeme', 'Güvenli Ödeme', 'Secure payment'], ['mesafeli-satis-sozlesmesi', 'Mesafeli Satış Sözleşmesi', 'Distance sales agreement'], ['on-bilgilendirme-formu', 'Ön Bilgilendirme Formu', 'Pre-contract information'], ['gizlilik-politikasi', 'Gizlilik Politikası', 'Privacy'], ['kvkk-aydinlatma-metni', 'KVKK Aydınlatma Metni', 'Personal data notice'], ['cerez-politikasi', 'Çerez Politikası', 'Cookies'], ['uyelik-sozlesmesi', 'Üyelik Sözleşmesi', 'Membership terms']];
-const lgHref = slug => slug + '.html';
+POLS.forEach(([s, n]) => LGP.unshift([s, n, n]));
+const lgHref = slug => POLS.some(x => x[0] === slug) ? '/' + slug : slug + '.html';
 const waDigits = () => String(SL.whatsapp || SL.phone || '').replace(/\D/g, '');
 const PAYMARKS = [['visa', 'Visa'], ['mastercard', 'Mastercard']];
 /* card logos only show while a card payment is actually on */
@@ -7078,13 +7081,15 @@ document.addEventListener('error', e => { const m = e.target; if (m && m.hasAttr
 const payMarks = () => !cardOn() ? '' : `<span class="pmarks" aria-label="Visa and Mastercard accepted">${PAYMARKS.map(([k, n]) => PMISS[k] ? `<span class="pmk pmk-${k} txt"><i>${n}</i></span>` : `<span class="pmk pmk-${k}"><img src="img/pay/${k}.svg" alt="${n}" loading="lazy" data-pm="${k}"><i>${n}</i></span>`).join('')}</span>`;
 function lgFooter() {
   const f = document.querySelector('footer'); if (!f || f.querySelector('.lgbar')) return;
-  const help = [['teslimat-kosullari', 'Delivery'], ['iptal-ve-iade-kosullari', 'Returns and refunds'], ['guvenli-odeme', 'Secure payment'], ['iletisim', 'Contact us'], ['hakkimizda', 'About us']];
+  const help = [['shipping-policy', 'Shipping and customs'], ['refund-policy', 'Returns and refunds'], ['terms', 'Terms of Sale'], ['privacy', 'Privacy'], ['contact', 'Contact us'], ['about', 'About us']];
   const cols = f.querySelector('.wrap'); if (cols) cols.insertAdjacentHTML('beforeend', `<div><h5>Help</h5><ul>${help.map(([s, n]) => `<li><a class="linkbtn" href="${lgHref(s)}">${n}</a></li>`).join('')}</ul></div>`);
-  const seller = ['Creative202', SL.email && `<a href="mailto:${esc(SL.email)}">${esc(SL.email)}</a>`].filter(Boolean).join(' · ');
+  const tel = SL.phone ? `<a href="tel:${esc(SL.phone.replace(/[^\d+]/g, ''))}">${esc(SL.phone)}</a>` : '';
+  const reach = [SL.email && `Email <a href="mailto:${esc(SL.email)}">${esc(SL.email)}</a>`, tel && `Phone and WhatsApp ${tel}`, SL.domain && esc(SL.domain)].filter(Boolean).join(' · ');
   f.insertAdjacentHTML('beforeend', `<div class="lgbar"><div class="wrap">
-    <nav class="lglinks" aria-label="Yasal bilgiler / Legal">${LGP.map(([s, tr, en]) => `<a href="${lgHref(s)}" title="${en}">${tr}</a>`).join('')}</nav>
-    <div class="lgpay"><span class="lgsafe">${I('lock')}Kart numaranızı, PIN’inizi veya şifrenizi asla mesajla istemeyiz.<br><span lang="en">We never ask for your card number, PIN or password by message.</span></span></div>
-    <p class="lgseller">© ${new Date().getFullYear()} ${esc(SL.brand)}${seller ? ' · ' + seller : ''}</p></div></div>`);
+    <nav class="lglinks" aria-label="Policies">${POLS.map(([s, n]) => `<a href="${lgHref(s)}">${esc(n)}</a>`).join('')}<a href="hakkimizda.html" class="lgarch" lang="tr" title="Archived Turkish documents">Türkçe metinler (arşiv)</a></nav>
+    <div class="lgpay"><span class="lgsafe">${I('lock')}We never ask for your card number, PIN or password by message.</span></div>
+    ${SL.entity ? `<p class="lgentity">${esc(SL.entity)}</p>` : ''}${reach ? `<p class="lgreach">${reach}</p>` : ''}
+    <p class="lgseller">© ${new Date().getFullYear()} ${esc(SL.legalName || SL.brand)}. All rights reserved.</p></div></div>`);
 }
 lgFooter();
 
@@ -7104,7 +7109,7 @@ function coDocSave() {
 function lgOpen(slug, lang) {
   const p = LGP.find(x => x[0] === slug); if (!p) return; $$('.lgov').forEach(x => x.remove());
   const ov = document.createElement('div'); ov.className = 'lgov';
-  ov.innerHTML = `<div class="lgov-bg" data-a="lgclose"></div><div class="lgov-c" role="dialog" aria-modal="true" aria-label="${esc(p[2])}"><div class="lgov-h"><b>${esc(p[2])} <small>${esc(p[1])}</small></b><a class="linkbtn" href="${lgHref(slug)}?o=1" target="_blank" rel="noopener">Open in a new tab</a><button class="ib" data-a="lgclose" aria-label="Close">${I('x')}</button></div><iframe src="${lgHref(slug)}?o=1&embed=1&lang=${lang || 'en'}" title="${esc(p[2])}"></iframe></div>`;
+  ov.innerHTML = `<div class="lgov-bg" data-a="lgclose"></div><div class="lgov-c" role="dialog" aria-modal="true" aria-label="${esc(p[2])}"><div class="lgov-h"><b>${esc(p[2])}${p[1] !== p[2] ? ` <small>${esc(p[1])}</small>` : ''}</b><a class="linkbtn" href="${lgHref(slug)}?o=1" target="_blank" rel="noopener">Open in a new tab</a><button class="ib" data-a="lgclose" aria-label="Close">${I('x')}</button></div><iframe src="${lgHref(slug)}?o=1&embed=1&lang=${lang || 'en'}" title="${esc(p[2])}"></iframe></div>`;
   document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add('on'));
   setTimeout(() => { const b = ov.querySelector('.lgov-h .ib'); if (b) b.focus({ preventScroll: true }); }, 60);
 }
@@ -7120,8 +7125,8 @@ const _renderCO16 = renderCO;
 renderCO = function () {
   _renderCO16(); const co = S.co; if (!co || co.step !== 2) return;
   const foot = $('#sheet .co-foot'); if (!foot) return;
-  foot.insertAdjacentHTML('beforebegin', `<label class="agree ${co.agree ? 'on' : ''}"><input type="checkbox" data-agree ${co.agree ? 'checked' : ''}><span class="agree-t">I have read and accept the <button type="button" class="linkbtn" data-a="lgdoc" data-v="on-bilgilendirme-formu">pre-contract information</button> and the <button type="button" class="linkbtn" data-a="lgdoc" data-v="mesafeli-satis-sozlesmesi">distance sales agreement</button>.<small lang="tr">Ön Bilgilendirme Formu’nu ve Mesafeli Satış Sözleşmesi’ni okudum, kabul ediyorum.</small></span></label>
-    <p class="agree-k">We use your details only to deliver this order. See the <a href="${lgHref('kvkk-aydinlatma-metni')}" target="_blank" rel="noopener">personal data notice</a> and <a href="${lgHref('iptal-ve-iade-kosullari')}" target="_blank" rel="noopener">returns</a>. ${payMarks()}</p>`);
+  foot.insertAdjacentHTML('beforebegin', `<label class="agree ${co.agree ? 'on' : ''}"><input type="checkbox" data-agree ${co.agree ? 'checked' : ''}><span class="agree-t">I have read and accept the <button type="button" class="linkbtn" data-a="lgdoc" data-v="terms">Terms of Sale</button> and the <button type="button" class="linkbtn" data-a="lgdoc" data-v="refund-policy">Refund and Returns Policy</button>, including the 14-day return window and the items that can’t be returned.</span></label>
+    <p class="agree-k">We use your details only to deliver this order: see our <a href="${lgHref('privacy')}" target="_blank" rel="noopener">Privacy Policy</a>. Delivery times, charges and customs: <a href="${lgHref('shipping-policy')}" target="_blank" rel="noopener">Shipping and Customs Policy</a>.${SL.legalName ? ` Sold by ${esc(SL.legalName)}.` : ''} ${payMarks()}</p>`);
   const pay = foot.querySelector('[data-a="copay"]'); if (pay) pay.classList.toggle('dim', !co.agree);
 };
 const _copay16 = H.copay;
@@ -7136,7 +7141,7 @@ H.copay = el => {
 const _placeOrder16 = placeOrder;
 placeOrder = function () {
   const co = S.co, ok = co && co.agree, at = co && co.agreedAt; _placeOrder16();
-  const o = S.orders[0]; if (ok && o && !o.terms) { o.terms = { at: at || Date.now(), v: SL.updated || '' }; save(); }
+  const o = S.orders[0]; if (ok && o && !o.terms) { o.terms = { at: at || Date.now(), v: SL.policiesEffective || SL.updated || '' }; save(); }
 };
 Object.assign(H, {
   lgdoc: el => { coDocSave(); lgOpen(el.dataset.v, 'en'); },
@@ -7193,7 +7198,7 @@ if (LIVE) {
   if (NOAPI) H.hbnew = () => {};
   /* footer: real ways to pay, no team or seller links */
   const ft = document.querySelector('footer');
-  if (ft) { ft.querySelectorAll('[data-v="hub"], [data-v="sell"]').forEach(b => { const li = b.closest('li'); if (li) li.remove(); }); const fb = ft.querySelector('p:not(#fblurb)'); if (fb && /Creative202/.test(fb.textContent)) fb.textContent = `${SL.brand || 'Nyasa202'} · Creative202 · Istanbul`; const bl = $('#fblurb'); if (bl) bl.textContent = 'From Istanbul to Malawi and Zimbabwe. Fashion, home and beauty, collected near you.'; }
+  if (ft) { ft.querySelectorAll('[data-v="hub"], [data-v="sell"]').forEach(b => { const li = b.closest('li'); if (li) li.remove(); }); const fb = ft.querySelector('p:not(#fblurb)'); if (fb && /Creative202/.test(fb.textContent)) fb.textContent = SL.legalName ? `${SL.brand || 'Nyasa202'} is operated by ${SL.legalName}` : `${SL.brand || 'Nyasa202'} · Creative202 · Istanbul`; const bl = $('#fblurb'); if (bl) bl.textContent = 'From Istanbul to Malawi and Zimbabwe. Fashion, home and beauty, collected near you.'; }
   const _hdrL = renderHeader; renderHeader = function () { _hdrL(); const fp = $('#fpay'); if (fp) fp.innerHTML = [cardOn() && 'Visa and Mastercard on a secure page', 'Or we send you how to pay on WhatsApp', 'Someone abroad can pay for you', 'We never ask for card details by message'].filter(Boolean).map(x => `<li>${x}</li>`).join(''); };
   /* replace every prototype note with the real one */
   const scrub = root => {
@@ -7646,7 +7651,7 @@ if (LIVE && window.NY_API) {
     try {
       const r = await API.post('/orders', payload), o = mapOrder(r.order);
       if (Math.abs(r.order.total - (t.total + (t.gift || 0))) > CUR[pc].step / 2 + 1e-9) co.priceNote = `Your total is ${r.order.totalText}. Prices are checked when you order.`;
-      o.terms = { at: co.agreedAt || Date.now(), v: SL.updated || '' };
+      o.terms = { at: co.agreedAt || Date.now(), v: SL.policiesEffective || SL.updated || '' };
       if (signedIn()) { if (!S.me.realName && co.name) { S.me.realName = co.name; S.me.name = co.name; } if (!S.me.wa && co.phone) S.me.wa = co.phone; }
       S.orders.unshift(o); S.cart.tr = []; save(); co.order = o; co.payUrl = r.payUrl; co.step = 4; co.busy = false;
       renderCO(); renderHeader(); confetti(); buzz('success');
@@ -7713,7 +7718,7 @@ if (LIVE && window.NY_API) {
   hbNew = function (edit) {
     if (!signedIn()) { openJoin({ next: 'hbnew' }); return; }
     _hbNew17(edit); const f = S.hbf; if (!f) return; f.roll = true;
-    if (!edit) { f.name = ''; f.wa = ''; f.from = first(S.me.realName || ''); f.card = f.exp = f.cvc = ''; hbRender(); }
+    if (!edit) { f.name = ''; f.wa = ''; f.from = first(S.me.realName || ''); hbRender(); }
   };
   H.hbnew = () => hbNew();
   const _hbRender17 = hbRender;
@@ -9485,6 +9490,20 @@ function hubShown(k) { if (k === 'TR' || !LIVE) return true; const L = Array.isA
     }
   };
   apply();
+})();
+
+
+/* ===================== v33: policies at the bag. Right under Checkout: free 14-day returns, links to the
+   Refund and Returns Policy and the Shipping and Customs Policy, and who sells ===================== */
+(() => {
+  if (window.NY_LIVE) P.forEach(p => { if (p.left) p.left = 0; });
+  const _rc33 = renderCart;
+  renderCart = function () {
+    const r = _rc33.apply(this, arguments);
+    const b = document.querySelector('#cart [data-a="checkout"]');
+    if (b && !document.querySelector('#cart .cartpol')) b.insertAdjacentHTML('afterend', `<p class="cartpol">${I('shield')}<span>Free returns within 14 days at our pickup points. See the <a href="${lgHref('refund-policy')}" target="_blank" rel="noopener">Refund and Returns Policy</a> and <a href="${lgHref('shipping-policy')}" target="_blank" rel="noopener">Shipping and Customs Policy</a>.${SL.legalName ? ` Sold by ${esc(SL.legalName)}.` : ''}</span></p>`);
+    return r;
+  };
 })();
 
 /* ---------- boot ---------- */

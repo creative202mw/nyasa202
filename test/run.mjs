@@ -722,4 +722,18 @@ await step('member deals: this week’s picks cost a little less for signed-in s
   assert.equal(r.order.total, mem.total, 'checkout charges the member price');
   env.NO_MEMBER_DEALS = '1';
 });
+await step('company details and policy pages are current everywhere', async () => {
+  const fs = await import('node:fs'); const B = await import('../tools/build-policies.mjs'); const { COMPANY } = await import('../src/company.js');
+  const pub = new URL('../public/', import.meta.url);
+  for (const s of B.SLUGS) assert.equal(fs.readFileSync(new URL(s + '.html', pub), 'utf8'), B.page(s), s + '.html is out of date: run node tools/build-policies.mjs');
+  assert.equal(fs.readFileSync(new URL('seller.js', pub), 'utf8'), B.sellerJs(), 'seller.js is out of date');
+  for (const s of B.TR_PAGES) { const h = fs.readFileSync(new URL(s + '.html', pub), 'utf8'); assert.equal(h, B.trPage(h), s + '.html footer is out of date'); }
+  const all = [...B.SLUGS, ...B.TR_PAGES].map(s => fs.readFileSync(new URL(s + '.html', pub), 'utf8')).join('\n') + fs.readFileSync(new URL('seller.js', pub), 'utf8');
+  assert.ok(!/to be added|eklenecek|lorem ipsum/i.test(all) && !/\bTODO\b|\bTBD\b/.test(all), 'no placeholder copy');
+  for (const s of B.SLUGS) { const h = B.page(s); assert.ok(h.includes(COMPANY.legalName) && h.includes(COMPANY.companyNo) && h.includes(COMPANY.registeredOffice), s + ' names the company'); assert.ok(h.includes(`<link rel="canonical" href="${COMPANY.site}/${s}">`), s + ' canonical'); assert.ok(/Effective date/.test(h), s + ' effective date'); }
+  assert.ok(!/trendyol/i.test(all), 'no supplier names'); assert.ok(!COMPANY.tin, 'no TIN until it is issued');
+  const r = await worker.fetch(new Request(SITE + '/shop'), env, { waitUntil() {} }); const html = await r.text();
+  assert.ok(html.includes(COMPANY.legalName) && html.includes('/refund-policy'), 'server pages carry the company footer');
+  const sm = await (await worker.fetch(new Request(SITE + '/sitemap.xml'), env, { waitUntil() {} })).text(); assert.ok(sm.includes('/terms</loc>') && sm.includes('/privacy</loc>'), 'policies in the sitemap');
+});
 console.log(`\n${passed} checks passed`);

@@ -1,5 +1,6 @@
 // Orders, payments, gift bags and returns. Every amount here comes from pricing.js, never from the browser.
 import { one, all, run, batch, log, limit } from './db.js';
+import { COMPANY } from './company.js'; // the version of the Terms and Refund Policy the buyer accepted is kept with the order
 import { fail, now, str, phone as cleanPhone, digits, alnum, token, jparse, ip } from './util.js';
 import { quote, money, chargeFor, pickupName, catalog, openHubs } from './pricing.js';
 import { pickupCode, ratingsFor } from './ops.js';
@@ -127,7 +128,7 @@ export async function createOrder(env, req, b) {
   if (b.parts === true && !bag && q.usd >= 25 && due > 0) { const today = rnd(due * .3); parts = { today, later: Math.round((due - today) * 100) / 100, todayUsd: dueUsd * today / due, due: now() + 28 * DAY }; }
   const id = await newOrderId(env), status = due <= 0 ? (hold ? 'awaiting_ok' : 'paid') : 'awaiting_payment';
   const sender = bag ? jparse(bag.sender, {}) : null;
-  const totals = { subText: q.subText, delText: q.delText, totalText: fmt(q.total), gift: giftDisp, giftText: giftDisp ? fmt(giftDisp) : null, giftFrom: sender ? sender.name : null, due, dueText: fmt(due), fx: C.rate };
+  const totals = { terms: COMPANY.policiesEffectiveIso, subText: q.subText, delText: q.delText, totalText: fmt(q.total), gift: giftDisp, giftText: giftDisp ? fmt(giftDisp) : null, giftFrom: sender ? sender.name : null, due, dueText: fmt(due), fx: C.rate };
   const t = now();
   const stmts = [['INSERT INTO orders (id, customer_id, region, status, cur, total, usd, gift_usd, bag_id, hold, buyer, delivery, items, totals, parts, terms_at, idem, timeline, created, updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     id, cust ? cust.id : null, region, status, cur, q.total, q.usd, giftUsd, bag ? bag.id : null, hold, JSON.stringify(buyer), JSON.stringify({ del, pickup: b.pickup, where }), JSON.stringify(q.items), JSON.stringify(totals), parts ? JSON.stringify(parts) : null, t, idem, JSON.stringify([[status, t]]), t, t]];
