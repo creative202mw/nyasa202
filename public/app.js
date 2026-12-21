@@ -2792,7 +2792,7 @@ function startHero() {
     if (!HX) return;
     if (!document.contains(cv)) { startHero.stop(); return; }
     HX.raf = requestAnimationFrame(loop);
-    if (!HX.vis || document.body.classList.contains('introing') || now - SCT < 220 || (innerWidth < 760 && now - (HX.lf || 0) < 48)) return; HX.lf = now;
+    if (!HX.vis || document.body.classList.contains('introing') || document.body.classList.contains('locked') || now - SCT < 220 || (innerWidth < 760 && now - (HX.lf || 0) < 48)) return; HX.lf = now;
     const u = ((now - HX.t0) % CYCLE) / CYCLE, mixv = heroMix(u, n), night = mixv[2];
     apply(u); lights(u, now); pics.style.transform = `scale(${(1.04 + .035 * Math.sin(u * 6.2832)).toFixed(4)})`;
     const dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
@@ -3941,15 +3941,26 @@ function parseHash(h) {
   if (['home', 'cats', 'mirror', 'account', 'sell', 'hub'].includes(h)) return { view: h };
   return { view: 'home' };
 }
+let OVSIG = null;
+const ovSig = () => { try { const { pm, co, ...rest } = S; return JSON.stringify(rest); } catch (e) { return 'x' + Math.random(); } };
 function route() {
   const r = parseHash(location.hash);
   if (r.overlay) {
     if (!rendered) { S.view = 'home'; render(); }
+    if (!OVSIG) OVSIG = ovSig();
     openProduct(r.overlay, pendingFrom, pendingCi); pendingFrom = null; pendingCi = null; return;
   }
   if ($('#modal').classList.contains('open')) { $('#modal').classList.remove('open', 'instant'); $('#modal').setAttribute('aria-hidden', 'true'); S.pm = null; S.co = null; if (!$('#cart').classList.contains('open')) { $('#scrim').classList.remove('on'); document.body.classList.remove('locked'); } }
   const key = (location.hash || '#home').slice(1), sameBase = key === baseHash && rendered;
   baseHash = key;
+  // closing a product goes straight back to the page underneath, still exactly as you left it, instead of rebuilding it
+  // (on phones the rebuild was a quarter-second freeze every time you closed a product)
+  const back2 = OVSIG; OVSIG = null;
+  if (sameBase && back2 && back2 === ovSig() && $('#main').firstElementChild && !(r.view === 'listing' && r.arg && r.arg.kind === 'search')) {
+    renderHeader(); wasBack = false;
+    if (S.openCartAfter) { S.openCartAfter = false; openCart(); }
+    return;
+  }
   if (r.arg && r.arg.dir && r.arg.dir !== S.dir) { S.dir = r.arg.dir; save(); }
   const fk = JSON.stringify(r.arg || r.view); if (fk !== S.fkey) { S.filters = {}; S.fkey = fk; }
   if (r.view === 'listing' && r.arg.kind === 'cat') track('cat', r.arg.cat);
@@ -5004,9 +5015,11 @@ function introRun() {
     setTimeout(askHint, 5200);
   };
   INTRO.addEventListener('click', end); addEventListener('keydown', end, { once: true });
-  const wait = ms => new Promise(r => setTimeout(r, ms)), t0 = performance.now(), lo = Math.max(500, 1400 - t0), hi = Math.max(lo + 300, 2100 - t0);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   const hero = () => { const im = $('#hero .hp0'); return im && im.decode ? im.decode().catch(() => {}) : Promise.resolve(); };
-  Promise.race([Promise.all([wait(lo), hero()]), wait(hi)]).then(end);
+  // the logo starts on the first frame the phone can actually show (intro.js marks it), so time it from there
+  const started = new Promise(r => { const f = () => (INTRO.classList.contains('go') ? r() : requestAnimationFrame(f)); f(); setTimeout(() => { INTRO.classList.add('go'); r(); }, 1500); });
+  started.then(() => Promise.race([Promise.all([wait(1250), hero()]), wait(1900)])).then(end);
 }
 
 /* ---------- country chips: mixed results become a choice, not a surprise ---------- */
@@ -7384,13 +7397,17 @@ if (LIVE && window.NY_API) {
     try { const v = await API.get('/bag/' + encodeURIComponent(a.token)); if (!v.active) { S.homeAs = null; hbSave(); toast(`${esc(v.from || 'This')} bag isn’t active right now`, 'info'); rerender(); return; } Object.assign(a, { f: v.from, n: v.name, r: v.rel, u: v.balanceUsd, c: v.cats, a: v.askUsd, m: v.note, p: v.pickup, region: v.region, orders: v.orders }); S.hbRemote[a.id] = { spent: 0 }; hbSave(); }
     catch (e) { if (e.status === 404) { S.homeAs = null; hbSave(); } }
   }
+  // what the page shows from your account: if none of it changed after signing in quietly, the page isn't rebuilt
+  // (rebuilding it a second time was what made the welcome screen stutter as it lifted)
+  const acctSig = () => { try { const m = S.me || {}; return JSON.stringify([m.cid, m.name, m.srv, m.joined, m.pickup, m.email, S.orders, S.homebags, S.requests, S.homeAs, S.pref15 && S.pref15.pickup]); } catch (e) { return Math.random() + ''; } };
   async function boot() {
+    const sig0 = acctSig();
     try { CFG = await API.get('/config'); } catch (e) {}
     try { const r = await API.get('/me'); if (r.me) setMe(r.me); else if (S.me && S.me.srv) signedOut(false); else if (S.me && S.me.joined) { S.me = { wishAt: S.me.wishAt || {} }; save(); } } catch (e) {}
     { const q = new URLSearchParams(location.search), a = q.get('signedin'), f = q.get('signin');
       if (a || f) { q.delete('signedin'); q.delete('signin'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); setTimeout(() => a && signedIn() ? toast(`Welcome${S.me.name ? ', ' + esc(first(S.me.name)) : ''}. You’re signed in`, 'user') : toast('Sign-in didn’t finish. Try again, or use your email', 'info'), 600); } }
     await Promise.all([loadOrders(), loadBags(), refreshBagView(), loadRequests()]);
-    renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view)) rerender();
+    renderHeader(); if (['account', 'sendhome', 'home'].includes(S.view) && (S.view !== 'home' || acctSig() !== sig0)) rerender();
     document.dispatchEvent(new Event('ny:me'));
   }
 
@@ -9369,6 +9386,9 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   const watchCards = () => { if (CIO && !calm) document.querySelectorAll('#main .card:not([data-mo])').forEach(c => { c.dataset.mo = 1; CIO.observe(c); }); };
 
   let y = scrollY, vy = 0, sk = 0, raf = 0, last = performance.now(), until = 0, swirl = 0, swirlT = 0, swirlDir = 1, hst = null, hy = false;
+  let pageH = de.scrollHeight;
+  if ('ResizeObserver' in window) new ResizeObserver(() => { pageH = de.scrollHeight; }).observe(document.body);
+  else setInterval(() => { pageH = de.scrollHeight; }, 1000);
   // a phone that can't keep up (most frames over 30 ms while scrolling) keeps the drifting light but stops the card sway,
   // so scrolling stays smooth; quick phones and computers keep everything
   const calmDown = () => { calm = true; vis.forEach((l, c) => { c.style.translate = ''; }); vis.clear(); if (CIO) CIO.disconnect(); de.classList.add('mo-calm'); };
@@ -9388,7 +9408,7 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
     }
     // the light: three soft glows orbit with your place on the page, and swirl when a new page opens
     if (blobs.length) {
-      const s = ny / Math.max(1, de.scrollHeight - innerHeight), t = now / 1000;
+      const s = ny / Math.max(1, pageH - innerHeight), t = now / 1000;
       if (swirlT) { const k = Math.min(1, (now - swirlT) / 1100); swirl = Math.sin(k * Math.PI) * swirlDir; if (k >= 1) { swirlT = 0; swirl = 0; } }
       blobs.forEach((b, i) => {
         const a = s * Math.PI * (1.1 + i * .4) + i * 2.1 + swirl * (i % 2 ? -.8 : .8) + Math.sin(t * .2 + i * 1.7) * .1;
@@ -9408,20 +9428,24 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   const top = document.querySelector('header.top'); if (top) top.appendChild(bar);
   const cascade = (root, n = 16) => {
     const h = innerHeight; let i = 0;
-    root.querySelectorAll('.card').forEach(c => { if (i >= n) return; const r = c.getBoundingClientRect(); if (r.top < h && r.bottom > 0) c.style.setProperty('--ci', i++); });
+    // stop at the first card below the screen: measuring the rest made the browser lay out every section at once
+    for (const c of root.querySelectorAll('.card')) { if (i >= n) break; const r = c.getBoundingClientRect(); if (r.top >= h) break; if (r.bottom > 0) c.style.setProperty('--ci', i++); }
     if (!i) return; root.classList.add('casc'); clearTimeout(root._casc); root._casc = setTimeout(() => root.classList.remove('casc'), 1400);
   };
-  let lastKey = location.hash, pendCasc = false;
+  let lastKey = location.hash, pendCasc = false, prodBase = '';
   const pulse = () => {
     bar.classList.remove('go'); void bar.offsetWidth; bar.classList.add('go');
     swirlT = performance.now(); swirlDir = (typeof wasBack !== 'undefined' && wasBack) ? -1 : 1; kick(1200);
   };
   const _route28 = route;
   route = function () {
-    const key = location.hash, product = /^#p-/.test(key), changed = key !== lastKey; lastKey = key;
-    if (changed && !product) pendCasc = true;
+    const key = location.hash, product = /^#p-/.test(key), changed = key !== lastKey;
+    if (product && !/^#p-/.test(lastKey || '')) prodBase = lastKey || '#home';
+    const fromProduct = /^#p-/.test(lastKey || '') && (key || '#home') === (prodBase || '#home'); lastKey = key;
+    if (changed && !product && !fromProduct) pendCasc = true;
     const r = _route28.apply(this, arguments);
-    if (changed) pulse();
+    // opening or closing a product isn't a new page: no sweep or swirl behind the sheet
+    if (changed && !product && !fromProduct) pulse();
     return r;
   };
   const _render28 = render;
@@ -9545,5 +9569,5 @@ function hubShown(k) { if (k === 'TR' || !LIVE) return true; const L = Array.isA
 })();
 
 /* ---------- boot ---------- */
-render(); route(); setTimeout(preloadHubs, 2500);
+route(); setTimeout(preloadHubs, 2500);
 
