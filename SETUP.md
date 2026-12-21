@@ -437,3 +437,14 @@ server-rendered pages (`/shop`, `/p/…`, sitemap) import `src/company.js` direc
   (the add(...) lines), `src/catalog.json` names and `src/seo.json` descriptions, so a catalogue rebuild keeps them.
 - Policies now say some items are held in stock in Istanbul and others are reserved for the order (no "we buy your
   items" wording), and state that the shop does not knowingly sell counterfeit or replica goods.
+
+## Smoothness pass (Dec 2026)
+- Card sway on scroll now runs only on computers with a mouse or trackpad; on touch screens it restyled every card on every frame of a swipe.
+- Sway, hero parallax and the drifting glows only write a style when the value changes; the hero lookup is cached.
+- Header hide-on-scroll runs once per frame (requestAnimationFrame), not on every scroll event.
+- The hero film waits while the welcome screen is up.
+- Little looping animations (route plane, budget meter, colour orbit, chat bubbles…) pause while their section is off screen (`.offscr`). The route plane moves with `transform` and the budget meter with `clip-path`, so neither forces a layout every frame.
+- Photos in the next sections switch from lazy to eager about 1400px before you reach them (first 8 per row; skipped on data saver), so Safari no longer waits until a row is on screen.
+- Sections bring their products in as they reach the bottom edge, with a quicker stagger (.46s, 24ms per card).
+- Observers are reset on each page change so old pages are released.
+- `#main:empty` holds the screen height so the footer never flashes at the top before the page fills; the welcome greeting keeps its space so the logo doesn't jump.

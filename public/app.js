@@ -2792,7 +2792,7 @@ function startHero() {
     if (!HX) return;
     if (!document.contains(cv)) { startHero.stop(); return; }
     HX.raf = requestAnimationFrame(loop);
-    if (!HX.vis || now - SCT < 220 || (innerWidth < 760 && now - (HX.lf || 0) < 48)) return; HX.lf = now;
+    if (!HX.vis || document.body.classList.contains('introing') || now - SCT < 220 || (innerWidth < 760 && now - (HX.lf || 0) < 48)) return; HX.lf = now;
     const u = ((now - HX.t0) % CYCLE) / CYCLE, mixv = heroMix(u, n), night = mixv[2];
     apply(u); lights(u, now); pics.style.transform = `scale(${(1.04 + .035 * Math.sin(u * 6.2832)).toFixed(4)})`;
     const dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
@@ -4219,8 +4219,9 @@ $('#top').addEventListener('mouseover', e => { const b = e.target.closest('[data
 $('#top').addEventListener('mouseleave', () => { clearTimeout(megaT); megaT = setTimeout(closeMega, 120); });
 $('#sv').addEventListener('pointerdown', e => { if (SV && e.target.closest('.sv-tap')) SV.paused = 1; });
 $('#sv').addEventListener('pointerup', () => { if (SV) SV.paused = 0; });
-let lastY = 0;
-addEventListener('scroll', () => { const y = scrollY, t = $('#top'); if (isPhone() && y > 160 && y > lastY + 6 && !document.body.classList.contains('locked')) t.classList.add('hide'); else if (y < lastY - 6 || y < 160) t.classList.remove('hide'); lastY = y; measure(1); }, { passive: true });
+let lastY = 0, hdrRaf = 0; const TOPEL = $('#top');
+addEventListener('scroll', () => { if (!hdrRaf) hdrRaf = requestAnimationFrame(hdrScroll); }, { passive: true });
+function hdrScroll() { hdrRaf = 0; const y = scrollY, t = TOPEL; if (isPhone() && y > 160 && y > lastY + 6 && !document.body.classList.contains('locked')) t.classList.add('hide'); else if (y < lastY - 6 || y < 160) t.classList.remove('hide'); lastY = y; measure(1); }
 addEventListener('resize', () => { measure(); closeMega(); });
 
 
@@ -9358,13 +9359,16 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
   // cards on screen sway on a spring with scroll speed: the further right, the more they lag, like a soft wave
   const vis = new Map();
   let calm = false, fN = 0, fSlow = 0;
-  const CIO = 'IntersectionObserver' in window && !low ? new IntersectionObserver(es => es.forEach(e => {
+  // sway only where a mouse or trackpad scrolls the page: on touch screens it made the browser restyle every card on
+  // every frame of a swipe, which is what made phones stutter
+  const fine = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+  const CIO = 'IntersectionObserver' in window && !low && fine ? new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting) vis.set(e.target, Math.max(0, Math.min(1, e.boundingClientRect.left / Math.max(1, innerWidth))));
-    else { vis.delete(e.target); e.target.style.translate = ''; }
+    else { vis.delete(e.target); e.target.style.translate = ''; e.target._sw = ''; }
   }), { rootMargin: '80px 0px' }) : null;
   const watchCards = () => { if (CIO && !calm) document.querySelectorAll('#main .card:not([data-mo])').forEach(c => { c.dataset.mo = 1; CIO.observe(c); }); };
 
-  let y = scrollY, vy = 0, sk = 0, raf = 0, last = performance.now(), until = 0, swirl = 0, swirlT = 0, swirlDir = 1;
+  let y = scrollY, vy = 0, sk = 0, raf = 0, last = performance.now(), until = 0, swirl = 0, swirlT = 0, swirlDir = 1, hst = null, hy = false;
   // a phone that can't keep up (most frames over 30 ms while scrolling) keeps the drifting light but stops the card sway,
   // so scrolling stays smooth; quick phones and computers keep everything
   const calmDown = () => { calm = true; vis.forEach((l, c) => { c.style.translate = ''; }); vis.clear(); if (CIO) CIO.disconnect(); de.classList.add('mo-calm'); };
@@ -9375,10 +9379,13 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
     vy += (d / dt - vy) * .3;
     sk += (Math.max(-1, Math.min(1, vy / 36)) - sk) * Math.min(1, .16 * dt);
     if (Math.abs(sk) < .003 && !d) sk = 0;
-    if (CIO && !calm) vis.forEach((lag, c) => { c.style.translate = sk ? `0 ${(-sk * (5 + lag * 11)).toFixed(2)}px` : ''; });
-    // hero: the photo sinks slower than the page, so the words float above it
-    const st = ny < innerHeight * 1.2 ? document.querySelector('#main .hero3 .hstage') : null;
-    if (st) st.style.translate = `0 ${(ny * .24).toFixed(1)}px`;
+    if (CIO && !calm) vis.forEach((lag, c) => { const v = sk ? `0 ${(-sk * (5 + lag * 11)).toFixed(1)}px` : ''; if (c._sw !== v) { c._sw = v; c.style.translate = v; } });
+    // hero: the photo sinks slower than the page, so the words float above it (only while it can be seen)
+    if (ny < innerHeight * 1.2 || hy) {
+      if (!hst || !hst.isConnected) hst = document.querySelector('#main .hero3 .hstage');
+      const v = ny < innerHeight * 1.2 ? `0 ${(ny * .24).toFixed(1)}px` : ''; hy = !!v;
+      if (hst && hst._sw !== v) { hst._sw = v; hst.style.translate = v; }
+    }
     // the light: three soft glows orbit with your place on the page, and swirl when a new page opens
     if (blobs.length) {
       const s = ny / Math.max(1, de.scrollHeight - innerHeight), t = now / 1000;
@@ -9386,7 +9393,8 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
       blobs.forEach((b, i) => {
         const a = s * Math.PI * (1.1 + i * .4) + i * 2.1 + swirl * (i % 2 ? -.8 : .8) + Math.sin(t * .2 + i * 1.7) * .1;
         const R = 5 + i * 3;
-        b.style.transform = `translate3d(${(Math.cos(a) * R).toFixed(2)}vw, ${(Math.sin(a) * R - s * 6).toFixed(2)}vh, 0) scale(${(1 + Math.abs(sk) * .08 + Math.abs(swirl) * .06).toFixed(3)})`;
+        const v = `translate3d(${(Math.cos(a) * R).toFixed(2)}vw, ${(Math.sin(a) * R - s * 6).toFixed(2)}vh, 0) scale(${(1 + Math.abs(sk) * .08 + Math.abs(swirl) * .06).toFixed(3)})`;
+        if (b._sw !== v) { b._sw = v; b.style.transform = v; }
       });
     }
     if (sk || d || swirlT || now < until) raf = requestAnimationFrame(tick); else raf = 0;
@@ -9417,10 +9425,10 @@ P.forEach(p => { if (p.brand === 'Genel Markalar') delete p.brand; });
     return r;
   };
   const _render28 = render;
-  render = function () { const r = _render28.apply(this, arguments); const c = pendCasc; pendCasc = false; requestAnimationFrame(() => { if (c) { const m = document.getElementById('main'); if (m) cascade(m); } watchCards(); watchBlocks(); kick(200); }); return r; };
+  render = function () { const r = _render28.apply(this, arguments); const c = pendCasc; pendCasc = false; requestAnimationFrame(() => { if (CIO && !calm) { CIO.disconnect(); vis.clear(); document.querySelectorAll('#main .card[data-mo]').forEach(k => delete k.dataset.mo); } if (BIO) { BIO.disconnect(); document.querySelectorAll('#main .blk[data-mb]').forEach(k => delete k.dataset.mb); } if (c) { const m = document.getElementById('main'); if (m) cascade(m); } watchCards(); watchBlocks(); kick(200); }); return r; };
 
   // sections that fade up as you reach them bring their products in one by one
-  const BIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { BIO.unobserve(e.target); cascade(e.target, 12); } }), { rootMargin: '0px 0px -12% 0px' }) : null;
+  const BIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { BIO.unobserve(e.target); cascade(e.target, 12); } }), { rootMargin: '0px 0px 4% 0px' }) : null;
   const watchBlocks = () => { if (BIO) document.querySelectorAll('#main .blk:not([data-mb])').forEach(b => { b.dataset.mb = 1; if (b.getBoundingClientRect().top > innerHeight * .9) BIO.observe(b); }); };
   new MutationObserver(() => { if (document.querySelector('#main .card:not([data-mo])')) { watchCards(); watchBlocks(); } }).observe(document.getElementById('main') || document.body, { childList: true, subtree: true });
 
@@ -9510,6 +9518,30 @@ function hubShown(k) { if (k === 'TR' || !LIVE) return true; const L = Array.isA
     if (b && !document.querySelector('#cart .cartpol')) b.insertAdjacentHTML('afterend', `<p class="cartpol">${I('shield')}<span>Free returns within 14 days at our pickup points. See the <a href="${lgHref('refund-policy')}" target="_blank" rel="noopener">Refund and Returns Policy</a> and <a href="${lgHref('shipping-policy')}" target="_blank" rel="noopener">Shipping and Customs Policy</a>.${SL.legalName ? ` Sold by ${esc(SL.legalName)}.` : ''}</span></p>`);
     return r;
   };
+})();
+
+/* ---------- smooth scrolling: photos for the next sections start loading a screen or two before you reach them ---------- */
+(() => {
+  if (!('IntersectionObserver' in window)) return;
+  const saver = () => (typeof SAVER !== 'undefined' && SAVER) || (navigator.connection && navigator.connection.saveData);
+  const IO = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; IO.unobserve(e.target);
+    // only the first few in each row: the ones you'd see without swiping sideways
+    [...e.target.querySelectorAll('img[loading="lazy"]')].slice(0, 8).forEach(im => { im.loading = 'eager'; });
+  }), { rootMargin: '1400px 0px' });
+  // each new page starts a fresh watch, so pages you have left are let go
+  const ahead = () => { IO.disconnect(); if (saver()) return; document.querySelectorAll('#main .blk').forEach(b => IO.observe(b)); };
+  const _renderAh = render;
+  render = function () { const r = _renderAh.apply(this, arguments); requestAnimationFrame(ahead); return r; };
+})();
+
+/* ---------- smooth scrolling: the little looping animations in a section rest while it is off screen ---------- */
+(() => {
+  if (!('IntersectionObserver' in window)) return;
+  const IO = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('offscr', !e.isIntersecting)), { rootMargin: '120px 0px' });
+  const watch = () => { IO.disconnect(); document.querySelectorAll('#main section, #main .blk').forEach(b => IO.observe(b)); };
+  const _renderOs = render;
+  render = function () { const r = _renderOs.apply(this, arguments); requestAnimationFrame(watch); return r; };
 })();
 
 /* ---------- boot ---------- */
